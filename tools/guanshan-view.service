@@ -1,0 +1,15 @@
+[Unit]
+Description=Guanshan historical house interactive viewer
+After=network.target
+[Service]
+Type=simple
+WorkingDirectory=%h/.local/share/guanshan-view
+ExecStart=/usr/bin/node %h/.local/share/guanshan-view/host.cjs
+EnvironmentFile=-%h/.config/guanshan-view.env
+UMask=0077
+Restart=on-failure
+RestartSec=6
+NoNewPrivileges=yes
+MemoryMax=192M
+[Install]
+WantedBy=default.target

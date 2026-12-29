@@ -1,0 +1,1180 @@
+{
+ "generator": "sculta-core 0.5.1",
+ "prototypes": 234,
+ "instances": 4005,
+ "triangles": 75924,
+ "units": "m",
+ "watertight": 234,
+ "parts": {
+  "abacus0": {
+   "copies": 56,
+   "triangles": 44,
+   "openings": 0
+  },
+  "abacus1": {
+   "copies": 56,
+   "triangles": 44,
+   "openings": 0
+  },
+  "abacus2": {
+   "copies": 56,
+   "triangles": 44,
+   "openings": 0
+  },
+  "abacus3": {
+   "copies": 56,
+   "triangles": 44,
+   "openings": 0
+  },
+  "abacus4": {
+   "copies": 56,
+   "triangles": 44,
+   "openings": 0
+  },
+  "annex0": {
+   "copies": 1,
+   "triangles": 196,
+   "openings": 3
+  },
+  "annex1": {
+   "copies": 1,
+   "triangles": 212,
+   "openings": 10
+  },
+  "annex2": {
+   "copies": 1,
+   "triangles": 176,
+   "openings": 2
+  },
+  "annex3": {
+   "copies": 1,
+   "triangles": 212,
+   "openings": 10
+  },
+  "annexBacking": {
+   "copies": 1,
+   "triangles": 12,
+   "openings": 0
+  },
+  "annexBelt": {
+   "copies": 1,
+   "triangles": 44,
+   "openings": 0
+  },
+  "apex": {
+   "copies": 1,
+   "triangles": 12,
+   "openings": 0
+  },
+  "balconyEdge": {
+   "copies": 4,
+   "triangles": 12,
+   "openings": 0
+  },
+  "brickPost": {
+   "copies": 28,
+   "triangles": 44,
+   "openings": 0
+  },
+  "closedBay": {
+   "copies": 1,
+   "triangles": 32,
+   "openings": 1
+  },
+  "corner": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "cornice0": {
+   "copies": 4,
+   "triangles": 12,
+   "openings": 0
+  },
+  "cornice1": {
+   "copies": 4,
+   "triangles": 12,
+   "openings": 0
+  },
+  "cornice2": {
+   "copies": 4,
+   "triangles": 12,
+   "openings": 0
+  },
+  "cornice3": {
+   "copies": 4,
+   "triangles": 12,
+   "openings": 0
+  },
+  "cornice4": {
+   "copies": 4,
+   "triangles": 12,
+   "openings": 0
+  },
+  "dado": {
+   "copies": 1,
+   "triangles": 44,
+   "openings": 0
+  },
+  "deck": {
+   "copies": 2,
+   "triangles": 44,
+   "openings": 0
+  },
+  "dentil": {
+   "copies": 476,
+   "triangles": 12,
+   "openings": 0
+  },
+  "drip": {
+   "copies": 4,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endArch": {
+   "copies": 16,
+   "triangles": 124,
+   "openings": 0
+  },
+  "endLip": {
+   "copies": 6,
+   "triangles": 44,
+   "openings": 0
+  },
+  "endLowerRing0c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing0c1": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing10c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing10c1": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing11c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing11c1": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing12c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing12c1": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing13c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing14c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing14c1": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing15c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing15c1": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing16c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing16c1": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing17c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing17c1": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing18c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing18c1": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing19c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing19c1": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing1c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing1c1": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing20c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing20c1": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing21c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing21c1": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing22c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing22c1": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing23c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing23c1": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing24c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing24c1": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing25c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing25c1": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing26c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing26c1": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing2c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing2c1": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing3c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing3c1": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing4c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing4c1": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing5c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing5c1": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing6c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing6c1": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing7c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing7c1": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing8c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing8c1": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing9c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endLowerRing9c1": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endRail": {
+   "copies": 6,
+   "triangles": 44,
+   "openings": 0
+  },
+  "endUpperRing0c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endUpperRing10c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endUpperRing11c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endUpperRing12c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endUpperRing13c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endUpperRing14c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endUpperRing15c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endUpperRing16c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endUpperRing17c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endUpperRing18c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endUpperRing19c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endUpperRing1c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endUpperRing20c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endUpperRing21c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endUpperRing22c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endUpperRing23c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endUpperRing24c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endUpperRing25c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endUpperRing26c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endUpperRing2c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endUpperRing3c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endUpperRing4c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endUpperRing5c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endUpperRing6c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endUpperRing7c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endUpperRing8c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "endUpperRing9c0": {
+   "copies": 8,
+   "triangles": 12,
+   "openings": 0
+  },
+  "foundation": {
+   "copies": 1,
+   "triangles": 12,
+   "openings": 0
+  },
+  "gable": {
+   "copies": 2,
+   "triangles": 136,
+   "openings": 2
+  },
+  "hipBed0": {
+   "copies": 2,
+   "triangles": 100,
+   "openings": 0
+  },
+  "hipBed1": {
+   "copies": 2,
+   "triangles": 100,
+   "openings": 0
+  },
+  "joistPlate": {
+   "copies": 1,
+   "triangles": 12,
+   "openings": 0
+  },
+  "landing": {
+   "copies": 4,
+   "triangles": 44,
+   "openings": 0
+  },
+  "linkParapet": {
+   "copies": 2,
+   "triangles": 44,
+   "openings": 0
+  },
+  "linkSlab": {
+   "copies": 1,
+   "triangles": 44,
+   "openings": 0
+  },
+  "middleArch": {
+   "copies": 40,
+   "triangles": 164,
+   "openings": 0
+  },
+  "middleLip": {
+   "copies": 19,
+   "triangles": 44,
+   "openings": 0
+  },
+  "middleLowerRing0c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing0c1": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing10c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing10c1": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing11c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing11c1": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing12c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing12c1": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing13c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing13c1": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing14c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing14c1": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing15c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing15c1": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing16c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing16c1": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing17c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing17c1": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing18c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing19c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing19c1": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing1c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing1c1": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing20c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing20c1": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing21c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing21c1": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing22c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing22c1": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing23c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing23c1": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing24c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing24c1": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing25c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing25c1": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing26c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing26c1": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing27c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing27c1": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing28c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing28c1": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing29c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing29c1": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing2c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing2c1": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing30c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing30c1": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing31c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing31c1": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing32c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing32c1": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing33c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing33c1": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing34c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing34c1": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing35c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing35c1": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing36c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing36c1": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing3c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing3c1": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing4c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing4c1": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing5c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing5c1": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing6c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing6c1": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing7c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing7c1": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing8c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing8c1": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing9c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleLowerRing9c1": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleRail": {
+   "copies": 19,
+   "triangles": 44,
+   "openings": 0
+  },
+  "middleUpperRing0c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleUpperRing10c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleUpperRing11c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleUpperRing12c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleUpperRing13c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleUpperRing14c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleUpperRing15c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleUpperRing16c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleUpperRing17c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleUpperRing18c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleUpperRing19c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleUpperRing1c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleUpperRing20c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleUpperRing21c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleUpperRing22c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleUpperRing23c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleUpperRing24c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleUpperRing25c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleUpperRing26c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleUpperRing27c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleUpperRing28c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleUpperRing29c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleUpperRing2c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleUpperRing30c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleUpperRing31c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleUpperRing32c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleUpperRing33c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleUpperRing34c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleUpperRing35c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleUpperRing36c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleUpperRing3c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleUpperRing4c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleUpperRing5c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleUpperRing6c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleUpperRing7c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleUpperRing8c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "middleUpperRing9c0": {
+   "copies": 20,
+   "triangles": 12,
+   "openings": 0
+  },
+  "pier": {
+   "copies": 28,
+   "triangles": 44,
+   "openings": 0
+  },
+  "plinth": {
+   "copies": 104,
+   "triangles": 44,
+   "openings": 0
+  },
+  "railPost": {
+   "copies": 50,
+   "triangles": 44,
+   "openings": 0
+  },
+  "shoe": {
+   "copies": 28,
+   "triangles": 44,
+   "openings": 0
+  },
+  "tread": {
+   "copies": 3,
+   "triangles": 44,
+   "openings": 0
+  }
+ }
+}

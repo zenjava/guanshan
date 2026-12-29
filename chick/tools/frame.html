@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>气鼓鼓小鸡｜输入与尺寸检查</title>
+<style>html,body{margin:0;background:#edf0f3;color:#493329;font:14px system-ui}header{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:5px}button,input,select{padding:5px;font:inherit}input{width:49px}iframe{border:0;display:block;background:#fff}output{display:block}#log{max-width:1260px;padding:6px}</style>
+<header><label>尺寸 <select id="size"><option>1280x720</option><option>390x844</option><option>844x390</option><option>320x568</option><option>768x1024</option><option>1024x768</option><option>1440x900</option><option>1365x768</option><option>1280x540</option><option>430x932</option><option>800x450</option><option>640x360</option><option>568x320</option></select></label>
+<label>输入 <select id="kind"><option>mouse</option><option>touch</option><option>pen</option></select></label>
+<label>起点 X <input id="x" value="265"></label><label>起点 Y <input id="y" value="327"></label>
+<label>左移 <input id="dx" value="135"></label><label>下移 <input id="dy" value="73"></label>
+<button id="drag">开始拖动</button><button id="move">调整拉力</button><button id="drop">松开</button><button id="esc">取消拖动</button>
+<button id="throw">一次投射</button><button id="miss">三次轻拉</button><button id="both">连续领取</button><button id="combo">双道具发射</button><button id="four">四次轻拉</button><label>关卡 <input id="level" value="1"></label><button id="refresh">重载</button>
+<button id="roundtrip">回村续玩验证</button>
+</header>
+<iframe id="window" title="手机和电脑预览" src="/?level=1" width="1280" height="720"></iframe>
+<output id="log" aria-live="polite">待命</output>
+<script>
+ const get=id=>document.getElementById(id);
+ const w=get('window'),bar=get('log'),n=id=>Number(get(id).value);
+ const doc=()=>w.contentDocument;
+ get('roundtrip').onclick=async()=>{
+  const trigger=get('roundtrip');
+  const visible=(d,selector)=>!!d?.querySelector(selector)?.getClientRects().length;
+  const read=d=>({
+   stage:d.getElementById('stage').textContent,
+   shots:d.getElementById('shots').getAttribute('aria-label'),
+   corn:d.getElementById('score').getAttribute('aria-label'),
+   inventory:[...d.querySelectorAll('#pack button')].map(b=>[b.getAttribute('aria-label'),b.getAttribute('aria-pressed')]),
+  });
+  async function navigate(link,target){
+   const source=doc(),stop=performance.now()+35000;
+   link.click();
+   while(performance.now()<stop){
+    if(doc()!==source&&visible(doc(),target))return doc();
+    await new Promise(done=>setTimeout(done,140));
+   }
+   throw Error('未能打开 '+target);
+  }
+  // The progress HUD exists underneath the loader before the save is read.
+  const ready='#game:has(#boot[hidden]) #coach';
+  if(!visible(doc(),ready)||!visible(doc(),'#lesson')){
+   bar.textContent='请先进入待发射状态';return;
+  }
+  trigger.disabled=true;
+  try{
+   const before=read(doc()),level=before.stage.split('/')[0];
+   bar.textContent='正在回村';
+   const village=await navigate(doc().getElementById('village'),'#chick-open');
+   const entry=village.getElementById('chick-open'),badge=entry.querySelector('span').textContent;
+   if(badge!=='第 '+level+' 关')throw Error('村庄关卡标记不符 '+badge);
+   if(new URL(entry.href).searchParams.has('level'))throw Error('链接不应写死关卡');
+   bar.textContent='正在继续'+badge;
+   const returned=await navigate(entry,ready);
+   const after=read(returned);
+   const changes=Object.keys(before).filter(k=>JSON.stringify(before[k])!==JSON.stringify(after[k]));
+   if(changes.length)throw Error('未恢复 '+changes.join('、'));
+   bar.textContent='续玩通过 · '+badge+' · '+after.shots+' · '+after.corn+' · 道具一致';
+  }catch(e){bar.textContent='续玩失败 · '+e.message}
+  finally{trigger.disabled=false}
+ };
+ get('refresh').onclick=()=>w.src='/?level='+Math.min(108,Math.max(1,n('level')||1));
+ get('size').onchange=()=>{const [x,y]=get('size').value.split('x');w.width=x;w.height=y;bar.textContent='尺寸 '+x+' × '+y};
+ function pointer(name,amount=1,dx=n('dx'),dy=n('dy')){
+  const d=doc(),el=d.getElementById('play'),x=n('x')-dx*amount,y=n('y')+dy*amount;
+  el.dispatchEvent(new w.contentWindow.PointerEvent('pointer'+name,{bubbles:true,cancelable:true,button:0,isPrimary:true,buttons:name==='up'||name==='cancel'?0:1,clientX:x,clientY:y,pointerId:777,pointerType:get('kind').value}));
+  bar.textContent=get('kind').value+' '+name+' ('+x+','+y+')';
+ }
+ function drag(){pointer('down',0);for(let i=1;i<=8;i++)pointer('move',i/8)}
+ document.querySelectorAll('header button').forEach(b=>b.onmousedown=e=>e.preventDefault());
+ get('drag').onclick=drag;
+ get('throw').onclick=async()=>{
+   drag();await new Promise(next=>setTimeout(next,340));
+   pointer('up');
+ };
+ get('move').onclick=()=>pointer('move');
+ get('drop').onclick=()=>pointer('up');
+ get('esc').onclick=()=>pointer('cancel');
+ // Travel over both pickups and back to the requested aim, without releasing.
+ get('both').onclick=()=>{
+  pointer('down',0);
+  if(w.clientWidth/w.clientHeight<.59){
+   pointer('move',w.clientWidth/390,46,44);
+   pointer('move',w.clientWidth/390,55,-15);
+  }else{
+   const unit=Math.min(w.clientWidth/14.64,w.clientHeight/7.6);
+   pointer('move',unit,1.49,1.06);
+   pointer('move',unit,1.54,-.93);
+  }
+  pointer('move');
+ };
+ get('combo').onclick=async()=>{get('both').click();doc().getElementById('useBolt').click();await new Promise(next=>setTimeout(next,950));pointer('up')};
+ get('four').onclick=get('miss').onclick=async e=>{
+  const extra=e.target.id==='four';
+  const report=[];
+  const wait=ms=>new Promise(next=>setTimeout(next,ms));
+  for(let i=1;i<=(extra?4:3);i++){
+   if(i===1&&extra){get('both').click();pointer('cancel');doc().getElementById('useHeart').click()}drag();await wait(128);pointer('up');
+   const start=performance.now();await wait(415);
+   const d=doc(),text=id=>d.getElementById(id),waiting=()=>text('overlay').hidden&&text('coach').hidden;
+   const recorded=waiting();
+   while(waiting()&&performance.now()-start<14000)await wait(164);
+   report.push([i,recorded?'飞行中':'未发射',text('shots').getAttribute('aria-label'),Math.round(performance.now()-start)+'ms',text('overlay').hidden?'待发射':text('headline').textContent].join(' '));
+   bar.textContent=report.join(' / ');
+   if(!recorded||!text('overlay').hidden||waiting())break;
+   await wait(160);
+  }
+  bar.textContent+=' · 完成';
+ };
+</script>
+</html>

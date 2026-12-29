@@ -1,0 +1,111 @@
+// Local Chrome extension fixture only. Simulate seconds of driving on the
+// shared fixed-step model, presenting only the requested final frames.
+module.exports=function installDriftChecks(){
+  const frame=document.querySelector('iframe'),nav=document.querySelector('nav');
+  const result=document.createElement('div');
+  result.style.whiteSpace='pre-wrap';
+  result.id='drift-results';result.setAttribute('aria-live','polite');document.body.append(result);
+  const bind=(label,fn)=>{
+    const b=document.createElement('button');b.textContent=label;
+    b.onclick=()=>{
+      const w=frame.contentWindow,d=frame.contentDocument;
+      const demand=(ok,msg)=>{if(!ok)throw Error(msg)};
+      const query=s=>d.querySelector(s),state=()=>w.villageStatus()?.drift;
+      const click=id=>{
+        const b=query('#hq [data-do="'+id+'"]');
+        demand(b,'缺少 '+id);b.click();
+      };
+      const key=(code,down=true)=>{
+        query('#hq').dispatchEvent(new w.KeyboardEvent(down?'keydown':'keyup',{code,bubbles:true,cancelable:true}));
+      };
+      const touch=(name,id,type)=>{
+        query('#hq [data-hold="'+name+'"]').dispatchEvent(new w.PointerEvent(type,{
+          pointerId:id,pointerType:'touch',isPrimary:id===10,bubbles:true,cancelable:true
+        }));
+      };
+      const step=n=>w.driftStep(n);
+      const summaries=[];
+      const snap=(tag)=>{
+        const p=state();summaries.push([tag,p?.phase,p?.vehicle,p?.direction,p?.camera,
+          +p?.elapsed?.toFixed(2),Math.round(p?.speed),Math.round(p?.distance),Math.round(p?.driftMeters),p?.score,p?.collisions]);
+      };
+      try{
+        demand(w.driftStep&&w.villageStatus,'请载入本地 inspect=1&qa=hydro 夹具');
+        if(!state().active){
+          const entry=query('#drift-open');
+          demand(entry,'找不到赛车入口');entry.click();
+        }
+        demand(state()?.active&&w.location.hash==='#drift','未进入黄旗尖 '+(state()?.error||''));
+        if(state().phase==='race'||state().phase==='count')click('pause');
+        if(state().phase!=='garage')click('garage');
+        fn({w,d,demand,query,click,state,step,key,touch,snap});
+        demand(!w.sceneErrors?.length,'运行出错 '+JSON.stringify(w.sceneErrors));
+        result.textContent=label+'通过\n'+JSON.stringify(summaries);
+      }catch(e){
+        result.textContent=label+'失败 '+e.message+'\n'+JSON.stringify(summaries)+'\n'+JSON.stringify(w.sceneErrors);
+      }finally{w.wakeFrames?.(3)}
+    };
+    nav.appendChild(b);
+  };
+  bind('验收漂移',({w,demand,query,click,state,step,key,touch,snap})=>{
+    const cars=query('#hq .hq-cars').children;
+    demand(cars.length===5,'必须有五款车');
+    for(let i=4;i>=0;i--){
+      cars[i].click();
+      demand(state().models[i]===state().vehicle&&cars[i].getAttribute('aria-pressed')==='true','选车强制回退');
+    }
+    query('#hq [data-dir="1"]').click();
+    const low=state().altitude;
+    demand(state().grade>0&&state().course>14500,'山路长度或坡度异常');
+    demand(state().invalidRows===0,'赛道几何基向量不完整');
+    query('#hq [data-dir="-1"]').click();
+    demand(state().altitude-low>680&&state().grade<0,'正反向未使用同一座山');
+    click('start');
+    demand(state().phase==='count'&&state().remaining===300,'倒数应独立');
+    key('KeyW');step(3);
+    demand(state().phase==='race'&&state().remaining===300,'发车时钟错误');
+    if(state().camera!=='chase')key('KeyC');
+    key('KeyC');demand(state().camera==='cockpit','第一人称切换失败');
+    key('KeyC');demand(state().camera==='chase','第三人称切换失败');
+    step(2.51);snap('油门');
+    demand(state().speed>52&&state().distance>15,'动力不足');
+    key('KeyD');key('Space');step(.405);snap('手刹漂移');
+    demand(state().drift&&state().angle>12&&state().driftMeters>1.1,'未形成可计分漂移');
+    key('KeyD',false);key('Space',false);key('KeyW',false);
+    const before=state().elapsed;
+    key('Escape');step(3);
+    demand(state().phase==='pause'&&state().elapsed===before,'暂停计时异常');
+    click('resume');
+    key('KeyR');
+    demand(state().lateral===0&&state().speed===0,'复位失败');
+    touch('gas',10,'pointerdown');touch('left',11,'pointerdown');step(1.39);
+    demand(state().controls.left&&state().controls.gas&&state().lateral<0,'未响应多点触控');
+    touch('gas',10,'pointerup');touch('left',11,'pointercancel');
+    demand(!state().controls.left&&!state().controls.gas,'触控释放错误');
+    key('ArrowUp');step(295);snap('临近终点');
+    demand(state().phase==='race'&&state().remaining>0&&state().remaining<1,'五分钟提前结束');
+    demand(Number.isFinite(state().distance+state().speed+state().lateral)&&Math.abs(state().lateral)<5.2&&
+      state().collisions>0&&state().altitude>low,'山路或护栏越界');
+    step(1);snap('五分钟');
+    demand(state().phase==='finish'&&state().remaining===0&&state().elapsed===300&&state().score>0,'结算不正确');
+    click('restart');step(3);
+    demand(state().score===0&&state().speed===0&&state().remaining===300,'重赛未清空成绩');
+    click('pause');click('garage');
+    query('#hq [data-dir="1"]').click();query('#hq [data-car="2"]').click();click('start');
+    key('ArrowUp');step(7.3);snap('上山');
+    demand(state().vehicle==='BNR32'&&state().direction==='up'&&state().altitude>low+1,'上山未生效');
+    click('pause');query('#hq .hq-modal [data-do=exit]').click();
+    demand(!state().active&&!query('#hq')&&!query('main').inert&&w.location.hash!=='#drift','未恢复村庄');
+  });
+  bind('黄旗尖车库',({state,query,snap})=>{
+    query('#hq [data-dir="1"]').click();query('#hq [data-car="0"]').click();snap(state().phase);
+  });
+  for(const [label,first] of [['黄旗尖追车',false],['黄旗尖驾驶舱',true]]){
+    bind(label,({query,click,state,key,step,snap})=>{
+      query('#hq [data-dir="-1"]').click();query('#hq [data-car="1"]').click();
+      click('start');if((state().camera==='cockpit')!==first)key('KeyC');
+      key('KeyW');step(5.3);key('KeyA');key('Space');step(.38);snap('起漂');
+      key('KeyW',false);key('KeyA',false);key('Space',false);
+    });
+  }
+};

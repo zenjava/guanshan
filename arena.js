@@ -1,0 +1,606 @@
+import * as T from 'three';
+import { atField, arenaSite, coverDepth, fieldSelector } from './arena-field.js';
+import { matchOptions, matchHash, CLASSIC } from './arena-layouts.js';
+import { createMatchLobby } from './arena-lobby.js';
+import { opponents } from './arena-opponents.js';
+import { arenaGarden } from './arena-garden.js';
+import { createArenaSky } from './arena-sky.js';
+import { createSwordArts } from './immortal-sword.js';
+import { duelUi } from './arena-ui.js';
+import { createArenaDragon } from './arena-dragon.js';
+const V = (...args) => new T.Vector3(...args);
+const { sin, cos, hypot, min, max, atan2 } = Math;
+const delay = [1.05, 3.1, 6.4];
+const sound = (name, info) =>
+  window.dispatchEvent(new CustomEvent('guanshan-duel', { detail: { name, ...info } }));
+export function createArena({ scene, terrain, camera, walker, enterWalk, rememberView, flight, notice, canvas, pauseWorld,borrowMount }) {
+  const { x: X, z: Z } = arenaSite;
+  const origin = V(),
+    dir = V(),
+    offset = V(),
+    look = V(),
+    goal = V();
+  let recovery = 0,
+    returnToVillage = null,
+    initial = null,
+    gear,
+    dragon,
+    mounted = null,
+    active = false,
+    hp = 100,
+    total = 8,
+    age = 0,
+    pre = 0,
+    flash = 0,
+    angle = 0,
+    mode = '',
+    silentPause = false,
+    relock = false,
+    summary = '',
+    timeout = 0,
+    freeze = 0,
+    arts = null,
+    sky = null,
+    ack = 0,
+    wave = 1,
+    intermission = 0;
+  const cooldown = [0, 0, 0],
+    count = [0, 0, 0];
+  const surrounding = arenaGarden({ scene, terrain });
+  const selectField=fieldSelector(scene,terrain);
+  let homeRide=null,lastMap=CLASSIC,lastDragon=false,selection;
+  const announce = (message, t = 1.25) => {
+    summary = message;
+    timeout = t;
+  };
+  const red = opponents({
+    scene,
+    terrain,
+    walker,
+    camera,
+    onHit(a, loss) {
+      if (!active || mode) return;
+      announce(a.name + (a.hp ? '  −' + loss : ' · 已淘汰'), 0.69);
+      sound('tag', { x: a.p.x, z: a.p.z });
+      if (red.remaining === 0) {
+        intermission = 4;
+        sound('finish', { win: true });
+      }
+    },
+    onFire(a) {
+      sound('red', { x: a.p.x, z: a.p.z });
+    },
+    onDamage(loss, a) {
+      if (!active || mode || pre > 0 || !hp) return;
+      if (sky) loss = sky.absorb(loss);
+      if (!loss) return;
+      hp = max(0, hp - loss);
+      recovery = 3.2;
+      flash = 1;
+      angle = walker.viewYaw - atan2(a.p.x - walker.position.x, a.p.z - walker.position.z);
+      sound('hit', { x: a.p.x, z: a.p.z });
+      if (hp === 0) defeat();
+    },
+  });
+  function changeView(code) {
+    if (!active || mode || gear?.open || document.querySelector('main[inert],dialog[open]')) return;
+    if (mounted) {
+      mounted.changeView(code);
+      canvas.focus({ preventScroll: true });
+      return;
+    }
+    if (code === 'KeyR') {
+      gear.stopTurn();
+      walker.turnBy(Math.PI, 0);
+    } else if (code === 'KeyV') {
+      walker.setCombatView(!walker.firstPerson);
+    }
+    canvas.focus({ preventScroll: true });
+  }
+  const hud = duelUi({ camera, restart: start, choose, leave, pause, cast, castSky, changeView });
+  const lobby=createMatchLobby({
+    start({map,n,dragon}){
+      const {origin,arrivedOnDragon,stopped}=selection;
+      selection=null;
+      if(stopped)pauseWorld(false);
+      if(arrivedOnDragon&&!homeRide)homeRide=borrowMount(false);
+      if(dragon&&!homeRide)homeRide=borrowMount(true);
+      if(homeRide)homeRide.group.visible=dragon;
+      start(n,origin,dragon?homeRide:null,map);
+    },
+    cancel(){
+      const {stopped,restoreOnCancel,origin}=selection;
+      selection=null;
+      if(stopped)pauseWorld(false);
+      if(restoreOnCancel)origin?.();
+    }
+  });
+  function choose(origin,arrivedOnDragon=false,restoreOnCancel=false){
+    if(lobby.visible||active&&!mode)return;
+    const stopped=mode!=='pause';
+    selection={origin,arrivedOnDragon,restoreOnCancel,stopped};
+    if(stopped){
+      walker.clearInput();
+      if(flight.active)flight.clear();
+      pauseWorld(true);
+    }
+    lobby.show({map:lastMap,n:total,dragon:arrivedOnDragon||lastDragon});
+  }
+  function refreshSkill() {
+    if (!active || !sky) return null;
+    const spell = sky.refresh();
+    hud.renderMagic(spell, !mounted && (gear.kind === 'sword' || !gear.aiming), intermission);
+    return spell;
+  }
+  function castSky() {
+    if (!sky || !active || mode || gear.open || !walker.active || (!mounted && walker.flying) || walker.portrait ||
+        document.hidden || document.body.classList.contains('clean') ||
+        document.querySelector('main[inert],dialog[open],#sound-panel:not([hidden]),#climate:not([hidden])')) return false;
+    if (intermission) {
+      announce('等待下一波对手', 0.72);
+      return false;
+    }
+    // Spell input is independent of equipment. In particular it never lowers
+    // a raised sight or cancels a burst held by the player's other hand.
+    const fired = sky.cast();
+    refreshSkill();
+    canvas.focus({ preventScroll: true });
+    return fired;
+  }
+  function onSkyKey(e) {
+    if (e.code !== 'KeyY' || e.ctrlKey || e.metaKey || e.altKey || e.isComposing ||
+        e.target?.closest?.('input,select,textarea,[contenteditable=true]') || mode || gear.open) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.repeat) return;
+    if (e.isTrusted) gear.engageMouse();
+    castSky();
+  }
+  function clearSky() {
+    if (!sky) return;
+    window.removeEventListener('keydown', onSkyKey, true);
+    sky.dispose();
+    sky = null;
+    hud.renderMagic(null, false, 0);
+  }
+  function reset() {
+    const wasPaused = mode === 'pause';
+    gear.releaseMouse();
+    mounted?.detach();
+    mounted = null;
+    arts?.clear();
+    clearSky();
+    red.clear();
+    walker.setCombat(false);
+    active = false;
+    mode = '';
+    silentPause = relock = false;
+    freeze = timeout = flash = ack = pre = age = intermission = 0;
+    wave = 1;
+    cooldown.fill(0);
+    count.fill(0);
+    hud.prompt('');
+    if (wasPaused) pauseWorld(false);
+    initial = null;
+    document.body.classList.remove('in-arena');
+  }
+  // On foot a defeat opens the result dialog. A mounted defeat returns the
+  // borrowed dragon to its exact village position after a short hit cue.
+  function leave(defeated = false) {
+    if (!active) return;
+    const ride = homeRide;
+    homeRide=null;
+    reset();
+    selectField(CLASSIC);
+    gear.cancel();
+    gear.equip('none');
+    const restore = returnToVillage;
+    returnToVillage = null;
+    ride?.resume();
+    if (restore) restore();
+    else if(!ride||ride.temporary) {
+      // A direct arena link has no previous village camera.
+      walker.reset();
+      history.replaceState(null, '', '#person');
+    }
+    canvas.focus({ preventScroll: true });
+    notice(ride && defeated === true ? '生命耗尽 · 已返回村庄' : '已离开演武场');
+  }
+  function keepRoute() {
+    if (!active) return;
+    const hash = matchHash(lastMap,total,!!mounted);
+    if (location.hash !== hash) history.replaceState(null, '', hash);
+  }
+  function start(n = total, origin, ride = mounted?.token,field=active?lastMap:CLASSIC) {
+    const opts=matchOptions(field,n);
+    n=opts.n;
+    if(ride)homeRide=ride;
+    // Keep the first entry across restarts, death and changes of roster.
+    if (!active) returnToVillage = homeRide&&!homeRide.temporary ? null : origin ?? rememberView();
+    document.body.classList.remove('clean');
+    enterWalk();
+    reset();
+    selectField(opts.map);
+    lastMap=opts.map;
+    lastDragon=!!ride;
+    if (ride) {
+      gear.cancel();
+      gear.equip('none');
+      dragon ??= createArenaDragon({
+        scene, camera, canvas, walker, terrain, red,
+        enabled: () => active && !!mounted && !mode && !document.hidden,
+      });
+      mounted = dragon;
+    } else {
+      gear.prepareRound();
+      walker.setStance('stand');
+      const z=Z+arenaSite.spawn;
+      if (!walker.dropAt(X, z, terrain.ground(X,z), false, true)) {
+        if (!atField(walker.position.x, walker.position.z)) return notice('演武场出生点不可用');
+      }
+    }
+    walker.setCombat(true);
+    if (!mounted) walker.setCombatView(true);
+    total = n;
+    active = true;
+    keepRoute();
+    hp = 100;
+    recovery = 3.2;
+    age = 0;
+    pre = 3;
+    if (mounted) mounted.start(ride, total);
+    else red.create(total);
+    // Keep a live equipment slot even when entering without a learned book.
+    // A first cast lazily creates the two VFX buffers.
+    sky = createArenaSky({ scene, camera, walker, terrain, mounted, red, announce, sound });
+    refreshSkill();
+    window.addEventListener('keydown', onSkyKey, true);
+    document.body.classList.add('in-arena');
+    initial = null;
+    if (!mounted) align('rifle');
+    canvas.focus({ preventScroll: true });
+    gear.enterMouseLook();
+  }
+  // Correct only the starting view for the selected sight. Any manual
+  // camera or character movement releases the initial framing permanently.
+  function align(kind) {
+    if (mounted || !active || wave !== 1 || age > 0 || !pre || mode || !red.people[0]?.hp) return;
+    const p = walker.position;
+    if (
+      initial &&
+      (initial.p.distanceToSquared(p) > 0.0001 ||
+        Math.abs(initial.yaw - walker.viewYaw) > 0.00012 ||
+        Math.abs(initial.pitch - walker.viewPitch) > 0.00012)
+    )
+      return;
+    const a = red.people[0].p,
+      dx = a.x - p.x,
+      dz = a.z - p.z,
+      d = hypot(dx, dz);
+    const dy = p.y + 0.13 - a.y;
+    const shoulder = walker.firstPerson||kind === 'sniper' ? 0 : 0.42 * T.MathUtils.clamp(camera.aspect * 1.53, 0.6, 1);
+    const shift = Math.asin((walker.viewLocked ? shoulder : (shoulder * (30 - hypot(d, dy))) / 32.05) / d);
+    const yaw = atan2(dx, dz) + shift,
+      pitch = atan2(dy, d * cos(shift));
+    walker.turnBy(yaw - walker.viewYaw, pitch - walker.viewPitch);
+    initial = { yaw, pitch, p: p.clone() };
+  }
+  function defeat() {
+    if (mode) return;
+    mode = 'loss';
+    mounted?.clear();
+    clearSky();
+    ack = 1;
+    gear.releaseMouse();
+    gear.aim(false);
+    announce('生命耗尽', 0.8);
+    sound('finish', { win: false });
+  }
+  function pause(on, options) {
+    if (!active || (on ? mode !== '' : mode !== 'pause')) return;
+    mode = on ? 'pause' : '';
+    if (on) {
+      silentPause = !!options?.silent;
+      relock = !silentPause || gear.mouseLocked || gear.waitingForMouse;
+      mounted?.clear();
+      gear.pauseInput();
+      pauseWorld(true);
+    }
+    if (!silentPause) hud.prompt(mode, total, red.remaining, age, wave);
+    if (!on) {
+      // Stay in the resume click's activation window. The existing camera
+      // and game clocks were frozen in place, so do not respawn or realign.
+      canvas.focus({ preventScroll: true });
+      if (relock) gear.resumeInput();
+      else if (!mounted && walker.aiming !== gear.aiming) walker.setAim(gear.aiming);
+      silentPause = relock = false;
+      refreshSkill();
+      pauseWorld(false);
+    }
+  }
+  // The cloud city has its own Three.js scene, but there is only one
+  // travelling player. Share the three timers even while this scene sleeps.
+  const bladeSkills = {
+    delay, cooldown, count,
+    get freeze() { return freeze },
+    ready(j) { return !!delay[j] && cooldown[j] <= .0001 && freeze <= 0 },
+    use(j) {
+      if (!this.ready(j)) return false;
+      cooldown[j] = delay[j];
+      count[j]++;
+      freeze = [0.42, 0.53, 0.67][j];
+      return true;
+    },
+    tick(dt) {
+      freeze = max(0, freeze - dt);
+      for (let i = 0; i < 3; i++) cooldown[i] = max(0, cooldown[i] - dt);
+    },
+  };
+  function mountedBlade(index){
+    // Only the explicit sword buttons enter here. The dragon still owns
+    // Q/E and fires from its existing seat, including in first person.
+    const j=index-1;
+    if(!active||mode||gear.open||intermission||!bladeSkills.ready(j))return;
+    if(gear.kind!=='sword'&&!gear.travellingGear.select('sword'))return;
+    const from=mounted.rider.clone(),sight=camera.getWorldDirection(V());
+    const range=[4.05,39,32][j],point=V(),test=V();
+    const visible=a=>{
+      test.copy(a.p);test.y+=1.18;test.sub(from);
+      const d=test.length();
+      return d<.001||coverDepth(from,test.normalize(),d)>=d-.03;
+    };
+    let locked=null,best=Infinity;
+    for(const a of red.people){
+      if(!a.hp)continue;
+      point.copy(a.p);point.y+=1.12;point.sub(from);
+      const d=point.length(),dot=point.normalize().dot(sight);
+      if(d>range||dot<(j===0?0:.61)||!visible(a))continue;
+      const score=a.id===mounted.lockId?-1:d*.49+(1-dot)*28;
+      if(score<best){best=score;locked=a}
+    }
+    const base=from.clone();base.y-=1.04;
+    const centre=locked?locked.p.clone():base.clone().addScaledVector(sight,[3.6,17,12][j]);
+    if(!bladeSkills.use(j))return;
+    sound('art',{index});
+    (arts??=createSwordArts({scene,camera})).cast(index,base,sight,centre,()=>{
+      if(!active||mode||!mounted)return;
+      sound('land',{index});
+      for(const a of red.people){
+        if(!a.hp||!visible(a))continue;
+        if(index===1){
+          point.copy(a.p);point.y+=1.12;point.sub(from);
+          if(point.length()<4.05&&point.dot(sight)>-.15)red.hurt(a,110);
+        }else if(index===2){
+          if(a===locked)red.hurt(a,115);
+          else if(a.p.distanceTo(centre)<2.06)red.hurt(a,62);
+        }else if(a.p.distanceTo(centre)<3.85)red.hurt(a,136);
+      }
+    });
+  }
+  function cast(index,fromPicker=false) {
+    if(mounted)return fromPicker?mountedBlade(index):undefined;
+    if (!walker.active || walker.flying || walker.portrait || mode || gear.open || !delay[index - 1]) return;
+    const j = index - 1;
+    if (!bladeSkills.ready(j)) return;
+    if (gear.kind !== 'sword' && !gear.equip('sword')) return;
+    if (!walker.strike()) return;
+    const yaw = walker.viewYaw;
+    origin.copy(walker.position);
+    dir.set(sin(yaw), 0, cos(yaw));
+    const reach = [3.65, 39, 32][j];
+    const options = [];
+    const inspect = (a) => {
+      const dx = a.p.x - origin.x,
+        dz = a.p.z - origin.z,
+        d = hypot(dx, dz);
+      if (!a.hp || d > reach) return;
+      const dot = (dx * dir.x + dz * dir.z) / max(0.01, d);
+      if (dot < (index === 1 ? 0.025 : 0.62)) return;
+      if (index !== 3 && !red.exposed(a)) return;
+      options.push({ a, d, rank: d * 0.5 + (1 - dot) * 32 });
+    };
+    if (active) for (const a of red.people) inspect(a);
+    options.sort((a, b) => a.rank - b.rank);
+    const first = options[0]?.a;
+    const target =
+      first?.p.clone() || origin.clone().addScaledVector(dir, index === 1 ? 3.5 : index === 2 ? 17 : 12);
+    target.y = terrain.ground(target.x, target.z);
+    if (first) dir.subVectors(target, origin).setY(0).normalize();
+    if (index === 1) target.copy(origin).addScaledVector(dir, 3.6);
+    walker.faceView(atan2(dir.x, dir.z), walker.viewPitch);
+    const start = origin.clone(),
+      facing = dir.clone();
+    bladeSkills.use(j);
+    const power = (arts ??= createSwordArts({ scene, camera }));
+    const centre = target.clone();
+    sound('art', { index });
+    power.cast(index, origin, dir, target, () => {
+      sound('land', { index });
+      if (!active || mode) return;
+      if (index === 1) {
+        for (const a of red.people) {
+          offset.subVectors(a.p, start);
+          offset.y = 0;
+          if (a.hp && offset.length() < 4.05 && offset.dot(facing) > -0.15 && red.exposed(a))
+            red.hurt(a, 110);
+        }
+      } else if (index === 2) {
+        if (first?.hp && red.exposed(first)) red.hurt(first, 115);
+        for (const a of red.people)
+          if (a !== first && a.hp && a.p.distanceTo(centre) < 2.06 && red.exposed(a)) red.hurt(a, 62);
+      } else {
+        for (const a of red.people)
+          if (a.hp && hypot(a.p.x - centre.x, a.p.z - centre.z) < 3.85) red.hurt(a, 136);
+      }
+    });
+    canvas.focus({ preventScroll: true });
+  }
+  function trace(query) {
+    return active && !mode ? red.trace(query) : null;
+  }
+  function hit(event) {
+    return active && !mode ? red.hit(event) : { hit: false };
+  }
+  function strike(query) {
+    const q = trace({ ...query, distance: min(query.distance + 0.08, 9), previous: 1, progress: 1 });
+    return q ? { ...hit({ ...query, id: q.id }), point: q.point } : { hit: false };
+  }
+  function update(dt, t, suspend) {
+    surrounding(t, camera,arenaSite.custom);
+    const p = walker.position;
+    const playing = walker.active && !flight.active && !walker.portrait;
+    if (!playing && !mounted && arts) arts.clear();
+    const paused = suspend || gear.open || mode === 'pause' || (active && !playing);
+    const delta = paused ? 0 : dt;
+    timeout -= delta;
+    bladeSkills.tick(delta);
+    if (arts && delta > 0) arts.update(delta);
+    if (sky && !mode && delta > 0) sky.update(delta);
+    if (active && !paused) {
+      flash = max(0, flash - dt * 2.3);
+      // Do not let the opposing team start firing while a direct desktop
+      // visit is still waiting for its first eligible browser gesture.
+      if (!gear.waitingForMouse) pre = max(0, pre - dt);
+      if (!mode && !pre) {
+        age += dt;
+        recovery -= dt;
+        if (hp > 0 && hp < 100 && recovery <= 0 && !red.people.some((a) => a.hp && a.visible)) {
+          hp = min(100, hp + 2);
+          recovery = 0.22;
+          if (timeout <= 0) announce('掩体后恢复生命', 0.58);
+        }
+      }
+      // Only the opposing roster changes. Keep position, health, equipment,
+      // cooldowns, pointer lock and movement continuous between waves.
+      if (intermission > 0 && !mode) {
+        intermission = max(0, intermission - dt);
+        if (!intermission) {
+          red.create(total, ++wave);
+          pre = 2;
+        }
+      }
+      red.update(dt, !mode && !pre && !intermission, mounted?.rider);
+      if (ack > 0 && (ack -= dt) <= 0) {
+        if (mounted && mode === 'loss') return leave(true);
+        hud.prompt(mode, total, red.remaining, age, wave);
+      }
+      for (const a of red.people) {
+        goal.copy(a.p);
+        goal.y += 1.42 - 0.39 * a.low;
+        const d = look.subVectors(goal, camera.position).length();
+        a.showLabel = d > 0 && coverDepth(camera.position, look.normalize(), d) >= d - 0.05;
+      }
+    }
+    if (!gear) return;
+    const show = playing && !suspend && !gear.open,
+      near = atField(p.x, p.z, 2.5);
+    const sword = !mounted && (gear.kind === 'sword' || (active && !gear.aiming)) && !mode;
+    let info = timeout > 0 ? summary : '';
+    if (active && !mode) {
+      if (intermission) info = '第 ' + wave + ' 波已清除 · ' + Math.ceil(intermission) + ' 秒后增援到达';
+      else if (!info && gear.waitingForMouse) info = '点击画面锁定鼠标 · Esc 暂停';
+      else if (!info && pre) info = '第 ' + wave + ' 波 · ' + total + ' 名对手 · ' + Math.ceil(pre);
+      else if (!info && !atField(p.x, p.z, -0.45)) info = '已到场地边界 · 可沿边移动';
+      else if (!info && age < 3.5)
+        info = matchMedia('(pointer:coarse)').matches
+          ? '滑动转向 · 按住开火可拖动'
+          : 'Esc 暂停 · R 回身 · V 切换视角';
+    }
+    hud.update({
+      active,
+      firstPerson:mounted?.first ?? walker.firstPerson,
+      visible: show && (active || near || sword),
+      near,
+      sword,
+      n: total,
+      wave,
+      hp,
+      remaining: red.remaining,
+      lockId: mounted?.lockId,
+      roster: red.people,
+      sight: active && !mode && (!!mounted || !gear.aiming && ['rifle', 'sniper', 'bow'].includes(gear.kind)),
+      info,
+      flash,
+      angle,
+      cooldown,
+      delay,
+      freeze,
+      sky: sky?.status,
+      intermission,
+    });
+  }
+  return {
+    start,
+    choose,lobby,
+    castSkill: castSky,
+    refreshSkill,
+    bladeSkills,
+    get mounted() { return !!mounted; },
+    pilot(dt,t) {
+      if (!mounted || mode || document.hidden) return;
+      gear.beforeCamera(dt);
+      mounted.step(dt,t,!intermission && !gear.waitingForMouse);
+    },
+    key(e) {
+      if (!mounted || mode || e.code === 'KeyY' || e.code === 'KeyO') return false;
+      if (e.isTrusted && !e.repeat && e.code !== 'KeyP') gear.engageMouse();
+      return mounted.key(e);
+    },
+    rememberView,
+    cast,
+    trace,
+    hit,
+    strike,
+    update,
+    announce,
+    keepRoute,
+    changeView,
+    pause,
+    align,
+    attach(g) {
+      gear = g;
+    },
+    get active() {
+      return active;
+    },
+    get frozen() {
+      return !!mode;
+    },
+    get paused() {
+      return mode === 'pause';
+    },
+    get status() {
+      return {
+        active,
+        lobby:lobby.visible,map:arenaSite.plan.id,arenaName:arenaSite.plan.name,
+        participants:active?total+1:0,cover:arenaSite.plan.blocks.length,
+        navigation:active?red.navigation:null,
+        view:(mounted?.first ?? walker.firstPerson)?'first':'third',
+        ...(mounted ? {mounted:true,dragon:mounted.status} : {}),
+        hp,
+        total,
+        wave,
+        intermission,
+        age,
+        pre,
+        mode,
+        remaining: red.remaining,
+        fire: red.attempts,
+        shots: red.shots.length,
+        art: [...count],
+        ...(sky?.status ? { sky: { ...sky.status } } : {}),
+        cooldown: [...cooldown],
+        targets: red.people.map((a) => ({
+          id: a.id,
+          name: a.name,
+          hp: a.hp,
+          visible: a.showLabel,
+          down: a.down,
+          position: a.p.toArray(),
+          crouch: a.low,
+          speed: a.speed,
+        })),
+      };
+    },
+  };
+}

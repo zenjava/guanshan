@@ -1,0 +1,32 @@
+# Local dependencies, credentials and browser QA
+node_modules/
+checks/
+.DS_Store
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.log
+*.part
+__pycache__/
+*.pyc
+/tools/current
+/tools/releases/
+
+# Optional source photographs are retained locally only.
+/photos/**/*.jpg
+/photos/**/*.jpeg
+/photos/**/*.png
+/photos/**/*.webp
+
+# Bundled pages and exports can be rebuilt from source.
+/index.html
+/intro.html
+/statues.html
+/chick/index.html
+/sculta/*.glb
+/models/statues/**/*.glb
+/*.zip
+

@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#94dbf9">
+<meta name="description" content="每关随机遇到两种道具，攒起炸弹、分裂和穿透，组合使用！和气鼓鼓的毛绒小鸡一起，闯过九章 108 关，夺回被藏起来的玉米。">
+<title>气鼓鼓小鸡 · 玉米保卫战</title>
+<style>/*theme*/</style>
+</head>
+<body>
+<main id="game" aria-label="气鼓鼓小鸡">
+ <div id="landscape"><img id="meadow" alt="" draggable="false" src="@art/meadow"><img id="morning" alt="" draggable="false" src="@art/morning"><canvas id="scenery" hidden></canvas></div>
+ <canvas id="play" aria-label="三维草地弹弓场，拖动小鸡后松手发射。也可以用方向键瞄准，空格发射" role="application" tabindex="0"></canvas>
+ <canvas id="vfx" aria-hidden="true"></canvas>
+ <div id="art" hidden><img id="actors" alt="" src="@art/actors"><img id="orchards" alt="" src="@art/orchards"><img id="seasons" alt="" src="@art/seasons"><img id="tallOrchards" alt="" src="@art/tallOrchards"><img id="tallSeasons" alt="" src="@art/tallSeasons"><img id="things" alt="" src="@art/things"></div>
+ <header class="hud">
+  <h1><img id="logo" src="@art/logo" alt="气鼓鼓小鸡" draggable="false"></h1>
+  <div class="tally sewn">
+   <button id="select" aria-label="选择关卡"><svg class="icon flag" aria-hidden="true"><use href="#flag"/></svg><span id="stage">第 1 关</span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
+   <div class="divider"></div>
+   <div id="shots" aria-label="剩余发射机会 3 次" title="剩余发射机会"><canvas width="140" height="140"></canvas><canvas width="140" height="140"></canvas><canvas width="140" height="140"></canvas><canvas id="extraLife" width="140" height="140" hidden></canvas></div>
+   <div class="divider"></div>
+   <div id="score" aria-label="已收集玉米 0 根，共 1 根" title="收集的玉米"><canvas id="cornIcon" width="106" height="144"></canvas><span><strong id="taken">0</strong><i>/</i><b id="needed">1</b></span></div>
+  </div>
+  <nav aria-label="游戏操作">
+   <a class="village sewn" id="village" aria-label="回到观山村" title="保存进度，回到观山村" href="/#orbit"><svg aria-hidden="true"><use href="#home"/></svg><span>回村</span></a>
+   <button class="round sewn" id="sound" title="关闭音效" aria-label="关闭音效"><svg class="icon" aria-hidden="true"><use href="#volume"/></svg></button>
+   <button class="round sewn" id="reset" title="重玩本关" aria-label="重玩本关"><svg class="icon" aria-hidden="true"><use href="#rewind"/></svg></button>
+   <button class="round sewn" id="pause" title="暂停" aria-label="暂停"><svg class="icon" aria-hidden="true"><use href="#bars"/></svg></button>
+  </nav>
+ </header>
+ <div id="route" aria-live="polite"><b id="region"></b><span id="levelName"></span><strong id="airflow" hidden></strong></div>
+ <div id="reward" hidden role="status"></div>
+ <div class="speech" id="talk" hidden><span id="words">还我玉米！</span><svg aria-hidden="true"><use href="#mad"/></svg></div>
+ <div id="coach" class="sewn">
+   <span id="lesson"><svg class="icon" aria-hidden="true"><use href="#hand"/></svg><span id="hint">向后拖过道具，松手发射</span></span>
+   <span id="stash" hidden>松手收好道具，不扣发射次数</span>
+   <span id="force" hidden><span id="forceLabel">拉力</span> <span class="meter"><i id="gauge"></i></span><b id="percent"></b></span>
+ </div>
+ <section id="pack" class="sewn" aria-label="道具栏"></section>
+ <button class="round sewn" id="camera" aria-label="切换视角" title="切换视角"><svg class="icon" aria-hidden="true"><use href="#orbit"/></svg></button>
+ <div id="announce" class="sr" aria-live="polite"></div>
+ <div id="overlay" hidden>
+  <section id="popup" class="sewn" role="dialog" aria-modal="true" aria-labelledby="headline">
+   <a class="village" id="panelVillage" aria-label="回到观山村" title="保存进度，回到观山村"><svg aria-hidden="true"><use href="#home"/></svg><span>回村</span></a>
+   <button id="close" class="round sewn" aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button>
+   <canvas id="portrait" width="440" height="440" aria-hidden="true"></canvas>
+   <h2 id="headline"></h2><p id="message"></p>
+   <div id="choices" hidden></div>
+   <div id="actions"></div>
+  </section>
+ </div>
+ <div id="boot" role="status"><span class="egg"></span><span id="bootText">小鸡正在抖松绒毛…</span></div>
+</main>
+<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="symbols">
+ <symbol id="home" viewBox="0 0 40 40">
+  <g stroke="#804122" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round">
+   <path d="M7 17H33V33H7Z" fill="#ffce77"/>
+   <path d="M3 14Q13 16 20 6Q27 16 37 14L33 20H7Z" fill="#f46e3b"/>
+   <path d="M17 33V26A3 3 0 0 1 23 26V33" fill="#884625"/>
+   <path d="M11 25V28M29 25V28" fill="none"/>
+   <path d="M4 33H36" stroke="#548437" stroke-width="3.6"/>
+  </g>
+  <path d="M10 16Q15 15 19 11" fill="none" stroke="#ffd184" stroke-linecap="round" stroke-width="2"/>
+ </symbol>
+ <symbol id="flag" viewBox="0 0 32 32"><path d="M7 29 5 5" stroke="#87502a" stroke-width="3.2" stroke-linecap="round"/><path d="M6 5Q13 1 20 5Q24 7 28 4L29 17Q24 20 18 17Q12 15 7 19Z" fill="#f65b36" stroke="#b84927" stroke-linejoin="round" stroke-width="1.6"/><path d="M10 7Q14 5 18 7" stroke="#ffaf77" stroke-linecap="round" stroke-width="2"/><circle cx="5" cy="4" r="2.5" fill="#9e5c29"/></symbol>
+ <symbol id="chevron" viewBox="0 0 14 12"><path d="m2 3 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+ <defs>
+  <linearGradient id="candy" x2="0" y2="1"><stop stop-color="#ff9896"/><stop offset=".5" stop-color="#ff5662"/><stop offset="1" stop-color="#e53152"/></linearGradient>
+  <linearGradient id="honey" x2="0" y2="1"><stop stop-color="#fffbc6"/><stop offset=".4" stop-color="#ffeb6e"/><stop offset="1" stop-color="#ffb82c"/></linearGradient>
+  <linearGradient id="teal" x2=".32" y2=".97"><stop stop-color="#42c4cd"/><stop offset="1" stop-color="#0d708d"/></linearGradient>
+ </defs>
+ <symbol id="lifeToken" viewBox="0 0 56 56">
+  <circle cx="28" cy="29" r="24.4" fill="#eaa061" stroke="#c46f35" stroke-width="2"/>
+  <circle cx="28" cy="27" r="24" fill="#fff1c4" stroke="#ffcf83" stroke-width="2.5"/>
+  <circle cx="28" cy="27" r="21.5" fill="none" stroke="#db9a52" stroke-dasharray="3 3" stroke-width="1.5"/>
+  <path d="M28 44C24 41 11 32 11 23Q11 13 20 13Q25 13 28 18Q31 13 36 13Q45 13 45 23C45 32 32 41 28 44Z" fill="url(#candy)" stroke="#c63943" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M16 22Q17 17 22 18" stroke="#fff5e5" stroke-width="3.2" fill="none" stroke-linecap="round"/>
+ </symbol>
+ <symbol id="boltToken" viewBox="0 0 56 56">
+  <circle cx="28" cy="29" r="24.5" fill="#d88944" stroke="#b96630" stroke-width="1.8"/>
+  <circle cx="28" cy="27" r="23.4" fill="url(#teal)" stroke="#fee39c" stroke-width="3.3"/>
+  <circle cx="28" cy="27" r="20" fill="none" stroke="#91e6e5" stroke-dasharray="3 3" stroke-width="1.3"/>
+  <path d="M28 8L15 30H25L21 47L42 22H31L38 8Z" fill="#ad7525" stroke="#895126" stroke-width="1.7" stroke-linejoin="round"/>
+  <path d="M28 7L15 28H25L21 45L41 21H31L38 7Z" fill="url(#honey)" stroke="#fff1ac" stroke-width="1.6" stroke-linejoin="round"/>
+ </symbol>
+ <defs>
+  <linearGradient id="apricot" x2=".3" y2=".95"><stop stop-color="#ffcf63"/><stop offset="1" stop-color="#f97130"/></linearGradient>
+  <linearGradient id="plum" x2=".4" y2="1"><stop stop-color="#766186"/><stop offset=".7" stop-color="#392d53"/><stop offset="1" stop-color="#241a34"/></linearGradient>
+  <linearGradient id="mint" x2="0" y2="1"><stop stop-color="#6be1a1"/><stop offset="1" stop-color="#088764"/></linearGradient>
+  <linearGradient id="lilac" x2=".3" y2="1"><stop stop-color="#cc9bf9"/><stop offset="1" stop-color="#763bb9"/></linearGradient>
+  <g id="peep">
+   <path d="M-1 -5Q-6 -12 -2 -10L0 -8Q3 -13 3 -9L1 -5" fill="#ffe26a" stroke="#c87216" stroke-width=".85"/>
+   <ellipse rx="8" ry="7.2" fill="url(#honey)" stroke="#b86b16" stroke-width="1.1"/>
+   <circle cx="-3.15" cy="-.65" r="1.24" fill="#48251e"/><circle cx="3.15" cy="-.65" r="1.24" fill="#48251e"/>
+   <ellipse cy="1.8" rx="2.2" ry="1.2" fill="#e86815"/>
+  </g>
+  <g id="rim"><circle cx="28" cy="29" r="24.5" fill="#da863b" stroke="#b96630" stroke-width="1.8"/></g>
+ </defs>
+ <symbol id="bombToken" viewBox="0 0 56 56">
+  <use href="#rim"/>
+  <circle cx="28" cy="27" r="23.4" fill="url(#apricot)" stroke="#ffe6a1" stroke-width="3"/>
+  <circle cx="28" cy="27" r="20.2" fill="none" stroke="#fff3b9" stroke-dasharray="3 3" stroke-width="1.4"/>
+  <path d="M28 20Q30 10 37 14" stroke="#66352a" stroke-width="3" fill="none"/>
+  <path d="M23 19L25 14L34 17L32 23Z" fill="#43304f"/>
+  <circle cx="24.5" cy="30.5" r="12.5" fill="url(#plum)" stroke="#432340" stroke-width="1.8"/>
+  <path d="M17.3 27.5Q18.5 24.5 22 23.5" stroke="#ffe4e9" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+  <path d="M39 5L41 11L47 10L43 15L47 19L41 18L39 24L37 18L31 20L35 15L31 10L37 11Z" fill="#fff55f" stroke="#e66820" stroke-width="1.2" stroke-linejoin="round"/>
+  <circle cx="39" cy="14.5" r="2.9" fill="white"/>
+ </symbol>
+ <symbol id="splitToken" viewBox="0 0 56 56">
+  <use href="#rim"/>
+  <circle cx="28" cy="27" r="23.4" fill="url(#mint)" stroke="#ffebb2" stroke-width="3"/>
+  <circle cx="28" cy="27" r="20.2" fill="none" stroke="#c7ffcd" stroke-dasharray="3 3" stroke-width="1.3"/>
+  <use href="#peep" x="28" y="19.5"/><use href="#peep" x="19.4" y="33.3"/><use href="#peep" x="36.6" y="33.3"/>
+ </symbol>
+ <symbol id="pierceToken" viewBox="0 0 56 56">
+  <use href="#rim"/>
+  <circle cx="28" cy="27" r="23.4" fill="url(#lilac)" stroke="#ffebb2" stroke-width="3"/>
+  <circle cx="28" cy="27" r="20.2" fill="none" stroke="#fbd4ff" stroke-dasharray="3 3" stroke-width="1.4"/>
+  <g stroke-linejoin="round" stroke="#68348c" stroke-width="1.7">
+   <path d="M11 15H20L32 27L20 39H11L19 27Z" fill="url(#honey)"/>
+   <path d="M24 15H33L45 27L33 39H24L32 27Z" fill="#fffadc"/>
+  </g>
+  <path d="M30 17L33 17L42 27" stroke="white" fill="none" stroke-linecap="round" stroke-width="1.5"/>
+ </symbol>
+ <symbol id="volume" viewBox="0 0 32 32"><path fill="currentColor" d="M3 12a2 2 0 0 1 2-2h4l6-5q3-2 3 2v18q0 4-3 2l-6-5H5a2 2 0 0 1-2-2Z"/><path d="M22 11q5 5 0 10m4-15q9 10 0 20" stroke="currentColor" stroke-width="2.9" fill="none" stroke-linecap="round"/></symbol>
+ <symbol id="quiet" viewBox="0 0 32 32"><path fill="currentColor" d="M2 12a2 2 0 0 1 2-2h4l6-5q3-2 3 2v18q0 4-3 2l-6-5H4a2 2 0 0 1-2-2Z"/><path d="m22 12 7 8m0-8-7 8" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></symbol>
+ <symbol id="rewind" viewBox="0 0 32 32"><path d="M7 11a11 11 0 1 1-.6 9.6M6 4v8h8" fill="none" stroke="currentColor" stroke-width="3.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+ <symbol id="bars" viewBox="0 0 32 32"><path d="M10 7v18M22 7v18" stroke="currentColor" stroke-width="6.3" stroke-linecap="round"/></symbol>
+ <symbol id="cross" viewBox="0 0 32 32"><path d="m8 8 16 16M8 24 24 8" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></symbol>
+ <symbol id="orbit" viewBox="0 0 36 36"><g stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7"><path d="m18 3 10 5.4v11L18 25 8 19.4v-11Z" fill="#ffd782"/><path d="m8 8 10 6 10-6M18 14v11M4 18c-6 9 12 15 24 10q7-3 4-10M21 27l-4 4 5 3"/></g></symbol>
+ <symbol id="hand" viewBox="0 0 36 36"><g stroke="#814525" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.3"><path fill="#ffcc70" d="M16 31 6 21q-2-3 1-4 2-1 7 3L10 8q-1-5 4-4 2 0 5 11-1-5 4-3l2 2q3-3 5 2 4-1 3 6-1 6-5 9Z"/><path d="m2 12 3-.5m-1-6 3 2M20 2l-1 3" fill="none"/></g></symbol>
+ <symbol id="mad" viewBox="0 0 32 32"><path d="M4 10q7 1 7-7m8 0q0 7 8 8M4 20q7-1 8 8m8 0q-1-8 8-8" stroke="#ed4d2b" stroke-width="4.1" stroke-linecap="round" fill="none"/></symbol>
+ <symbol id="next" viewBox="0 0 32 32"><path d="M4 16h23m-9-9 9 9-9 9" stroke="currentColor" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+ <symbol id="playIcon" viewBox="0 0 32 32"><path fill="currentColor" d="M6 6q0-5 5-2l17 10q3 2 0 4L11 28q-5 3-5-2Z"/></symbol>
+</svg>
+<script type="text/plain" id="licenses">/*licenses*/</script>
+<script>/*program*/</script>
+</body></html>
+

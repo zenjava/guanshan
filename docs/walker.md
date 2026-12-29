@@ -1,0 +1,65 @@
+# 观山村人物行走与御剑
+
+## 行走
+
+进入「人物行走」后，拖动画面转动镜头，滚轮、双指或右侧加减键调节距离。W、A、S、D 和方向键按镜头朝向控制移动，组合键可斜向移动。单独按住空格会朝镜头前方跑，跑动时可用方向键或 WASD 转向。松开空格后，仍按着方向键就减速到步行，松开全部按键则逐步刹停。Shift 配合方向键快走。左下摇杆从中心往外推会加速，推到边缘进入跑步，另一只手仍可拖动视角。
+
+按 K 或点摇杆旁的「跳跃」可以原地跳、助跑跳和从屋檐跳下。平时走到檐边会自动减速。人物起跳后保留水平速度，空中仍能小幅调节方向，落点可以是另一层屋面、桥面或地面。接近屋檐，面朝外侧后按 K 可以主动跳下。回到屋面后可以再次起飞。
+
+「近看人物」打开正面近景。拖动画面可查看侧脸、背面或高低角度，滚轮和双指可以推近及拉远。点「返回行走」或直接移动可以恢复跟随。若人物站在门板前，打开时会自动寻找最近的无遮挡角度。起点菜单可切换前埕、一楼回廊、二楼回廊、楼后小巷、后山连桥、下山石阶、田边村道和溪上石桥。复位回到前埕。地图可以另选落点。
+
+## 人物与物理
+
+- `walker-visitor.js` 构建身高约 1.74 米的原创访客。20 根骨骼驱动同一张蒙皮网格，共 62,806 个顶点、103,424 个三角面。前衣摆随抬膝收起，后衣摆和背包在御剑时随风摆动。布料、手指、鞋带和背包由代码生成。
+- `walker-head.js` 根据头骨截面生成颌骨、面颊、眼窝、眼睑、鼻翼、嘴唇、耳廓和后脑曲面。角膜有单独的高光层。1,040 束短发沿连续头皮表面分布，头发、脸和服装随场景光照变化。
+- `walker.js` 在共享的 60 Hz 固定步长工具上计算运动。平地步行速度为 1.53 米每秒，快走为 2.04 米每秒。奔跑会按实际速度和步频调节步幅，在脚落地后短暂固定足底接触位置。侧向加速度上限为 0.62 倍重力加速度，制动和转向共用摩擦力，坡向和地表湿度影响速度与抓地力。镜头跟随速度逐渐拉开，不改变视角。腿部逆运动学按鞋跟、鞋掌和鞋尖两侧的地面采样结果调整膝踝。站立有呼吸和轻微转头，落地有 0.38 秒屈膝缓冲。
+- `walker-sprint.js` 按柏林男子百米纪录的分段时间，用三次 Hermite 插值计算平坦、干燥、无障碍直线的目标距离。按键即开始蹬地准备动作，0.146 秒后向前加速，过百米后逐渐降速。屋面的奔跑上限为 3.46 米每秒。百米成绩见[世界田联记录](https://worldathletics.org/athletes/jamaica/usain-bolt-14201847)，十米分段和反应时间见[研究论文表 I](https://arxiv.org/pdf/0911.1952#page=8)。转弯、障碍、湿度、瓦面、长距离降速等参数是本场景的交互设计。
+- `walker-world.js` 在首次进入时为古厝及溪桥附近的静态三角形建立局部空间索引。直立胶囊半径为 0.23 米，每次水平扫掠分段不超过 0.038 米。踏步高度上限约 0.27 米，连续落差超过约 0.48 米时停在边缘。墙、柱、栏杆和主要树干参与碰撞。镜头中线和两侧各有一道射线限制最大距离，侧前方的预探射线让镜头在靠近廊柱时平缓收近。紧贴墙面时会暂时隐藏几何体，拉开距离后恢复。
+- 远处沿用 `map-ground.js` 的渲染地表和禁行区域，在脚底附近按 0.25 米间距缓存高度。树冠、草叶、装饰性细线和远处单个植株无独立碰撞体。模型是游览体验，可达性和尺寸不能代替现场测量。
+
+## 主程序接口
+
+- `createWalker({scene,camera,ground,isBlocked,roofAt})` 创建控制器，`setActive(true)` 进入行走，`turn(dx,dy)` 和 `zoom(factor)` 接收相机输入，`update(dt)` 以秒为单位更新。另提供 `reset()`、`teleport(key)` 和 `togglePortrait()`。
+- `dropAt(x,z,floorY,roof=false,exact=false)` 返回是否落地成功。普通落点优先可站立的上层面，有高度提示时优先对应楼层，受阻则搜索附近可站立点。`roof=true` 选择 `roofAt` 命中的建筑，脚下高度跟随真实三角面。`exact=true` 严格保留水平坐标，适用于飞剑垂直降落。`supportAt(x,z)` 可读取可见支撑高度，含桥面和溪水水面。溪水可降落及重新起飞，通常不允许沿水面行走。
+- `jump()` 触发一次起跳，返回成功与否。`position` 是脚下坐标，`heading` 使用弧度。`running`、`airborne`、`onRoof` 分别表示跑步、跳跃在空中和站在屋顶。`stepCount` 为单调递增的脚步计数，摆动脚进入支撑阶段时加一，适合触发脚步音效。跳跃落地可从 `airborne` 变化识别。
+- `setFlight(true)` 隐藏地面站点和近看按钮，将键盘交给主程序。`flightStick()` 返回摇杆向量，向右为正 x，向前为正 y。`flyPose(dt,pos,yaw,roll,pitch,speed)` 将访客放在剑面，人体和剑体的局部前方均为 +Z，欧拉角使用 `(-pitch,yaw,roll,'YXZ')`，速度为米每秒。镜头、飞剑和飞行轨迹由主程序控制。着地调用 `setFlight(false)` 及 `dropAt(...)`。
+- 失焦、隐藏标签页、打开地图或面板、切换模式会清空移动输入。人物行走期间截获空格，以免触发焦点按钮。表单和地图保留自身键盘操作。
+
+## 验收
+
+在项目根目录执行以下命令。
+
+```sh
+node checks/walker/visitor.cjs
+node checks/walker/physics.cjs
+node checks/walker/navigation.cjs
+node checks/walker/sprint.cjs
+node checks/walker/look.cjs --studio
+node checks/walker/look.cjs
+```
+
+前四项验证几何、运动和速度。后两项使用已安装的 Chrome 和 Playwright，离线构建临时预览并把截图写入 `checks/walker/`。预览使用独立取景和光照。完整页面的声音、天气及飞行控制由主程序接入。
+
+### 奔跑和脚步
+
+每秒 60 帧的平地连续直跑实测百米用时 9.5805 秒，峰值 12.36 米每秒，第 20 秒约 5.10 米每秒。测试另覆盖每秒 12、24、120 帧及不规则帧间隔，按相邻帧间过线位置插值后，用时 9.5805 至 9.5857 秒。比较加速、转向、急停组成的同一输入序列，各帧率在相同模拟时刻测得的位置和速度差均小于 0.000001。测试使用固定物理步长，未计入设备绘制超时。
+
+第 4 至 9.5 秒内，按鞋底距地高度独立测得 25 次接触，与脚步事件计数一致，折算每秒约 4.52 步。连续接触的 27 对相邻帧中，鞋底中心平均水平位移 6.93 毫米。在测试斜坡上从约 4.45 米每秒减速，干燥条件下 38 帧停下，制动距离约 1.38 米。完全湿润时 67 帧停下，距离约 2.40 米。
+
+### 地面和屋面
+
+- 双向路线覆盖 23,594 个采样位置，包括溪桥至前埕、后巷与副楼间窄道、两层回廊、侧面石阶和后山连桥。八个起点各以 5° 间隔环视一周，共 576 个角度。另测 3,650 米外高程落点、桥面、溪面、二楼回廊及禁止通行区域。
+- 逐帧检查两个鞋底采样点集合相对地面的最低高度。前埕上阶 174 帧为 −2 至 17 毫米，下山石阶 168 帧为 −13 至 17 毫米。六条奔跑路线共计 1,021 帧，人物可见性未切换，镜头朝向保持稳定。扣除人物的水平位移后，镜头单帧最大位移 3.5 厘米，头部为 4.7 厘米。该测量不包含最终页面的阴影和后处理。
+- 主楼实际屋面有六处测试落点，另测 72 个环视角度。原地跳峰值约 0.617 米。主楼前檐往外跳，经 103 个物理步落至前埕，落差约 8.43 米。另以合成屋面检查高低屋面接触、同高度相邻建筑和边缘止步。御剑姿态连续测试 180 帧，双脚在剑局部空间的抽样点高度误差小于 6 毫米，外部相机未移动。
+
+### 开发预览截图
+
+- [正面](../checks/walker/front-detail.jpg)、[斜侧](../checks/walker/three-quarter.jpg)、[侧面](../checks/walker/side-detail.jpg)、[背面](../checks/walker/back-detail.jpg)、[奔跑](../checks/walker/running-profile.jpg)、[跳跃](../checks/walker/jump-profile.jpg)、[御剑](../checks/walker/sword-flight.jpg)
+- [前埕近看](../checks/walker/court-portrait.jpg)、[按住空格恢复跟随](../checks/walker/court-run.jpg)、[前门石阶](../checks/walker/steps.jpg)、[二楼回廊](../checks/walker/upper.jpg)、[溪桥](../checks/walker/bridge.jpg)、[屋面](../checks/walker/roof-walk.jpg)、[越檐](../checks/walker/roof-jump.jpg)、[落地](../checks/walker/roof-land.jpg)
+- [模拟手机行走](../checks/walker/mobile-walk.jpg)、[摇杆跑步](../checks/walker/mobile-run.jpg)、[点击跳跃](../checks/walker/mobile-jump.jpg)。测试使用 390 × 844 视口及 Chrome 模拟触屏事件，未使用实体手机。
+
+## 面部纹理来源
+
+`assets/walker-skin.webp` 是内置图片生成工具默认模式创建的虚构成年人物肤色与五官纹理，使用 `cwebp -q 91 -m 5` 编码。三维人物及动画均由项目代码生成，未引用现成角色模型。以下是生成纹理时使用的提示词。
+
+> Create one square photographic skin texture reference for an original physically modelled 3D game character. A single straight-on orthographic face of a fictional handsome adult Chinese man aged 29, outdoorsy modern traveler from Fujian, healthy neutral light-medium golden-tan complexion, masculine well-defined slightly angular jaw, straight natural black brows, dark brown almond-shaped eyes, tapered double eyelids, full defined lips closed with just a faint natural hint of smile, straight medium-width nose. Original person unrelated to any celebrity, natural imperfections, clean-shaven, extremely subtle stubble around jaw and philtrum. Short black hair pushed neatly UP and away from forehead, entire forehead and ears uncovered. Head perfectly upright, exact symmetry axis down center of frame, looking straight forward, nose tip pointing directly at lens, both ears equally visible. Extreme close-up square texture reference: entire face from chin to hairline occupies 82 percent of image height. The chin should be near bottom, top hair can be slightly cropped. No shoulders, no hands. Completely even, neutral, cross-polarized diffuse studio lighting from all around, no specular sheen, NO dramatic side lighting, no strong nose shadow, no bokeh, no depth of field, uniform warm beige background. Photogrammetry source quality, crisp realistic pores and micro hairs, natural colors, unretouched skin, flat diffuse albedo, in sharp focus. No text, no labels, no signs, no logos, no makeup, no glasses, no face accessories. Exactly one person, one front view filling frame.

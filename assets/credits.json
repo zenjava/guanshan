@@ -1,0 +1,159 @@
+{
+  "brick": {
+    "source": "https://polyhaven.com/a/red_bricks_04",
+    "credit": {
+      "Rob Tuytel": "All"
+    },
+    "maps": {
+      "Diffuse": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/red_bricks_04/red_bricks_04_diff_1k.jpg",
+      "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/red_bricks_04/red_bricks_04_nor_gl_1k.jpg",
+      "arm": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/red_bricks_04/red_bricks_04_arm_1k.jpg"
+    }
+  },
+  "rock": {
+    "source": "https://polyhaven.com/a/monastery_stone_floor",
+    "credit": {
+      "Amal Kumar": "All"
+    },
+    "maps": {
+      "Diffuse": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/monastery_stone_floor/monastery_stone_floor_diff_1k.jpg",
+      "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/monastery_stone_floor/monastery_stone_floor_nor_gl_1k.jpg",
+      "arm": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/monastery_stone_floor/monastery_stone_floor_arm_1k.jpg"
+    }
+  },
+  "slate": {
+    "source": "https://polyhaven.com/a/grey_roof_tiles_02",
+    "credit": {
+      "Rob Tuytel": "All"
+    },
+    "maps": {
+      "Diffuse": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grey_roof_tiles_02/grey_roof_tiles_02_diff_1k.jpg",
+      "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grey_roof_tiles_02/grey_roof_tiles_02_nor_gl_1k.jpg",
+      "arm": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grey_roof_tiles_02/grey_roof_tiles_02_arm_1k.jpg"
+    }
+  },
+  "wood": {
+    "source": "https://polyhaven.com/a/old_wood_floor",
+    "credit": {
+      "Guillaume Monsergent": "All"
+    },
+    "maps": {
+      "Diffuse": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/old_wood_floor/old_wood_floor_diff_1k.jpg",
+      "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/old_wood_floor/old_wood_floor_nor_gl_1k.jpg",
+      "arm": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/old_wood_floor/old_wood_floor_arm_1k.jpg"
+    }
+  },
+  "bark": {
+    "source": "https://polyhaven.com/a/bark_brown_01",
+    "credit": {
+      "Rob Tuytel": "All"
+    },
+    "maps": {
+      "Diffuse": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/bark_brown_01/bark_brown_01_diff_1k.jpg",
+      "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/bark_brown_01/bark_brown_01_nor_gl_1k.jpg"
+    }
+  },
+  "granite": {
+    "source": "https://polyhaven.com/a/concrete_floor_worn_02",
+    "credit": {
+      "Dimitrios Savva": "All"
+    },
+    "maps": {
+      "Diffuse": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_floor_worn_02/concrete_floor_worn_02_diff_1k.jpg",
+      "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_floor_worn_02/concrete_floor_worn_02_nor_gl_1k.jpg",
+      "arm": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_floor_worn_02/concrete_floor_worn_02_arm_1k.jpg"
+    }
+  },
+  "pavers": {
+    "source": "https://polyhaven.com/a/concrete_pavement_02",
+    "credit": {
+      "Charlotte Baglioni": "All"
+    },
+    "maps": {
+      "Diffuse": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_pavement_02/concrete_pavement_02_diff_1k.jpg"
+    }
+  },
+  "stain": {
+    "source": "https://polyhaven.com/a/dirty_concrete",
+    "credit": {
+      "Rob Tuytel": "All"
+    },
+    "maps": {
+      "Diffuse": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/dirty_concrete/dirty_concrete_diff_1k.jpg",
+      "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/dirty_concrete/dirty_concrete_nor_gl_1k.jpg"
+    }
+  },
+  "moss": {
+    "source": "https://polyhaven.com/a/mossy_rock",
+    "credit": {
+      "Rob Tuytel": "All"
+    },
+    "maps": {
+      "Diffuse": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/mossy_rock/mossy_rock_diff_1k.jpg"
+    }
+  },
+  "soil": {
+    "source": "https://polyhaven.com/a/aerial_grass_rock",
+    "credit": {
+      "Rob Tuytel": "All"
+    },
+    "maps": {
+      "Diffuse": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_grass_rock/aerial_grass_rock_diff_1k.jpg"
+    }
+  },
+  "grass": {
+    "source": "https://polyhaven.com/a/leafy_grass",
+    "credit": {
+      "Charlotte Baglioni": "All"
+    },
+    "maps": {
+      "Diffuse": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_diff_1k.jpg"
+    }
+  },
+  "stone": {
+    "source": "https://polyhaven.com/a/japanese_stone_wall",
+    "credit": {
+      "Rico Cilliers": "Tiling",
+      "Charlotte Baglioni": "Photography",
+      "Dario Barresi": "Processing"
+    },
+    "maps": {
+      "Diffuse": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/japanese_stone_wall/japanese_stone_wall_diff_1k.jpg",
+      "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/japanese_stone_wall/japanese_stone_wall_nor_gl_1k.jpg"
+    }
+  },
+  "step": {
+    "source": "https://polyhaven.com/a/concrete_floor_02",
+    "credit": {
+      "Rob Tuytel": "All"
+    },
+    "maps": {
+      "Diffuse": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_floor_02/concrete_floor_02_diff_1k.jpg",
+      "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_floor_02/concrete_floor_02_nor_gl_1k.jpg"
+    }
+  },
+  "cobble": {
+    "source": "https://polyhaven.com/a/cobblestone_floor_05",
+    "credit": {
+      "Rob Tuytel": "All"
+    },
+    "maps": {
+      "Diffuse": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cobblestone_floor_05/cobblestone_floor_05_diff_1k.jpg",
+      "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cobblestone_floor_05/cobblestone_floor_05_nor_gl_1k.jpg"
+    }
+  },
+  "sky": {
+    "source": "https://polyhaven.com/a/sunflowers_puresky",
+    "file": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/sunflowers_puresky_2k.hdr"
+  },
+  "canopy": {
+    "source": "https://polyhaven.com/a/tree_small_02",
+    "model": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/tree_small_02/tree_small_02_1k.gltf",
+    "license": "CC0 1.0"
+  },
+  "sapling": {
+    "source": "https://polyhaven.com/a/island_tree_01",
+    "model": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/island_tree_01/island_tree_01_1k.gltf",
+    "license": "CC0 1.0"
+  }
+}

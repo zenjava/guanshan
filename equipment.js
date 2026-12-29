@@ -1,0 +1,737 @@
+import * as T from 'three';
+import { forge } from './jian.js';
+import { makeGear } from './equipment-models.js';
+import { makeProjectiles } from './equipment-projectiles.js';
+import { scopeDrag } from './scope-drag.js';
+import { arenaLook } from './arena-look.js';
+import { arsenal, makeHud } from './equipment-hud.js';
+
+const keys = ['none', ...Object.keys(arsenal)];
+const ammoBox = () =>
+  Object.fromEntries(
+    Object.entries(arsenal)
+      .filter(([, x]) => x.capacity)
+      .map(([k, x]) => [k, x.capacity]),
+  );
+const ignored = 'input,select,textarea,[contenteditable=true]';
+const modal = 'dialog[open],#light:not([hidden]),#jump-map:not([hidden]),#climate:not([hidden]),main[inert]';
+
+// Geometry, input and depth tests belong to a single visitor. The scenery stays
+// untouched. The wildlife controller owns animal movement and all hit decisions.
+export function createEquipment({
+  scene,
+  camera,
+  walker,
+  flight,
+  wildlife,
+  birds,
+  terrain,
+  canvas,
+  render,
+  notice,
+  enterWalk,
+  goHunt,
+  goBirds,
+  duel,
+  blocked,
+}) {
+  const ui = makeHud(),
+    gear = makeGear(),
+    fx = makeProjectiles({ scene, camera, terrain, walker, wildlife, birds, duel, settle });
+  gear.sword = new T.Group();
+  const blade = forge();
+  blade.scale.setScalar(0.366);
+  blade.position.set(0, 0.014, 0.466);
+  gear.sword.add(blade);
+  const grip = new T.Group();
+  grip.name = '旅人手持装备';
+  for (const g of Object.values(gear)) {
+    g.visible = false;
+    grip.add(g);
+  }
+  walker.weaponSocket.add(grip);
+  let kind = 'none',
+    open = false,
+    aiming = false,
+    ammo = ammoBox(),
+    cooldown = 0,
+    aimAge = 0;
+  let pending = false,
+    autoLower = 0,
+    score = wildlife?.status?.score ?? 0,
+    fired = 0,
+    resolved = 0,
+    feedback = 0,
+    impact = 0;
+  let left = null,
+    right = null,
+    suspended = true,
+    aimFrames = 0;
+  let last = null;
+  let repeating = false,
+    firePointer = null,fireX=0,fireY=0;
+  let beforePanel = null, relockOnClose = false;
+  const stop = new AbortController();
+  const watch = (el, event, fn, options = {}) =>
+    el.addEventListener(event, fn, { ...options, signal: stop.signal });
+  const isBusy = () =>
+    !walker.active ||
+    walker.flying ||
+    flight?.active ||
+    document.hidden ||
+    document.body.classList.contains('clean') ||
+    !!duel?.frozen ||
+    !!blocked?.();
+  const sync = () => ui.display(kind, ammo, score = wildlife?.score ?? score);
+  const focus = () => canvas.focus({ preventScroll: true });
+  const consume = (e) => {
+    e.stopImmediatePropagation();
+    if (e.cancelable) e.preventDefault();
+  };
+  const cursor = (on) => {
+    ui.fire.dataset.wait = String(on);
+  };
+  function note(text, duration = 1.32) {
+    ui.feedback.textContent = text;
+    ui.feedback.hidden = false;
+    feedback = duration;
+  }
+  function aim(on = true) {
+    if (
+      on &&
+      (kind === 'sword' ||
+        isBusy() ||
+        kind === 'none' ||
+        walker.airborne ||
+        (walker.running && !duel?.active))
+    )
+      return false;
+    if (on && open) panel(false);
+    autoLower = 0;
+    if (!on) {
+      pending = repeating = false;
+      scope.reset();
+      left = right = null;
+    }
+    if (on === aiming && walker.aiming === on) return true;
+    if (on) duel?.align(kind);
+    if (walker.setAim(on) === false && on) return false;
+    aiming = on;
+    aimAge = 0;
+    aimFrames = 0;
+    ui.reticle(on, kind === 'sniper');
+    if (on) focus();
+    return true;
+  }
+  function panel(on) {
+    if (on) {
+      if (isBusy()) return false;
+      // Opening the pouch lowers a raised weapon. The arena needs the
+      // camera from just before that happens, including the scope zoom.
+      if (aiming && !duel?.active) beforePanel = duel?.rememberView();
+      relockOnClose = !!duel?.active && look.locked();
+      look.release();
+      aim(false);
+      ui.feedback.hidden = true;
+    }
+    open = on;
+    ui.panel(on);
+    if (on) {
+      const selected = ui.cards.find((c) => c.dataset.gear === kind) || ui.cards[0];
+      if (ui.pouch.matches(':focus-within') || document.activeElement === canvas)
+        selected.focus({ preventScroll: true });
+    } else {
+      beforePanel = null;
+      if (!isBusy()) {
+        focus();
+        if (relockOnClose && duel.active) look.enter();
+      }
+      relockOnClose = false;
+    }
+    return true;
+  }
+  function cancel() {
+    relockOnClose = false;
+    look.release();
+    firePointer = null;
+    if (open) panel(false);
+    aim(false);
+    left = right = null;
+    ui.impact.setAttribute('hidden', '');
+    ui.feedback.hidden = true;
+    feedback = impact = 0;
+    fx.reset();
+  }
+  function equip(next) {
+    if (!keys.includes(next)) return false;
+    if (next !== 'none' && isBusy()) return false;
+    if (open) panel(false);
+    aim(false);
+    if (walker.portrait) walker.togglePortrait(false);
+    if (!selectGear(next)) return false;
+    if (!isBusy()) focus();
+    return true;
+  }
+  function selectGear(next) {
+    if (!keys.includes(next)) return false;
+    if (walker.equip(next === 'sword' ? 'knife' : next) === false) return false;
+    kind = next;
+    for (const [k, g] of Object.entries(gear)) g.visible = k === kind;
+    grip.visible = (grip.parent !== walker.weaponSocket || !isBusy()) && kind !== 'none';
+    sync();
+    return true;
+  }
+  function replenish(silent = false) {
+    ammo = ammoBox();
+    sync();
+    if (!open && !silent) note('箭矢和弹药已补满');
+    else if (open) ui.close.focus({ preventScroll: true });
+  }
+  function prepareRound() {
+    cancel();
+    cooldown = 0;
+    cursor(false);
+    equip('rifle');
+    replenish(true);
+  }
+  function beginHunt() {
+    if (duel?.active || isBusy()) return;
+    cancel();
+    if (kind === 'none' || kind === 'sword') equip('bow');
+    if (arsenal[kind]?.capacity && !ammo[kind]) replenish();
+    if (goHunt?.() === false) {
+      notice?.('猎场暂时无法到达');
+      return;
+    }
+    aim(true);
+  }
+
+  function settle(shot, result) {
+    const { id, kind: weapon, position, elapsed } = shot;
+    resolved++;
+    if (result.duel && result.hit) {
+      note(result.name + (result.hp > 0 ? ' · 剩余 ' + result.hp : ' · 已淘汰'), 0.82);
+      impact = 0.2;
+      ui.impact.removeAttribute('hidden');
+    } else if (result.hit) {
+      score = result.score ?? score + 1;
+      note('击中' + (result.name || '目标') + ' · 走近拾取', 1.85);
+      impact = 0.29;
+      ui.impact.removeAttribute('hidden');
+    } else if (result.protected) {
+      note('仅供观赏 · ' + (result.name || '村中动物'));
+    } else if (weapon === 'knife') {
+      note('目标不在身边', 0.81);
+    } else if (!ammo[weapon] && kind === weapon) {
+      note('已用完 · 打开装备补给', 1.55);
+    }
+    last = {
+      id,
+      kind: weapon,
+      hit: !!result.hit,
+      name: result.name || null,
+      protected: !!result.protected,
+      target: result.id ?? null,
+      flightTime: elapsed,
+      distance: position ? shot.origin.distanceTo(position) : null,
+      travelled: shot.distance,
+      point: position?.toArray() || null,
+    };
+    window.dispatchEvent(new CustomEvent('guanshan-impact', { detail: { ...last } }));
+    sync();
+  }
+  // The sight ray determines the convergence point. Only the later swept
+  // projectile can score a ranged hit. A knife remains a contact action.
+  function fire() {
+    if (isBusy() || kind === 'none' || open || !aiming || !walker.aiming || cooldown > 0) return;
+    const spec = arsenal[kind];
+    if (spec.capacity && !ammo[kind]) return;
+    const draw = walker.draw;
+    if (walker.strike() === false) return;
+    const origin = camera.getWorldPosition(new T.Vector3());
+    const direction = camera.getWorldDirection(new T.Vector3());
+    const point = render.pick(0.5, 0.5);
+    const distance = point ? origin.distanceTo(point) : Infinity;
+    const id = ++fired;
+    if (spec.capacity) ammo[kind]--;
+    cooldown = spec.delay;
+    cursor(true);
+    window.dispatchEvent(new CustomEvent('guanshan-attack', { detail: { kind, id } }));
+    if (kind === 'knife') {
+      const query = { kind, origin, direction, point, distance };
+      const result = (duel?.active ? duel.strike(query) : wildlife.strike(query)) || { hit: false };
+      settle({ kind, id, origin, position: result.point || point, distance: 0, elapsed: 0 }, result);
+    } else {
+      fx.launch({ kind, id, model: gear[kind], draw, origin, direction, point });
+      sync();
+    }
+  }
+  function attack() {
+    if (kind === 'sword') {
+      if (!isBusy() && !open) duel.cast(1);
+      return;
+    }
+    if (
+      isBusy() ||
+      open ||
+      kind === 'none' ||
+      walker.airborne ||
+      (walker.running && !duel?.active) ||
+      cooldown > 0.045 ||
+      pending
+    )
+      return;
+    if (arsenal[kind].capacity && !ammo[kind]) {
+      note('已用完 · 打开装备补给');
+      return;
+    }
+    if (!aiming) {
+      if (!aim(true)) return;
+      // In a match the raised weapon stays up between presses. Otherwise a
+      // second press can outlast the previous shot's temporary sight timer.
+      if (!duel?.active || kind === 'knife') autoLower = kind === 'bow' ? 1.02 : 0.76;
+    }
+    pending = true;
+  }
+  ui.toggle.onclick = () => panel(!open);
+  ui.close.onclick = () => panel(false);
+  ui.stow.onclick = () => equip('none');
+  ui.hunt.onclick = beginHunt;
+  ui.root.querySelector('#gear-birds').onclick = () => {
+    if (duel?.active) return;
+    cancel();
+    goBirds();
+  };
+  ui.root.querySelector('#gear-arena').onclick = () => {
+    if (duel?.active) return;
+    const origin = beforePanel;
+    cancel();
+    duel.choose(origin);
+  };
+  ui.refill.onclick = () => replenish();
+  // Keep a drag from the lowered position available for turning. If the
+  // button stays down without dragging, start the burst before mouseup.
+  const holdMs = 130;
+  function pull() {
+    if (right) right.fired = true;
+    // A press can start during the previous weapon's cooldown. Keep it
+    // only while held, without queuing a shot if the player lets go.
+    if (duel?.active && kind === 'rifle' && ammo.rifle && cooldown > 0 && !open) {
+      if (!aiming) aim(true);
+    } else attack();
+    repeating = !!(duel?.active && kind === 'rifle' && aiming && !open && ammo.rifle > 0);
+  }
+  function releaseTrigger() {
+    left = null;
+    repeating = false;
+  }
+  function pauseInput() {
+    // Drop held buttons and accumulated motion, not the sight, cooldowns
+    // or projectiles that were already in flight.
+    relockOnClose = false;
+    look.release();
+    if (open) panel(false);
+    releaseTrigger();
+    pending = false;
+    right = firePointer = null;
+    autoLower = 0;
+    scope.reset();
+  }
+  function resumeInput() {
+    // Menu focus clears walking input. Reapply the existing weapon pose
+    // without running initial target alignment again.
+    if (walker.aiming !== aiming) walker.setAim(aiming);
+    look.enter();
+  }
+  function pressSight() {
+    const was = aiming && !autoLower;
+    if (!aim(true)) return;
+    left = null;
+    right = { was, time: performance.now(), travel: 0, fired: repeating };
+  }
+  function releaseSight() {
+    if (!right) return;
+    const hold = performance.now() - right.time > 260 || right.travel > 4 || right.fired;
+    const off = duel?.active ? right.was && !hold && !repeating : hold || right.was;
+    right = null;
+    if (!off) return;
+    if (pending) autoLower = kind === 'bow' ? 0.66 : 0.33;
+    else aim(false);
+  }
+  watch(ui.fire, 'pointerdown', (e) => {
+    if (e.button !== 0 || !duel?.active || kind !== 'rifle') return;
+    firePointer = e.pointerId;
+    fireX=e.clientX;fireY=e.clientY;
+    ui.fire.setPointerCapture(e.pointerId);
+    pull();
+  });
+  watch(ui.fire,'pointermove',e=>{
+    if(e.pointerId!==firePointer||!duel?.active||isBusy()||open)return;
+    walker.turn(e.clientX-fireX,e.clientY-fireY);
+    fireX=e.clientX;fireY=e.clientY;
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
+    watch(ui.fire, type, (e) => {
+      if (e.pointerId !== firePointer) return;
+      repeating = false;
+      firePointer = null;
+    });
+  ui.fire.onclick = (e) => {
+    if (!e.detail || !duel?.active || kind !== 'rifle') attack();
+  };
+  ui.aim.onclick = () => aim(!aiming);
+  ui.zoomBtns.forEach(
+    (btn, i) =>
+      (btn.onclick = () => {
+        walker.setScopeFov?.((walker.scopeFov || 11) * (i ? 0.8 : 1.25));
+        focus();
+      }),
+  );
+  for (const card of ui.cards) card.onclick = () => equip(card.dataset.gear);
+  watch(
+    window,
+    'keydown',
+    (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.target?.closest?.(ignored) || document.querySelector(modal))
+        return;
+      const c = e.code;
+      if (c === 'KeyG' && !e.repeat && !flight?.active) {
+        if (!walker.active) {
+          const origin = duel?.rememberView?.();
+          enterWalk?.();
+          beforePanel = origin;
+        }
+        if (!isBusy()) {
+          consume(e);
+          panel(!open);
+        }
+        return;
+      }
+      if (isBusy()) return;
+      if (c === 'Escape' && (duel?.active || e.repeat)) return;
+      if (c === 'Escape' && (open || aiming || kind !== 'none')) {
+        consume(e);
+        if (open) panel(false);
+        else if (aiming) aim(false);
+        else equip('none');
+      } else if (/^Digit[0-5]$/.test(c)) {
+        consume(e);
+        if (!e.repeat) equip(keys[Number(c[5])]);
+      } else if (['KeyQ', 'KeyE', 'KeyX'].includes(c) && !open && (duel.active || kind === 'sword')) {
+        consume(e);
+        if (!e.repeat) {
+          if (kind !== 'sword') equip('sword');
+          duel.cast(1 + ['KeyQ', 'KeyE', 'KeyX'].indexOf(c));
+        }
+      } else if (c === 'KeyT' && !e.repeat) {
+        consume(e);
+        replenish();
+      } else if (c === 'KeyV' || c === 'KeyJ' || c === 'KeyM' || c === 'KeyR' || c === 'KeyH') cancel();
+    },
+    { capture: true },
+  );
+  const scope = scopeDrag({
+    canvas,
+    camera,
+    walker,
+    watch,
+    enabled: () => kind === 'sniper' && !open && !isBusy() && !walker.portrait,
+    aim,
+    active: () => aiming,
+    inMatch: () => !!duel?.active,
+    attack,
+    consume,
+  });
+  const look = arenaLook({
+    canvas,
+    watch,
+    notice,
+    pause: () => duel.pause(true),
+    enabled: () => duel?.active && !isBusy() && !open && !walker.portrait,
+    move(dx, dy, shift) {
+      if (right) right.travel += Math.hypot(dx, dy);
+      if (kind === 'sniper' && aiming) scope.move(dx, dy, shift);
+      else walker.turn(dx, dy);
+    },
+    turnEdge(yaw) {
+      if(!(kind==='sniper'&&aiming))walker.turnBy(yaw,0);
+    },
+    onButton(button, down) {
+      if (button === 0) {
+        if (down) pull();
+        else releaseTrigger();
+      } else if (button === 2) {
+        if (down) pressSight();
+        else releaseSight();
+      }
+    },
+    stop() {
+      right = null;
+      releaseTrigger();
+      scope.reset();
+    },
+  });
+  // Chords use mouse events because Pointer Events report only the first
+  // pressed and last released button. Releasing the sight cannot stop a burst.
+  watch(
+    canvas,
+    'mousedown',
+    (e) => {
+      if (isBusy() || kind === 'none' || open || walker.portrait) return;
+      if (e.button === 2) {
+        consume(e);
+        pressSight();
+      } else if (e.button === 0 && aiming) {
+        consume(e);
+        pull();
+      }
+    },
+    { capture: true },
+  );
+  watch(
+    window,
+    'mouseup',
+    (e) => {
+      if (e.button === 0) releaseTrigger();
+      if (e.button === 2) releaseSight();
+    },
+    { capture: true },
+  );
+  watch(
+    document,
+    'pointerdown',
+    (e) => {
+      if (open && !ui.pouch.contains(e.target) && !ui.toggle.contains(e.target)) {
+        panel(false);
+        if (e.target === canvas) consume(e);
+      } else if (
+        aiming &&
+        !ui.root.contains(e.target) &&
+        e.target !== canvas &&
+        !e.target.closest?.('#walker-controls,#stance-keys,#arena-controls,#arena-result')
+      ) {
+        aim(false);
+      }
+    },
+    { capture: true },
+  );
+  watch(
+    canvas,
+    'pointerdown',
+    (e) => {
+      if (isBusy() || kind === 'none' || open || walker.portrait || e.pointerType !== 'mouse') return;
+      if (aiming || e.button === 2) {
+        if (e.button === 2 || e.button === 0) {
+          canvas.setPointerCapture(e.pointerId);
+          e.stopImmediatePropagation();
+        }
+        return;
+      }
+      if (e.button === 0) left = { id: e.pointerId, x: e.clientX, y: e.clientY, downAt: performance.now() };
+    },
+    { capture: true },
+  );
+  watch(
+    canvas,
+    'pointermove',
+    (e) => {
+      if (isBusy() || open || e.pointerType !== 'mouse') return;
+      if (left && Math.hypot(e.clientX - left.x, e.clientY - left.y) > 4) left = null;
+      if (duel?.active&&look.pan(e)) {
+        e.stopImmediatePropagation();
+        return;
+      }
+      if (kind==='none'||!aiming) return;
+      if (right) right.travel += Math.hypot(e.movementX, e.movementY);
+      e.stopImmediatePropagation();
+      if (Math.abs(e.movementX) + Math.abs(e.movementY) < 600) walker.turn(e.movementX, e.movementY);
+    },
+    { capture: true },
+  );
+  watch(
+    canvas,
+    'pointerup',
+    (e) => {
+      const tap =
+        left &&
+        left.id === e.pointerId &&
+        e.button === 0 &&
+        Math.hypot(e.clientX - left.x, e.clientY - left.y) <= 4;
+      left = null;
+      if (tap && !aiming) attack();
+    },
+    { capture: true },
+  );
+  watch(canvas, 'lostpointercapture', e => {
+    if (e.pointerType === 'mouse' && !look.locked()) releaseTrigger();
+  });
+  watch(canvas, 'pointercancel', () => {
+    right = null;
+    releaseTrigger();
+    if (!duel?.frozen) aim(false);
+  });
+  watch(
+    canvas,
+    'wheel',
+    (e) => {
+      if (aiming || open) consume(e);
+    },
+    { capture: true, passive: false },
+  );
+  function loseFocus() {
+    // An untouched arena tab has no input to cancel. Keep its first gesture
+    // pending so switching tabs cannot start the countdown without a player.
+    if (look.waiting || duel?.frozen) return;
+    if (duel?.active && look.capturing) duel.pause(true);
+    else cancel();
+  }
+  watch(window, 'blur', loseFocus);
+  watch(document, 'visibilitychange', loseFocus);
+  watch(window, 'resize', () => {
+    left = null;
+  });
+  function update(dt) {
+    look.update();
+    const suspend = isBusy();
+    if (suspend !== suspended) {
+      suspended = suspend;
+      if (suspend) cancel();
+      ui.root.hidden = suspend;
+    }
+    grip.visible = !!walker.active && !flight?.active && !walker.flying && kind !== 'none';
+    if (cooldown > 0) {
+      cooldown = Math.max(0, cooldown - dt);
+      if (!cooldown) cursor(false);
+    }
+    if (suspend || (duel?.active && open)) return;
+    if (left && duel?.active && kind === 'rifle' && !aiming && performance.now() - left.downAt >= holdMs) {
+      left = null;
+      pull();
+    }
+    fx.update(dt);
+    if (aiming && kind === 'sniper') ui.scale?.(walker.scopeFov || camera.fov);
+    if (aiming && !walker.aiming) aim(false);
+    if (aiming) {
+      if (repeating && (!ammo.rifle || kind !== 'rifle' || !duel?.active)) repeating = false;
+      if (repeating && !pending && cooldown <= 0.001) pending = true;
+      aimAge += dt;
+      const quick = duel?.active && (kind === 'rifle' || kind === 'knife');
+      if (aimAge >= (quick ? 0.118 : 0.21)) aimFrames++;
+      if (pending && !cooldown && aimFrames >= (quick ? 1 : 2) && (kind !== 'bow' || walker.draw > 0.945)) {
+        pending = false;
+        fire();
+      }
+      if (autoLower > 0 && !pending && !repeating) {
+        autoLower -= dt;
+        if (autoLower <= 0) aim(false);
+      }
+    }
+    if (kind === 'sword') blade.userData.flutter(performance.now() * 0.001, walker.velocity.length(), 0.1);
+    if (kind === 'bow') gear.bow.userData.update(walker.draw, ammo.bow > 0 && cooldown < 0.4);
+    if (impact > 0 && (impact -= dt) <= 0) ui.impact.setAttribute('hidden', '');
+    if (feedback > 0 && (feedback -= dt) <= 0) ui.feedback.hidden = true;
+  }
+  function dispose() {
+    cancel();
+    stop.abort();
+    ui.root.remove();
+    grip.removeFromParent();
+    fx.dispose();
+    grip.traverse((child) => child.geometry?.dispose());
+  }
+  sync();
+  // Transfer the actual equipped meshes to the island visitor's hand. The
+  // inventory is never copied, so a round spent upstairs stays spent.
+  const travellingGear = {
+    slots:keys, specs:arsenal, skills:duel.bladeSkills,
+    get kind(){return kind}, get ammo(){return ammo}, get cooldown(){return cooldown},
+    get model(){return gear[kind]}, get blade(){return blade},
+    attach(socket){
+      cancel();socket.add(grip);grip.visible=kind!=='none';
+    },
+    detach(){
+      walker.weaponSocket.add(grip);grip.visible=false;
+      sync();
+    },
+    select:selectGear,
+    reload(){replenish(true)},
+    tick(dt){
+      if(cooldown>0){
+        cooldown=Math.max(0,cooldown-dt);
+        if(!cooldown)cursor(false);
+      }
+      duel.bladeSkills.tick(dt);
+    },
+    spend(id){
+      const spec=arsenal[kind];
+      if(!spec?.capacity||!ammo[kind]||cooldown>0)return false;
+      ammo[kind]--;cooldown=spec.delay;
+      // Shot and impact counters stay with the scene simulating the shot.
+      window.dispatchEvent(new CustomEvent('guanshan-attack',{detail:{kind,id,scene:'sky'}}));
+      return true;
+    },
+  };
+  return {
+    travellingGear,
+    equip,
+    pauseInput,
+    resumeInput,
+    enterMouseLook: look.enter,
+    releaseMouse: look.release,
+    engageMouse: look.engage,
+    get waitingForMouse() { return look.waiting },
+    get mouseLocked() { return look.locked() },
+    aim,
+    attack,
+    update,
+    cancel,
+    dispose,
+    beforeCamera(dt) {
+      look.advance(dt);
+      scope.advance(dt);
+    },
+    stopTurn() {
+      look.stopEdge();
+      scope.stopMotion();
+    },
+    prepareRound,
+    replenish,
+    get kind() {
+      return kind;
+    },
+    get open() {
+      return open;
+    },
+    get armed() {
+      return kind !== 'none';
+    },
+    get aiming() {
+      return aiming;
+    },
+    needsSightSample(elapsedMs) {
+      // Only the imminent shot reads the previous frame's exact depth.
+      return (pending || repeating) && cooldown * 1000 <= elapsedMs &&
+        (aimFrames > 0 || aimAge + elapsedMs * .001 >= .118);
+    },
+    get status() {
+      return {
+        kind,
+        open,
+        aiming,
+        pending,
+        mouseLook: look.locked(),
+        waitingForMouse: look.waiting,
+        repeating,
+        draw: walker.draw,
+        fired,
+        resolved,
+        projectiles: fx.state,
+        cooldown,
+        ammo: { ...ammo },
+        score: wildlife?.score ?? score,
+        last,
+        visible: grip.visible && !suspended && walker.weaponSocket.visible,
+      };
+    },
+  };
+}

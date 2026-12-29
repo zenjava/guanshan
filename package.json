@@ -1,0 +1,28 @@
+{
+  "name": "3d",
+  "version": "1.0.0",
+  "main": "main.js",
+  "scripts": {
+    "test": "node test.cjs ui",
+    "prebuild": "node chick/build.cjs",
+    "build": "node build.cjs",
+    "postbuild": "node intro/preview.cjs && node portraits/build.cjs",
+    "export:statues": "node tools/export-statues.cjs",
+    "frames": "node test.cjs frames"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "UNLICENSED",
+  "description": "观山村番仔楼 · 可交互三维场景",
+  "dependencies": {
+    "@fontsource/ma-shan-zheng": "^6.0.0",
+    "cannon-es": "0.20.0",
+    "esbuild": "^0.25.12",
+    "playwright-core": "^1.63.0",
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "meshoptimizer": "0.24.0",
+    "sculta-3d": "0.5.1"
+  }
+}

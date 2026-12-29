@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#132522">
+<title>四山造像 · 观山村</title>
+<style>
+@font-face{font-family:kaishu;src:url(data:font/woff2;base64,__INK__) format("woff2");font-display:swap}
+__STYLE__
+</style>
+</head>
+<body>
+  <svg class="library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="lotus" viewBox="0 0 40 40"><path d="M20 33C10 23 12 14 20 5c8 9 10 18 0 28Zm0 0C9 31 5 25 5 13q6 2 9 6m6 14c11-2 15-8 15-20q-6 2-9 6M6 23l-5-1q4 12 19 11m14-10 5-1q-4 12-19 11M14 37h12"/></symbol>
+    <symbol id="grid" viewBox="0 0 24 24"><path d="M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z"/></symbol>
+    <symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14M6 9l2 .3m8 0 2-.3"/></symbol>
+    <symbol id="enter" viewBox="0 0 24 24"><path d="M4 12h15M13 5l7 7-7 7"/></symbol>
+    <symbol id="light" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.6"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></symbol>
+    <symbol id="rotate" viewBox="0 0 24 24"><path d="M7 9C-1 11 1 18 12 18c13 0 12-9 3-9m-1 5v7M8 7l4-3 4 3m-4-3v7"/></symbol>
+    <symbol id="reset" viewBox="0 0 24 24"><path d="M4 10a8.5 8.5 0 1 1 .6 6.2M4 4v6h6"/></symbol>
+    <symbol id="exit" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="left" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+    <symbol id="right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="expand" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M9 20H4v-5m11 5h5v-5"/></symbol>
+  </svg>
+  <div class="air"></div>
+  <canvas id="stage" tabindex="0" aria-label="可旋转的三维金身，拖动环视，滚轮或双指缩放"></canvas>
+  <header>
+    <div class="mast"><svg><use href="#lotus"/></svg><span>四山造像</span></div>
+    <div class="utilities">
+      <button id="compare" aria-label="四像对照" title="四像对照"><svg><use href="#grid"/></svg><span>四像对照</span></button>
+      <button id="reading" aria-label="实拍与模型" title="实拍与模型"><svg><use href="#book"/></svg><span>实拍与模型</span></button>
+      <a id="trip" href="./index.html#putuo-face">到山中看<svg><use href="#enter"/></svg></a>
+    </div>
+  </header>
+  <main>
+    <div class="chapter" aria-live="polite">
+      <div class="location"><span id="province">浙江舟山</span><i></i><span id="mount">普陀山</span></div>
+      <h1 id="saint">南海观音</h1>
+      <p id="intro">眉如新月，双目微垂。观音左手托法轮，右手施无畏印。</p>
+    </div>
+    <nav aria-label="四尊造像">
+      <button data-id="putuo" aria-pressed="true"><em>01</em>观音</button>
+      <button data-id="wutai"><em>02</em>文殊</button>
+      <button data-id="jiuhua"><em>03</em>地藏</button>
+      <button data-id="emei"><em>04</em>普贤</button>
+    </nav>
+  </main>
+  <div class="lights" role="group" aria-label="光照及显示">
+    <button id="illuminate" title="切换光线" aria-label="切换光线"><svg><use href="#light"/></svg><span id="lightname">柔光</span></button>
+    <button id="resetView" title="复位视角" aria-label="复位视角"><svg><use href="#reset"/></svg></button>
+    <button id="clean" title="只看造像" aria-label="只看造像"><svg><use href="#expand"/></svg></button>
+  </div>
+  <div class="basebar">
+    <span id="hint"><svg><use href="#rotate"/></svg>拖动环视<span>，滚轮或双指缩放</span></span>
+    <div class="views" role="group" aria-label="观察部位">
+      <button data-angle="face" aria-pressed="true">面容</button>
+      <button data-angle="side">侧面</button>
+      <button data-angle="gold">冠面</button>
+      <button data-angle="mani" hidden>托珠</button>
+      <button data-angle="figure">全身</button>
+      <button data-angle="lotus">莲座</button>
+      <button data-angle="reverse">背面</button>
+    </div>
+  </div>
+  <button id="returnUi" hidden aria-label="恢复界面"><svg><use href="#exit"/></svg></button>
+  <section id="compareGrid" aria-label="四像对照，点选造像可单独环看" hidden>
+    <button data-portrait="putuo"><span>普陀山</span><strong>南海观音</strong></button>
+    <button data-portrait="wutai"><span>五台山</span><strong>文殊菩萨</strong></button>
+    <button data-portrait="jiuhua"><span>九华山</span><strong>地藏菩萨</strong></button>
+    <button data-portrait="emei"><span>峨眉山</span><strong>十方普贤</strong></button>
+    <div class="gridControls">
+      <button id="whole" title="切换全身与面容">全身</button>
+      <button id="rise" title="切换四像观察角度">仰视</button>
+    </div>
+    <button id="leaveGrid" aria-label="退出对照" title="退出对照"><svg><use href="#exit"/></svg></button>
+  </section>
+  <output id="progress">正在雕刻面容…</output>
+  <dialog aria-labelledby="studyTitle">
+    <button id="dismiss" aria-label="关闭资料"><svg><use href="#exit"/></svg></button>
+    <small>造像图录</small><h2 id="studyTitle">南海观音</h2>
+    <p id="note"></p>
+    <h3>实景照片</h3>
+    <div id="photos"></div>
+    <h3 id="basis">三维参考</h3>
+    <div id="scans"></div>
+    <p id="how" class="foot">三份开放馆藏网格均采用 CC0。建模时提取面部和颅顶截面，再按实拍重塑。四座山上的实像各有尺度和姿势，这里统一为百米立像，莲座另计。</p>
+  </dialog>
+  <script>__VIEWER__</script>
+</body>
+</html>

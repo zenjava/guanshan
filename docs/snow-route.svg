@@ -1,0 +1,241 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="920" viewBox="0 0 1360 920" role="img" aria-labelledby="title description">
+  <title id="title">霁雪岭滑雪场规划图</title>
+  <desc id="description">一条由峰顶站经中站到山谷站的六段滑降主线，支线有陡槽和林间缓线。两段索道沿主线东侧上山。主线长四千六百五十米，落差一千三百三十米，目标滑行五分钟。线路平面位置为示意，右侧剖面按里程与高程绘制。</desc>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#87b8d6"/><stop offset="1" stop-color="#effbff"/>
+    </linearGradient>
+    <linearGradient id="snow" x1=".22" y1="0" x2=".62" y2="1">
+      <stop stop-color="#fbfdff"/><stop offset=".48" stop-color="#edf7fa"/><stop offset="1" stop-color="#ccdde3"/>
+    </linearGradient>
+    <linearGradient id="surface" x2="0" y2="1">
+      <stop stop-color="#8dd7de" stop-opacity=".5"/><stop offset="1" stop-color="#8dd7de" stop-opacity=".06"/>
+    </linearGradient>
+    <clipPath id="panel"><rect width="838" height="920"/></clipPath>
+    <path id="route" d="M434 137 C438 166 518 161 476 190 S321 176 325 220
+      C330 256 575 219 535 277 S283 262 306 303 Q314 322 392 341
+      C347 369 218 373 287 399 S400 405 384 455
+      C397 494 528 467 513 507 Q499 532 456 547
+      C405 571 241 560 300 591 S481 590 506 622 S286 632 319 670 C338 690 464 668 410 708
+      C374 742 204 738 264 781 S451 792 459 835"/>
+    <path id="steep" d="M392 341 Q414 359 416 382 C425 407 471 412 384 455"/>
+    <path id="easy" d="M456 547 C548 554 715 545 719 593 C724 629 615 630 629 661 C647 692 740 688 683 730 C647 756 500 699 410 708"/>
+    <path id="lift" d="M575 835 L576 547 L550 137"/>
+    <g id="pine">
+      <path fill="#b0c9d1" d="M0 0l31-3 9 3-33 4z"/>
+      <path stroke="#654f41" stroke-width="2.6" d="M0 0v-22"/>
+      <path fill="#2a5960" d="M0-39l-8 17 3-1-6 11 4-2-7 10 Q-1 0 14-4 L7-14l5 2-7-12 3 2z"/>
+      <path fill="#658991" d="M0-38v34l13-1-6-9 4 2-6-11 3 1z"/>
+      <path fill="#f0f8fc" d="M0-39l-6 12 4-1 1 2 6-3zM-6-21l-4 7 8-2 2 2 8-3-6-4-2 2zM-9-11l-4 6 9-3 5 2 8-3-7-1-2 2z"/>
+    </g>
+    <g id="grove">
+      <use href="#pine" transform="translate(-23 -23) scale(.71)"/>
+      <use href="#pine" transform="translate(1 -28) scale(1.26)"/>
+      <use href="#pine" transform="translate(27 -14) scale(.91)"/>
+      <use href="#pine" transform="translate(-10 -2) scale(1.07)"/>
+      <use href="#pine" transform="translate(-32 6) scale(.74)"/>
+      <use href="#pine" transform="translate(19 13) scale(1.18)"/>
+    </g>
+    <g id="rock">
+      <path fill="#9fafbd" d="M-17 0l10-15 7-5 13 4 8 16 14 4-31 3z"/>
+      <path fill="#5b7283" d="M-18 0l11-15 12 5-5 14z"/>
+      <path fill="#e8f4fb" d="M-11-11l11-11 14 5 3 8-8-2-4 5-5-6z"/>
+    </g>
+    <g id="station">
+      <path fill="#224a59" stroke="#fff" stroke-width="3" d="M-19 13v-22l18-8 20 8v22z"/>
+      <rect x="-11" y="-5" width="22" height="11" rx="3" fill="#ddf3fb"/>
+      <path stroke="#224a59" stroke-width="2" d="M0-5V6"/>
+    </g>
+    <g id="car">
+      <path stroke="#184355" stroke-width="2.6" fill="none" d="M-5-12h10M0-12v9"/>
+      <rect x="-10" y="-5" width="20" height="16" rx="5" fill="#184355" stroke="#fff" stroke-width="1.6"/>
+      <path stroke="#c7ecf6" stroke-width="5" d="M-6 1H6"/>
+    </g>
+    <g id="seat">
+      <path stroke="#184355" stroke-width="2.6" fill="none" d="M-5-13h10M0-13v6l-7 2-2 10H9L7-5 0-7M-9 9H9"/>
+    </g>
+    <style>
+      text{font-family:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",Arial,sans-serif;font-variant-numeric:tabular-nums}
+      .number{font-family:"Avenir Next",Arial,sans-serif;font-weight:600}
+      .trail{stroke-linejoin:round;stroke-linecap:round;fill:none}
+      .checkpoint circle{fill:#e75233;stroke:#fff;stroke-width:3}
+      .checkpoint text{fill:white;font-size:16px;font-weight:700;text-anchor:middle}
+      .station rect{fill:#133847}
+      .station text{fill:white;font-size:19px;font-weight:600}
+      .station .height{font-size:15px;fill:#bce6ed;letter-spacing:.7px}
+      .label{fill:#284f60;font-weight:600;font-size:18px;stroke:#f7fbff;stroke-width:5;stroke-linejoin:round;paint-order:stroke}
+      .muted{font-size:16px;fill:#a8c8d1}
+      .data text{font-size:19px;fill:#f4f8fa}
+      .data .key{fill:#ff967c;font-weight:700}
+      .data .time{fill:#9de3e0;text-anchor:end;font-family:Arial,sans-serif;font-weight:600}
+      .data .distance{text-anchor:end;font-family:Arial,sans-serif}
+    </style>
+  </defs>
+  <g clip-path="url(#panel)">
+    <rect width="838" height="920" fill="url(#snow)"/>
+    <rect width="838" height="225" fill="url(#sky)"/>
+    <path fill="#c0d9ea" d="M0 184L106 51l92 98 52-40 24 13L379 36l91 50 87 19 94-78 167 141 30-44v146H0z"/>
+    <path fill="url(#snow)" d="M0 173L132 92l56 34 89-73 47 25 106-56 43 52 64 28 63 21 71-37 42-30 133 102v776H0z"/>
+    <path fill="#afc9dc" d="M430 22l-22 87 54-35-9 29 55 1-35-30zM277 53l-32 77 41-52 38 0zM713 56l-44 63 14 27 53-62 100 83z"/>
+    <path fill="#d0e1ec" d="M132 92l5 60-59 84 111-111zM324 78l-49 94 84-45 71-105zM600 123l-82 86 119-80 31-31z"/>
+    <path fill="#c8dce8" d="M0 206l91-36 77 36-8 70 108 79-70 55-15 102-81 36L0 605zM838 150l-59 47-95 73-54 62 57 57-74 75 114 48 111 8z"/>
+    <path fill="#a2bcca" d="M0 233l71-32 52 42-11 53 101 59-72 65L0 500zM838 194l-47 15-17 46-53 10 41 88-78 86 154-58z"/>
+    <path fill="#7d96a8" d="M0 282l64-48 20 66 76 58-58 24-64-67-38 33zM838 231l-49 37 16 59-30 60 63-54z"/>
+    <g fill="none" stroke="#7faabd" stroke-width="1.2" opacity=".4">
+      <path d="M20 177Q172 128 293 172T525 179T851 130M25 196Q183 151 310 191T545 198T845 158"/>
+      <path d="M9 313C172 364 330 200 516 291S785 361 867 284M1 345C186 393 314 231 502 315S804 401 859 324"/>
+      <path d="M2 438Q149 495 254 439C390 377 589 383 852 507M-9 457Q141 520 253 464C395 395 595 415 859 532"/>
+      <path d="M-16 586C118 453 246 618 357 532S681 616 847 568M-11 619C90 529 193 592 257 578S617 606 843 602"/>
+      <path d="M-12 745C141 595 254 659 319 707S694 649 843 745M-12 777C114 668 216 680 320 739S691 677 849 775"/>
+      <path d="M-20 856C145 719 172 759 312 808S713 789 860 839M-16 884C170 746 150 779 278 835S623 843 849 868"/>
+    </g>
+    <g>
+      <use href="#rock" transform="translate(157 278) scale(1.45)"/>
+      <use href="#rock" transform="translate(231 311) scale(.68)"/>
+      <use href="#rock" transform="translate(655 235) scale(1.6)"/>
+      <use href="#rock" transform="translate(627 261) scale(.89)"/>
+      <use href="#rock" transform="translate(362 375) scale(.73)"/>
+      <use href="#rock" transform="translate(452 370) scale(1.24)"/>
+      <use href="#rock" transform="translate(402 414) scale(.86)"/>
+      <use href="#rock" transform="translate(472 434) scale(.72)"/>
+      <use href="#rock" transform="translate(681 427) scale(1.8)"/>
+      <use href="#rock" transform="translate(210 472) scale(1.25)"/>
+      <use href="#rock" transform="translate(281 495) scale(.6)"/>
+      <use href="#rock" transform="translate(137 580) scale(1.8)"/>
+    </g>
+    <g>
+      <use href="#grove" transform="translate(60 546) scale(.69)"/>
+      <use href="#grove" transform="translate(184 557) scale(.56)"/>
+      <use href="#pine" transform="translate(258 540) scale(.63)"/>
+      <use href="#grove" transform="translate(121 655) scale(1.35)"/>
+      <use href="#grove" transform="translate(50 677) scale(1.6)"/>
+      <use href="#grove" transform="translate(207 646) scale(1.05)"/>
+      <use href="#grove" transform="translate(262 679) scale(.74)"/>
+      <use href="#grove" transform="translate(394 646) scale(.52)"/>
+      <use href="#grove" transform="translate(524 594) scale(.63)"/>
+      <use href="#grove" transform="translate(622 605) scale(.54)"/>
+      <use href="#grove" transform="translate(792 608) scale(1.05)"/>
+      <use href="#grove" transform="translate(144 713) scale(1.16)"/>
+      <use href="#grove" transform="translate(70 753) scale(1.64)"/>
+      <use href="#grove" transform="translate(240 713) scale(.65)"/>
+      <use href="#grove" transform="translate(490 699) scale(.94)"/>
+      <use href="#grove" transform="translate(535 687) scale(.73)"/>
+      <use href="#grove" transform="translate(790 726) scale(1.59)"/>
+      <use href="#grove" transform="translate(690 780) scale(.8)"/>
+      <use href="#grove" transform="translate(160 796) scale(1.35)"/>
+      <use href="#grove" transform="translate(95 844) scale(1.45)"/>
+      <use href="#grove" transform="translate(41 873) scale(1.45)"/>
+      <use href="#grove" transform="translate(230 852) scale(.84)"/>
+      <use href="#grove" transform="translate(795 862) scale(1.1)"/>
+    </g>
+    <g class="trail">
+      <path stroke="#8eacbe" stroke-dasharray="6 5" stroke-width="4" d="M434 137H550M456 547H576M459 835H575"/>
+      <use href="#route" stroke="#c4d7e3" stroke-width="20"/>
+      <use href="#route" stroke="#fff" stroke-width="16"/>
+      <use href="#steep" stroke="#fff" stroke-width="13"/>
+      <use href="#easy" stroke="#fff" stroke-width="13"/>
+      <use href="#steep" stroke="#182832" stroke-width="6"/>
+      <use href="#easy" stroke="#0075b2" stroke-width="6"/>
+      <use href="#route" stroke="#e75233" stroke-width="6.5"/>
+      <use href="#lift" stroke="#edf7fa" stroke-width="7"/>
+      <use href="#lift" stroke="#184355" stroke-width="2.8" stroke-dasharray="8 6"/>
+    </g>
+    <g fill="#e75233" stroke="white" stroke-width="2">
+      <path d="M412 249l20 9-20 9 4-9z" transform="translate(13 -14)"/>
+      <path d="M298 381l-19 12 21 4-5-8z"/>
+      <path d="M436 478l19 9-19 9 4-9z"/>
+      <path d="M385 639l-20 12 22 5-6-8z"/>
+      <path d="M357 788l19 12-22 5 6-7z"/>
+    </g>
+    <g class="checkpoint">
+      <g transform="translate(434 137)"><circle r="15"/><text y="6">A</text></g>
+      <g transform="translate(325 220)"><circle r="15"/><text y="6">B</text></g>
+      <g transform="translate(392 341)"><circle r="15"/><text y="6">C</text></g>
+      <g transform="translate(384 455)"><circle r="15"/><text y="6">D</text></g>
+      <g transform="translate(456 547)"><circle r="15"/><text y="6">E</text></g>
+      <g transform="translate(410 708)"><circle r="15"/><text y="6">F</text></g>
+      <g transform="translate(459 835)"><circle r="12"/><circle r="5" style="fill:#fff;stroke:none"/></g>
+    </g>
+    <g class="label">
+      <text x="332" y="143">出发门</text>
+      <text x="454" y="399" fill="#182832">陡槽 49°</text>
+      <text x="654" y="658" fill="#006da7">林间缓线</text>
+      <text x="369" y="846">终点</text>
+      <text x="606" y="321">上段吊厢</text>
+      <text x="467" y="763">下段吊椅</text>
+    </g>
+    <use href="#car" transform="translate(556 229)"/>
+    <use href="#car" transform="translate(562 331)"/>
+    <use href="#car" transform="translate(570 452)"/>
+    <use href="#seat" transform="translate(576 616)"/>
+    <use href="#seat" transform="translate(576 693)"/>
+    <use href="#seat" transform="translate(575 780)"/>
+    <g fill="none" stroke="#184355" stroke-width="2">
+      <path d="M550 137H616M576 547H616M575 835H616"/>
+    </g>
+    <use href="#station" transform="translate(550 137)"/>
+    <use href="#station" transform="translate(576 547)"/>
+    <use href="#station" transform="translate(575 835)"/>
+    <g class="station">
+      <g transform="translate(609 108)"><rect width="144" height="59" rx="11"/><text x="16" y="25">峰顶站</text><text class="height" x="16" y="46">3,980 m</text></g>
+      <g transform="translate(609 491)"><rect width="144" height="59" rx="11"/><text x="16" y="25">林线中站</text><text class="height" x="16" y="46">3,080 m</text></g>
+      <g transform="translate(609 806)"><rect width="144" height="59" rx="11"/><text x="16" y="25">山谷站</text><text class="height" x="16" y="46">2,650 m</text></g>
+    </g>
+    <g transform="translate(24 22)">
+      <rect width="277" height="45" rx="12" fill="#123644"/>
+      <text x="18" y="29" font-size="17" fill="#fff">线路示意　·　平面位置未按比例</text>
+    </g>
+    <g transform="translate(30 863)" font-size="17" font-weight="600" fill="#184355">
+      <rect width="778" height="44" rx="13" fill="#fff" opacity=".95"/>
+      <g stroke-linecap="round">
+        <path stroke="#e75233" stroke-width="6" d="M25 22h28"/><text x="65" y="28">主线</text>
+        <path stroke="#182832" stroke-width="6" d="M152 22h28"/><text x="192" y="28">专家支线</text>
+        <path stroke="#0075b2" stroke-width="6" d="M320 22h28"/><text x="360" y="28">缓坡支线</text>
+        <path stroke="#184355" stroke-width="3" stroke-dasharray="6 4" d="M484 22h32"/><text x="527" y="28">索道</text>
+        <path stroke="#8eacbe" stroke-width="3" stroke-dasharray="4 4" d="M613 22h32"/><text x="657" y="28">站间联络道</text>
+      </g>
+    </g>
+  </g>
+  <rect x="838" width="522" height="920" fill="#102e3c"/>
+  <g transform="translate(877 0)">
+    <text x="0" y="53" font-size="17" letter-spacing="3" fill="#9de3e0">原创雪山　/　滑降规划</text>
+    <text x="0" y="118" font-size="53" font-weight="700" fill="#fff">霁雪岭</text>
+    <text class="number" x="447" y="117" font-size="48" text-anchor="end" fill="#ff967c">05:00</text>
+    <path stroke="#486570" d="M0 145H447"/>
+    <g class="muted">
+      <text x="0" y="179">主线长度</text><text x="158" y="179">累计落差</text><text x="313" y="179">目标均速</text>
+    </g>
+    <g class="number" font-size="24" fill="white">
+      <text x="0" y="214">4,650 m</text><text x="158" y="214">1,330 m</text><text x="313" y="214">55.8 km/h</text>
+    </g>
+    <g stroke="#3c5864">
+      <path d="M0 243H447 M0 297H447 M0 349H447 M0 401H447 M0 453H447 M0 505H447 M0 557H447 M0 609H447"/>
+    </g>
+    <g class="muted">
+      <text x="0" y="277">滑行段</text><text text-anchor="end" x="292" y="277">段长</text><text text-anchor="end" x="447" y="277">累计时间</text>
+    </g>
+    <g class="data">
+      <g transform="translate(0 330)"><text class="key">A</text><text x="39">风脊</text><text class="distance" x="292">540 m</text><text class="time" x="447">00:45</text></g>
+      <g transform="translate(0 382)"><text class="key">B</text><text x="39">冰川雪盆</text><text class="distance" x="292">990 m</text><text class="time" x="447">01:40</text></g>
+      <g transform="translate(0 434)"><text class="key">C</text><text x="39">岩门回旋</text><text class="distance" x="292">600 m</text><text class="time" x="447">02:20</text></g>
+      <g transform="translate(0 486)"><text class="key">D</text><text x="39">横坡长弯</text><text class="distance" x="292">765 m</text><text class="time" x="447">03:05</text></g>
+      <g transform="translate(0 538)"><text class="key">E</text><text x="39">松林连弯</text><text class="distance" x="292">975 m</text><text class="time" x="447">04:10</text></g>
+      <g transform="translate(0 590)"><text class="key">F</text><text x="39">谷地冲线</text><text class="distance" x="292">780 m</text><text class="time" x="447">05:00</text></g>
+    </g>
+    <text x="0" y="654" font-size="18" fill="#e7f7fb">主线高程　·　沿坡里程</text>
+    <g transform="translate(0 685)">
+      <path d="M0 0H447M0 83H447M0 122H447" stroke="#4a6877" stroke-dasharray="4 5"/>
+      <path fill="url(#surface)" d="M0 0L52 12 147 42 205 63 278 83 372 109 447 122V122H0Z"/>
+      <path fill="none" stroke="#9de3e0" stroke-width="3.5" d="M0 0L52 12 147 42 205 63 278 83 372 109 447 122"/>
+      <g fill="#f2fcff">
+        <circle r="5"/><circle cx="52" cy="12" r="3.5"/><circle cx="147" cy="42" r="3.5"/>
+        <circle cx="205" cy="63" r="3.5"/><circle cx="278" cy="83" r="5"/><circle cx="372" cy="109" r="3.5"/><circle cx="447" cy="122" r="5"/>
+      </g>
+      <g font-size="16" fill="#e7f7fb" class="number">
+        <text x="0" y="39">3,980 m</text><text x="278" y="65">3,080 m</text><text x="447" y="100" text-anchor="end">2,650 m</text>
+      </g>
+      <g class="muted"><text x="0" y="149">0</text><text x="278" y="149" text-anchor="middle">2,895 m</text><text x="447" y="149" text-anchor="end">4,650 m</text></g>
+    </g>
+    <text x="0" y="885" class="muted">时间为设计目标，不含乘索道、暂停和摔倒。</text>
+  </g>
+</svg>

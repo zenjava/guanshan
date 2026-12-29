@@ -1,0 +1,572 @@
+// 在当地地形栅格的一片缓坡上设置游戏猎场。
+// 动物的位置均为创作。村中的猫、鸡和松鼠只供观赏。
+import * as T from 'three';
+import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js';
+import { createHarvest } from './wildlife-harvest.js';
+import { fieldDetail } from './wildlife-field.js';
+import { makeAnimal } from './wildlife-mesh.js';
+import { scene as village } from './model.js';
+import { plant, finishPlanting } from './understory.js';
+import { tiles } from './surfaces.js';
+
+const { sin, cos, PI, atan2, hypot, min, max, abs, exp } = Math;
+const { clamp, smoothstep } = T.MathUtils;
+const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
+export const huntingSpot = Object.freeze({ x: -412, z: -38 });
+export const animalsSpot = Object.freeze({ x: 0.08, z: 10.7 });
+const meadow = { x: -412, z: -52 };
+const species = {
+  pig: { name: '野猪', target: 0.534, width: 0.24, depth: 0.51, walk: 0.77, run: 4.26, fear: 6.85 },
+  hare: { name: '野兔', target: 0.144, width: 0.081, depth: 0.165, walk: 0.62, run: 3.75, fear: 5.15 },
+  squirrel: { name: '松鼠', target: 0.11, width: 0.044, depth: 0.088, walk: 0.6, run: 2.16, fear: 2.13 },
+  cat: { name: '狸花猫', target: 0.19, width: 0.071, depth: 0.19, walk: 0.53, run: 1.94, fear: 1.21 },
+  hen: { name: '母鸡', target: 0.23, width: 0.101, depth: 0.145, walk: 0.36, run: 1.65, fear: 1.73 },
+};
+// 各行末两列给出出生点两侧的活动半径。
+// 前埕小动物沿石坪或矮墙活动。
+const residents = [
+  ['cat', 'court-cat', 4.21, 10.62, PI + 0.32, 1.02, 2.73, 0.57],
+  ['hen', 'hen-1', -4.75, 10.32, 0.28, 0.96, 1.33, 0.57],
+  ['hen', 'hen-2', -6.57, 11.03, -0.8, 0.86, 1.18, 0.48],
+  ['hen', 'hen-3', 6.87, 10.12, 2.73, 0.73, 0.97, 0.4],
+  ['squirrel', 'garden-squirrel', 4.98, 12.765, PI + 0.4, 1, 2.46, 0.023],
+  ['pig', 'forest-boar', -412, -54.8, -0.13, 1.07, 10.6, 9.42],
+  ['pig', 'forest-boar-2', -420.2, -57.9, 0.4, 0.86, 6.25, 5.87],
+  ['hare', 'forest-hare', -408.99, -49.34, -2.72, 1.05, 6.75, 7.46],
+  ['hare', 'forest-hare-2', -418.33, -51.98, -0.36, 1, 5.56, 6.97],
+  ['hare', 'forest-hare-3', -404.62, -59.33, -2.75, 0.93, 4.29, 6.18],
+];
+const turn = (a, b, s) => a + clamp(atan2(sin(b - a), cos(b - a)), -s, s);
+const near = (p, x, z) => hypot(p.x - x, p.z - z);
+const seeded = (s) => () => (s = (Math.imul(1664525, s) + 1013904223) >>> 0) / 4294967296;
+const dsq = (a, b) => a.distanceToSquared(b);
+function plantEdge(scene, terrain) {
+  if (scene !== village || !tiles.understory) return;
+  // 林下植物沿用古厝周围的素材和风场。
+  // 外围植被较高，中央留出观察动物的视线。
+  const rand = seeded(8734);
+  for (let i = 0; i < 427; i++) {
+    const x = meadow.x + (rand() - 0.5) * 44,
+      z = meadow.z + (rand() - 0.5) * 43;
+    const r = hypot(x - meadow.x, z - meadow.z);
+    if (r > 23 || (abs(x - meadow.x) < 1.66 && z > -57.2)) continue;
+    const border = smoothstep(r, 10.5, 21),
+      kind = rand();
+    let id = 'grass_medium_02',
+      size = 0.12 + rand() * 0.23;
+    if (kind < 0.21 * border) {
+      id = 'shrub_02';
+      size = 1.14 + 1.56 * rand();
+    } else if (kind < 0.45 * border) {
+      id = 'shrub_03';
+      size = 0.32 + 0.77 * rand();
+    } else if (kind < 0.88 * border) {
+      id = 'fern_02';
+      size = 0.31 + 0.44 * rand();
+    } else if (r < 12.5) size *= 0.45;
+    plant(id, x, terrain.ground(x, z), z, size);
+  }
+  finishPlanting();
+}
+// 远处相机的平行光阴影可能只覆盖草地边缘。
+// 脚底的接触阴影随动物移动和跳跃变化。
+function contactMesh() {
+  const n = 48,
+    a = new Uint8Array(n * n * 4);
+  for (let i = 0; i < n * n; i++) {
+    const x = (2 * ((i % n) + 0.5)) / n - 1,
+      z = (2 * (Math.floor(i / n) + 0.5)) / n - 1;
+    a[4 * i] = a[4 * i + 1] = a[4 * i + 2] = 255;
+    a[4 * i + 3] = max(0, 1 - x * x - z * z) ** 2 * 186;
+  }
+  const map = new T.DataTexture(a, n, n);
+  map.needsUpdate = true;
+  map.magFilter = T.LinearFilter;
+  const mat = new T.MeshBasicMaterial({
+    map,
+    transparent: true,
+    color: 0x2b241d,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -1,
+  });
+  return new T.Mesh(new T.PlaneGeometry(2, 2).rotateX(-PI / 2), mat);
+}
+
+export function createWildlife({ scene, terrain, walker, camera, notice }) {
+  const animals = [],
+    base = contactMesh();
+  const harvest = createHarvest({ scene, terrain, walker });
+  let clock = 0,
+    score = 0;
+  const renderGroup = new T.Group();
+  renderGroup.name = '观山 · 村落与林间动物';
+  const caster = new T.Raycaster();
+  const support = (wild, x, z) => (wild ? terrain.ground(x, z) : walker.supportAt(x, z));
+  const focus = (a) =>
+    a.point.set(a.position.x, a.position.y + a.traits.target * a.scale + a.hop, a.position.z);
+  function plantFeet(a, force = false) {
+    const { x, z } = a.position;
+    if (!force && a.lastAngle === a.angle && a.lastX === x && a.lastZ === z) return;
+    a.lastAngle = a.angle;
+    a.lastX = x;
+    a.lastZ = z;
+    let height = support(a.huntable, x, z);
+    const c = cos(a.angle),
+      s = -sin(a.angle);
+    let rise = 0,
+      roll = 0;
+    if (a.huntable) {
+      const len = 0.82 * a.traits.depth * a.scale;
+      const A = terrain.ground(x + c * len, z + s * len),
+        B = terrain.ground(x - c * len, z - s * len);
+      const U = terrain.ground(x - s * len, z + c * len),
+        W = terrain.ground(x + s * len, z - c * len);
+      rise = atan2(A - B, len * 2);
+      roll = atan2(W - U, len * 2);
+      height = 0.34 * height + 0.33 * (A + B);
+    }
+    a.position.y = height;
+    a.root.rotation.set(roll, a.angle, rise, 'YZX');
+    focus(a);
+  }
+  function reset(a, hold = 0) {
+    a.position.set(a.home.x, 0, a.home.z);
+    // 新个体不踩在尚未领取的猎物上。
+    if (a.huntable)
+      for (let i = 0; i < 10; i++) {
+        if (!harvest.drops.some((d) => near(a.position, d.point[0], d.point[2]) < 1.32)) break;
+        const r = 1.65 + 0.31 * i;
+        a.position.set(a.home.x + r * cos(i * 2.4), 0, a.home.z + r * sin(i * 2.4));
+      }
+    a.angle = a.startAngle;
+    a.speed = 0;
+    a.desired = 0;
+    a.phase = 0;
+    a.hop = 0;
+    a.animationTime = a.seed;
+    a.feeding = 0.2;
+    a.alert = 0;
+    a.goal.copy(a.home);
+    a.until = clock + hold;
+    a.alive = true;
+    a.fleeUntil = 0;
+    a.startleAt = Infinity;
+    a.held = clock + hold;
+    a.root.scale.setScalar(a.scale);
+    a.root.visible = true;
+    a.rig.visible = true;
+    a.rig.material = a.normal;
+    a.shadow.visible = true;
+    plantFeet(a, true);
+    pose(a, 0);
+    a.previous.copy(a.point);
+    a.elapsed = 0;
+  }
+  function pose(a, dt) {
+    const active = a.speed > 0.08;
+    const calm = clock >= a.fleeUntil;
+    const feed = !active && calm && a.alert < 0.48 ? 1 : 0;
+    a.feeding += (feed - a.feeding) * (1 - exp(-3.3 * dt));
+    a.animationTime += dt;
+    a.hop = a.scale * a.pose(a.animationTime, a.phase, a.speed, a.alert, a.feeding, 0, 0);
+    a.shadow.material.opacity = (1 - smoothstep(a.hop, 0, 0.15)) * 0.75;
+    focus(a);
+  }
+  for (const [kind, id, x, z, yaw, scale, dx, dz] of residents) {
+    const creature = makeAnimal(kind);
+    const { root, rig } = creature;
+    const traits = species[kind],
+      seed = animals.length + 1;
+    root.name = traits.name + ' · ' + id;
+    root.visible = false;
+    renderGroup.add(root);
+    const shadow = base.clone();
+    shadow.material = base.material.clone();
+    shadow.position.y = 0.006;
+    shadow.scale.set(traits.depth * 1.76, 1, traits.width * 1.82);
+    shadow.name = '动物接地阴影';
+    shadow.raycast = () => {};
+    root.add(shadow);
+    const a = {
+      ...creature,
+      id,
+      kind,
+      name: traits.name,
+      traits,
+      scale,
+      seed,
+      shadow,
+      normal: rig.material,
+      huntable: kind === 'pig' || kind === 'hare',
+      home: V(x, 0, z),
+      goal: V(),
+      point: V(),
+      previous: V(),
+      dx,
+      dz,
+      startAngle: yaw,
+      position: root.position,
+      rand: seeded(57583 + seed * 569),
+    };
+    animals.push(a);
+    reset(a, 4 + a.rand() * 7);
+  }
+  scene.add(renderGroup);
+  plantEdge(scene, terrain);
+  const edgeDetail = fieldDetail(scene, terrain, meadow.x, meadow.z);
+
+  const primary = animals.find((a) => a.id === 'forest-boar');
+  const cat = animals.find((a) => a.id === 'court-cat');
+  // A mounted visitor uses the same clearing, but must not relocate the
+  // walking avatar or reactivate an animal that is still down.
+  function prepareAnimals(wild) {
+    const target = wild ? primary : cat;
+    const current = target.alive ? target : animals.find((a) => a.huntable === wild && a.alive);
+    for (const a of animals) {
+      if (a.huntable === wild && a.alive) reset(a, a === current ? 11 : 2.35 + 3.4 * a.rand());
+    }
+    return current;
+  }
+  function startVisit(wild, kind) {
+    const site = wild ? huntingSpot : animalsSpot;
+    const target = wild ? primary : cat;
+    const y = support(wild, site.x, site.z);
+    if (walker.dropAt(site.x, site.z, y, false, true) === false) return false;
+    const current = prepareAnimals(wild) || target;
+    const p = focus(current),
+      dx = p.x - site.x,
+      dz = p.z - site.z;
+    const eyeY = walker.stance === 'prone' ? 0.43 : walker.stance === 'crouch' ? 1.045 : 1.41;
+    // 只有抵达时修正一次肩部镜头的视差。射击时不锁目标，也不再改变视线。
+    // 对应 walker.follow 的站姿、手机肩距、30 米交会和锁头下的平行光轴。
+    const range = hypot(dx, dz),
+      dy = y + eyeY - p.y;
+    const shoulder = wild && kind !== 'sniper' ? 0.42 * clamp((camera.aspect || 1) * 1.53, 0.6, 1) : 0;
+    const side = walker.viewLocked ? shoulder : (shoulder * (30 - hypot(range, dy))) / (30 + 2.05);
+    const shift = Math.asin(clamp(side / max(0.01, range), -0.99, 0.99));
+    const yaw = atan2(dx, dz) + shift,
+      pitch = atan2(dy, range * cos(shift));
+    if (walker.faceView) walker.faceView(wild ? yaw : yaw + 0.323, wild ? pitch : 0.438);
+    if (!wild) notice?.('前埕 · 狸花猫、母鸡与墙头松鼠');
+    return true;
+  }
+  function choose(a, panic = false) {
+    const p = a.position,
+      v = walker.position;
+    const f = panic ? atan2(v.z - p.z, p.x - v.x) : a.angle;
+    let best = -Infinity,
+      candidateX = p.x,
+      candidateZ = p.z;
+    const r = a.rand;
+    for (let i = 0; i < 10; i++) {
+      const b = f + (r() - 0.5) * (i < 6 ? (panic ? 1.81 : 3.53) : 6.28);
+      const len = panic
+        ? a.huntable
+          ? 5.2 + r() * 4.55
+          : 1.28 + r() * 2.56
+        : a.huntable
+          ? 1.12 + r() * 3.46
+          : 0.39 + r() * 1.75;
+      const x = clamp(p.x + cos(b) * len, a.home.x - a.dx, a.home.x + a.dx);
+      const z = clamp(p.z - sin(b) * len, a.home.z - a.dz, a.home.z + a.dz);
+      const d = near(p, x, z);
+      if (d < 0.24 || (a.huntable && near(meadow, x, z) > 15.92)) continue;
+      if (terrain.isBlocked(x, z) || terrain.roofAt(x, z)) continue;
+      const y = support(a.huntable, x, z);
+      if (!Number.isFinite(y) || abs(y - p.y) > (a.huntable ? 0.27 * d : 0.07)) continue;
+      let score = panic ? near(v, x, z) + 0.38 * d : d + 0.72 * r() - 0.38 * abs(sin(b - a.angle));
+      for (const other of animals) {
+        if (other !== a && other.alive && other.huntable === a.huntable) {
+          if (near(other.position, x, z) < a.traits.depth + other.traits.depth + 0.22) score -= 4;
+        }
+      }
+      if (score > best) {
+        best = score;
+        candidateX = x;
+        candidateZ = z;
+      }
+    }
+    a.goal.set(candidateX, 0, candidateZ);
+    a.until = clock + (panic ? 1.53 : 7.5);
+    a.desired = panic ? a.traits.run : a.traits.walk * (0.69 + 0.53 * a.rand());
+  }
+  function updateAnimal(a, dt) {
+    const p = a.position,
+      v = walker.position,
+      s = a.traits;
+    const distance = walker.active && !walker.flying ? hypot(p.x - v.x, p.y - v.y, p.z - v.z) : Infinity;
+    const reach =
+      s.fear *
+      (walker.stance === 'prone' ? 0.19 : walker.stance === 'crouch' ? 0.38 : walker.running ? 1.37 : 1);
+    if (clock >= a.startleAt) {
+      dt = min(dt, clock - a.startleAt);
+      a.held = 0;
+      a.startleAt = Infinity;
+      a.fleeUntil = clock + 1.86;
+      choose(a, true);
+    }
+    if (distance < reach && clock >= a.fleeUntil) {
+      a.held = 0;
+      a.fleeUntil = clock + (a.huntable ? 1.95 : 1.28);
+      choose(a, true);
+    }
+    const panic = clock < a.fleeUntil;
+    a.alert +=
+      ((panic || a.startleAt < Infinity ? 1 : 1 - smoothstep(distance, reach, reach * 1.66)) - a.alert) *
+      (1 - exp(-dt * 7.3));
+    if (!panic && clock >= a.until && clock >= a.held && a.desired === 0) choose(a);
+    if (!panic && a.desired > s.walk * 1.31) {
+      a.desired = 0;
+      a.until = clock + 1.75;
+    }
+    const dx = a.goal.x - p.x,
+      dz = a.goal.z - p.z;
+    const remain = hypot(dx, dz);
+    if (a.desired > 0 && (remain < 0.075 || clock > a.until)) {
+      a.desired = 0;
+      a.until = clock + 1.84 + a.rand() * 4.38;
+      if (panic && distance < reach * 1.19) choose(a, true);
+    }
+    if (a.desired > 0) a.angle = turn(a.angle, atan2(-dz, dx), dt * (panic ? 6.8 : 2.45));
+    const alignment = remain < 0.001 ? 0 : max(0, (dx * cos(a.angle) - dz * sin(a.angle)) / remain);
+    const desiredSpeed = min(a.desired * alignment, remain * 6);
+    a.speed += (desiredSpeed - a.speed) * (1 - exp(-dt * (panic ? 7.4 : 5.9)));
+    if (a.speed < 0.008) a.speed = 0;
+    if (a.speed > 0) {
+      const d = min(a.speed * dt, remain),
+        x = p.x + cos(a.angle) * d,
+        z = p.z - sin(a.angle) * d;
+      const inside = abs(x - a.home.x) <= a.dx && abs(z - a.home.z) <= a.dz;
+      const y = support(a.huntable, x, z);
+      let safe =
+        inside &&
+        abs(y - p.y) < (a.huntable ? 0.139 : 0.079) &&
+        !terrain.isBlocked(x, z) &&
+        !terrain.roofAt(x, z);
+      if (safe)
+        for (const b of animals) {
+          if (a === b || !b.alive || a.huntable !== b.huntable) continue;
+          const apart = near(b.position, x, z);
+          if (
+            apart < 0.93 * (s.depth * a.scale + b.traits.depth * b.scale) &&
+            apart < near(b.position, p.x, p.z)
+          ) {
+            safe = false;
+            break;
+          }
+        }
+      if (!safe) {
+        a.desired = a.speed = 0;
+        a.until = clock + 0.38;
+      } else {
+        p.x = x;
+        p.z = z;
+        const stretch = 1 + 0.35 * smoothstep(a.speed, 0.95, 3.58);
+        a.phase = (a.phase + (d / (a.stride * stretch * a.scale)) * 2 * PI) % (2 * PI);
+      }
+    }
+    plantFeet(a);
+    pose(a, dt);
+  }
+  function update(dt, t) {
+    dt = clamp(dt, 0, 0.2);
+    clock += dt;
+    harvest.update(dt);
+    edgeDetail(camera.position);
+    for (const a of animals) {
+      if (!a.alive && clock >= a.reappear) {
+        reset(a, 2.1);
+        a.fadeIn = clock + 0.54;
+      }
+      a.previous.copy(a.point);
+      const range = a.huntable ? 126 : 47,
+        distance = dsq(camera.position, a.position);
+      a.root.visible = distance < range * range && a.alive;
+      if (!a.root.visible) continue;
+      if (a.fadeIn > clock) {
+        a.rig.material = a.fade;
+        const alpha = smoothstep(clock, a.fadeIn - 0.54, a.fadeIn);
+        a.fade.opacity = alpha;
+        a.shadow.material.opacity = 0.74 * alpha;
+        a.rig.castShadow = alpha > 0.54;
+        continue;
+      }
+      a.rig.material = a.normal;
+      a.rig.castShadow = distance < 46 * 46;
+      if (distance > 49 * 49 && a.huntable && camera.fov > 19) {
+        a.elapsed += dt;
+        if (a.elapsed < 0.081) continue;
+        updateAnimal(a, a.elapsed);
+        a.elapsed = 0;
+      } else updateAnimal(a, dt);
+    }
+  }
+  const delta = V(),
+    unit = V();
+  // 在动物当前姿态的参考系中扫过相对位移，再换回世界距离。
+  // 先用包围球筛选，再用蒙皮当前帧的三角面测交，不以球体判分。
+  function trace({ kind, origin, direction, point = null, distance = Infinity, previous = 0, progress = 1 }) {
+    if (!['knife', 'bow', 'rifle', 'sniper'].includes(kind) || !origin || !direction?.lengthSq()) return null;
+    const wall = point ? min(distance, origin.distanceTo(point)) : distance;
+    const length = min(126, wall);
+    if (!(length > 0)) return null;
+    unit.copy(direction).normalize();
+    let result = null;
+    for (const a of animals) {
+      if (!a.alive || !a.root.visible) continue;
+      delta.subVectors(a.point, a.previous);
+      caster.ray.origin.copy(origin).addScaledVector(delta, 1 - previous);
+      caster.ray.direction
+        .copy(unit)
+        .multiplyScalar(length)
+        .addScaledVector(delta, previous - progress);
+      const relative = caster.ray.direction.length();
+      if (relative < 1e-8) continue;
+      caster.ray.direction.divideScalar(relative);
+      const radius = max(0.34, a.traits.depth * 2.27) * a.scale;
+      if (
+        caster.ray.distanceSqToPoint(a.point) > radius * radius ||
+        caster.ray.origin.distanceToSquared(a.point) > (relative + radius + 0.1) ** 2
+      )
+        continue;
+      caster.far = relative + 0.0001;
+      a.root.updateMatrixWorld(true);
+      const impact = caster.intersectObject(a.rig, false)[0];
+      if (!impact) continue;
+      const d = (impact.distance * length) / relative;
+      if (result && result.distance <= d) continue;
+      const contact = origin.clone().addScaledVector(unit, d);
+      if (
+        kind === 'knife' &&
+        hypot(
+          contact.x - walker.position.x,
+          contact.z - walker.position.z,
+          contact.y - walker.position.y - 0.79,
+        ) > 1.81
+      )
+        continue;
+      result = { id: a.id, name: a.name, point: contact, distance: d, protected: !a.huntable };
+    }
+    return result;
+  }
+  function alarm({ kind, origin, point }) {
+    if (kind === 'knife') return;
+    const loud = kind === 'bow' ? 4.75 : 35;
+    for (const a of animals) {
+      if (!a.alive || !a.huntable) continue;
+      if (
+        near(a.position, walker.position.x, walker.position.z) < loud ||
+        (kind !== 'bow' && point && a.position.distanceTo(point) < 3.4)
+      ) {
+        // 先抬头、竖耳，再转身奔逃。连续射击不反复推迟首个反应。
+        const travel = a.position.distanceTo(origin || walker.position) / 343;
+        if (a.fleeUntil <= clock) a.startleAt = min(a.startleAt, clock + travel + 0.19 + 0.046 * a.rand());
+      }
+    }
+  }
+  function hit({ kind, id, point, direction }) {
+    const a = animals.find((a) => a.id === id);
+    if (!a?.alive || !point) return { hit: false, score };
+    const data = { id, name: a.name, point: point.clone(), score, protected: !a.huntable };
+    if (!a.huntable) return { ...data, hit: false };
+    if (!a.fade) {
+      a.fade = a.normal.clone();
+      a.fade.transparent = true;
+      a.fade.depthWrite = false;
+    }
+    a.alive = false;
+    a.root.visible = false;
+    a.reappear = clock + 21 + a.rand() * 3.5;
+    if (kind === 'bow')
+      for (const other of animals) {
+        if (other.alive && other.huntable && other.position.distanceTo(point) < 4.2) {
+          other.held = 0;
+          other.fleeUntil = clock + 1.86;
+          choose(other, true);
+        }
+      }
+    const object = cloneRig(a.rig),
+      pig = a.kind === 'pig';
+    object.position.copy(a.position);
+    object.scale.copy(a.root.scale);
+    object.quaternion.copy(a.root.quaternion);
+    object.material = a.normal;
+    object.castShadow = true;
+    const half = (pig ? [0.49, 0.289, 0.236] : [0.155, 0.091, 0.091]).map((x) => x * a.scale);
+    const velocity = V(cos(a.angle) * a.speed, 0, -sin(a.angle) * a.speed);
+    harvest.drop({
+      id,
+      name: a.name,
+      point,
+      direction,
+      object,
+      center: a.point,
+      velocity,
+      mass: pig ? 73 : 2.2,
+      half,
+      radius: half[2],
+      amount: pig ? 4 : 1,
+      release: (obj) => obj.skeleton.dispose(),
+    });
+    return { ...data, hit: true, score: ++score };
+  }
+  function recordBird(params) {
+    const { id, name, point, object } = params;
+    if (id == null || !object || !point || harvest.pending(id)) return { hit: false, score };
+    harvest.drop(params);
+    return { id, name, hit: true, protected: false, point: point.clone(), score: ++score };
+  }
+  // 旧的即时调用仍用于近战与页面调试。只在屏幕深度样本上补偿量化误差。
+  function strike(ray) {
+    const { origin, point, distance = Infinity } = ray;
+    let cast = ray;
+    if (origin && point) {
+      const wall = min(distance, origin.distanceTo(point));
+      cast = { ...ray, point: null, distance: wall + 0.004 + min(0.035, 0.000012 * wall * wall) };
+    }
+    const target = trace(cast);
+    alarm(ray);
+    return target ? hit({ ...ray, ...target }) : { hit: false, score };
+  }
+  return {
+    update,
+    prepareHunt: () => prepareAnimals(true)?.point.clone(),
+    enter: (kind = walker.equipped || 'bow') => startVisit(true, kind),
+    explore: () => startVisit(false),
+    strike,
+    animals,
+    trace,
+    alarm,
+    hit,
+    recordBird,
+    drops: harvest.drops,
+    pending: harvest.pending,
+    nearestLoot: harvest.nearestLoot,
+    collect: harvest.collect,
+    get score() {
+      return score;
+    },
+    get meat() {
+      return harvest.meat;
+    },
+    get status() {
+      return {
+        score,
+        ...harvest.status,
+        nearCamp: near(walker.position, huntingSpot.x, huntingSpot.z) < 38,
+        targets: animals.map((a) => ({
+          id: a.id,
+          name: a.name,
+          alive: a.alive,
+          huntable: a.huntable,
+          point: focus(a).toArray(),
+          visible: a.root.visible,
+          moving: a.speed > 0.025,
+          alert: a.alert > 0.6,
+        })),
+      };
+    },
+  };
+}

@@ -1,0 +1,53 @@
+const fs = require('fs'),
+  read = (p) => fs.readFileSync(p, 'utf8');
+if(!['checks/world-preview.html','checks/atlas-preview.html'].includes(process.argv[2])||!process.argv.includes('--reuse-models')){
+  require('node:child_process').execFileSync(process.execPath,['tools/fit-fanzai.cjs','--write'],{stdio:'inherit'});
+  require('node:child_process').execFileSync(process.execPath,['tools/build-fanzai.mjs'],{stdio:'inherit'});
+  require('node:child_process').execFileSync(process.execPath,['tools/plant-levels.cjs'],{stdio:'inherit'});
+}
+// Reference photographs are optional. Public checkouts retain the camera
+// registration and the original credits without redistributing photographs.
+function photos(dir) {
+  if (process.argv.includes('--no-photos') || !fs.existsSync(dir)) return '{}';
+  return JSON.stringify(Object.fromEntries(fs.readdirSync(dir)
+    .filter(name=>name.endsWith('.jpg'))
+    .map(name=>[name.slice(0,-4),'data:image/jpeg;base64,'+fs.readFileSync(dir+'/'+name).toString('base64')])));
+}
+if (!fs.existsSync('chick/index.html')) {
+  require('node:child_process').execFileSync(process.execPath,['chick/build.cjs'],{stdio:'inherit'});
+}
+const font = 'node_modules/@fontsource/ma-shan-zheng';
+// The viewer serves each immutable document under its SHA-256 prefix.
+const chickVersion = require('node:crypto').createHash('sha256')
+  .update(fs.readFileSync('chick/index.html')).digest('hex').slice(0,12);
+const code = require('esbuild').buildSync({
+  entryPoints: ['village-entry.js'],
+  loader: {'.html':'text','.css':'text'},
+  bundle: true,
+  minify: true,
+  write: false,
+  target: 'es2020',
+}).outputFiles[0].text;
+fs.writeFileSync(
+  process.argv[2]||'index.html',
+  read('page.html')
+    .replace('<!-- VILLAGE_INTRO -->', () => require('./intro/build.cjs')())
+    .replace('__CHICK_VERSION__',chickVersion)
+    .replace(
+      'FONTDATA',
+      fs.readFileSync(font + '/files/ma-shan-zheng-chinese-simplified-400-normal.woff2').toString('base64'),
+    )
+    .replace('__MATERIALS__',()=>JSON.stringify(Object.fromEntries(fs.readdirSync('assets').filter(n=>/\.(webp|hdr|gz)$/.test(n)).map(n=>[n.split('.')[0],fs.readFileSync('assets/'+n).toString('base64')]))))
+    .replace('__AUDIO__',()=>JSON.stringify(Object.fromEntries(
+      fs.readdirSync('assets/sound').filter(n=>n.endsWith('.mp3')).map(n=>[
+        n.slice(0,-4),fs.readFileSync('assets/sound/'+n).toString('base64')
+      ]))))
+    .replace('__COURT_PHOTOS__',()=>photos('photos/courts'))
+    .replace('__REFS__',()=>photos('photos'))
+    .replace('/*SCRIPT*/', () => code.replace('__LUNAR_MAP__',()=>fs.readFileSync('assets/lroc_color_2k.jpg').toString('base64')).replaceAll('</script', '<\\/script')) +
+    '\n<!--\n' +
+    'Moon albedo — NASA Goddard Scientific Visualization Studio / Ernie Wright · NASA/GSFC/Arizona State University · https://science.nasa.gov/svs/cgi-moon-kit/\n'+
+    'Poly Haven — CC0 1.0 · https://polyhaven.com/license\n'+fs.readdirSync('assets').filter(n=>n.endsWith('.json')).map(n=>read('assets/'+n)).join('\n')+'\n'+read('node_modules/cannon-es/LICENSE')+'\n'+read('node_modules/three/LICENSE') +
+    read(font + '/LICENSE') +
+    '\n-->',
+);
