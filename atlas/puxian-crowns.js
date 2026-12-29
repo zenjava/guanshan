@@ -1,5 +1,5 @@
 import {sculptFace} from './gold-head.js';
-import {profile,sin,cos,PI,TAU,sides,metal as g,stroke,span} from './gold-craft.js';
+import {profile,sin,cos,PI,TAU,sides,S,abs,smooth as G,metal as g,stroke,span} from './gold-craft.js';
 import {gold as c} from './puxian-craft.js';
 import {lace,sweptTemple} from './puxian-openwork.js';
 import {templeSeam} from './puxian-temples.js';
@@ -9,17 +9,55 @@ import {templeSeam} from './puxian-temples.js';
 // faces the two chest panels, in line with the top of the reliquary.
 // https://livechina.ipanda.com/2016/08/17/ARTINYK5mF3jkSvVa8D1hWJZ160817.shtml
 // https://www.sohu.com/a/80241398_355516
-// Each face has its own inclination. Keep the seams on the bisectors
-// between the faces, where one earlobe serves two adjacent portraits.
+// H077 and H099 show a more deeply bowed pair of side profiles, with
+// chins slightly higher than the central face. H076 and H079 show the
+// intermediate heads looking down between them and a more upright pair
+// under the finial. Keep the shared earrings on the exact bisectors.
+// Per face: pitch, turn off the radial axis, roll, jaw lift, breadth
+// of the lower jaw and fullness below the cheekbone (local head units).
 const neckRise=2.64;
 const tiers=[
-  {y:55.76+neckRise,s:.865,R:4.57,N:4,az:0,
-    bow:[.107,.083,.12,.135],tilt:[0,.012,-.009,-.015]},
-  {y:70.89+neckRise,s:.712,R:3.71,N:4,az:PI*.25,
-    bow:[.041,.076,.053,.018],tilt:[.011,-.016,.009,-.012]},
-  {y:81.86+neckRise,s:.646,R:2.04,N:2,az:0,
-    bow:[-.021,.012],tilt:[-.009,.004]}
+  {y:55.76+neckRise,s:.865,R:4.57,N:4,az:0,pitch:.107,faces:[
+    [.111,0,0,0,.036,.08],[.189,-.051,.014,.63,.021,.152],
+    [.132,.008,-.007,.09,.044,.098],[.202,.044,-.019,.69,.027,.132]
+  ]},
+  {y:70.89+neckRise,s:.712,R:3.71,N:4,az:PI*.25,pitch:.056,faces:[
+    [.119,-.028,.016,.032,.042,.133],[.15,.022,-.018,.127,.024,.104],
+    [.133,-.018,.013,.069,.039,.12],[.098,.031,-.016,.006,.032,.151]
+  ]},
+  {y:81.86+neckRise,s:.646,R:2.04,N:2,az:0,pitch:0,faces:[
+    [.03,-.006,-.008,0,.012,.072],[.052,.011,.009,.064,.023,.09]
+  ]}
 ];
+
+function direction({y,s,R,pitch,faces},a,i){
+  const [bow,turn,roll,lift,breadth,fullness]=faces[i];
+  // Pivot about the brow band. Tipping around the base of the head
+  // instead would push the forehead through the double row of pearls.
+  const h=8.65*cos(bow)-5.38*sin(bow),d=8.65*sin(bow)+5.38*cos(bow);
+  const tangent=s*(h*sin(roll)*cos(turn)-d*sin(turn));
+  const radius=R+s*(8.65*sin(pitch)+5.38*cos(pitch)-d*cos(turn)-h*sin(roll)*sin(turn));
+  const base=y+s*(8.65*cos(pitch)-5.38*sin(pitch)-h*cos(roll));
+  // Work on the posed copy of each casting, leaving the shared sampled
+  // surface intact. The whole eye and its inlay receive the same lift.
+  function adjust(x,h,d){
+    if(h>8.65)return [x,h,d];
+    const raised=lift*(1-S(h,.36,8.65));
+    if(h>5.55||d<0)return [x,h+raised,d];
+    const u=abs(x),front=S(d,0,3.36)*(1-S(h,4.54,5.55));
+    const jaw=front*(1-S(h,.28,3.32));
+    // A broad chin rolls into a short muzzle. Round the projecting nose
+    // into the two alar wings, especially at grazing angles on H077.
+    const cheek=G(u,2.89,1.62)*G(h,3.14,1.64);
+    const chin=G(u,0,1.85)*G(h,.56,.97);
+    const muzzle=G(u,0,1.49)*G(h,2.41,.824);
+    const nose=G(h,3.86,.46)*(.091*G(u,.84,.42)-.178*G(u,0,.818));
+    return [x*(1+breadth*jaw+.013*front*cheek),h+raised,
+      d+front*(fullness*cheek+.133*chin+.079*muzzle+nose)];
+  }
+  return {x:sin(a)*radius+cos(a)*tangent,y:base,z:cos(a)*radius-sin(a)*tangent,
+    scale:s,yaw:a+turn,roll,bow,adjust,ears:false};
+}
 // Every moulding shares the same closed vertical section. The plates
 // have a rolled lip, a full return face and an underside, so neither
 // low-angle nor aerial views reveal floating strands or open backs.
@@ -149,19 +187,26 @@ export function tenDirections(k,p,detail){
   const n=detail?48:16;
   const stack=(rows,tone)=>k.revolve(rows.map(([y,r])=>[y+neckRise,r]),tone,n);
   // Narrow carved central shaft, with rounded neck folds between tiers.
-  stack([[52.31,4.49],[55.67,4.64],[59,5.83],[64.12,6.2],
+  // The throat and its three folds belong to the mantle. Keep this
+  // hidden core inside even the narrower, independently scaled sitter.
+  const shaft=[[52.31,3.44],[55.67,3.52],[59,5.53],[64.12,6.2],
     [65.58,5.24],[66.51,4.23],[67.18,4.19],[67.28,4.3],[67.39,4.19],
     [70.08,4.17],[70.9,4.38],[74.34,5.21],[78.18,4.69],[79.22,3.81],
-    [80.32,3.24],[80.52,3.35],[80.63,3.22],[82.32,3.27],[83.61,3.43],[88.32,3.29],[91.03,2.68]],
-  c.flesh);
+    [80.32,3.24],[80.52,3.35],[80.63,3.22],[82.32,3.27],[83.61,3.43],[88.32,3.29],[91.03,2.68]];
+  stack(shaft,c.flesh);
   // H076. Double ogee mouldings run around the neck between tiers.
   // The lower rim disappears into the cap under each pierced diadem.
-  if(detail)for(const [h,rad,rise] of [[66.86,4.269,3.701],[79.99,3.346,2.106]]){
-    for(let j=0;j<4;j++)for(const width of [1,.798]){
+  if(detail)for(const [h,rise] of [[66.86,3.701],[79.99,2.106]]){
+    for(let j=0;j<4;j++)for(const width of [1,.855]){
       const path=span(28,t=>{
         const b=2*t-1,a=PI*.5*j+b*.704*width;
-        const curve=(1-b**6)**.49-.099*Math.exp(-((b/.23)**2));
-        const y=h+rise*width*curve,r=rad+.094*(1-curve);
+        const curve=Math.sqrt(1-b**4)-.099*G(b,0,.23);
+        const y=h+rise*width*curve;
+        // Follow the same linear sections as revolve, embedding half
+        // the bead into the neck even where it flares below the jaw.
+        const edge=shaft.findIndex(([v])=>v>=y);
+        const [lo,r0]=shaft[edge-1],[hi,r1]=shaft[edge];
+        const r=r0+(r1-r0)*(y-lo)/(hi-lo)+.013;
         return [r*sin(a),y+neckRise,r*cos(a)];
       });
       stroke(k,path,width===1?.134:.081,width===1?c.edge:c.shaded,6,28);
@@ -169,12 +214,11 @@ export function tenDirections(k,p,detail){
   }
   let center=0;
   for(const [j,tier] of tiers.entries()){
-    const {y,s,R,N,az,bow,tilt}=tier;
+    const {N,az}=tier;
     for(let i=0;i<N;i++){
       const a=az+i*TAU/N;
-      const h=k.part('普贤 · 第'+(j+1)+'层 · 头面'+(i+1),()=>sculptFace(k,p.kind,detail,{
-        x:sin(a)*R,y,z:cos(a)*R,scale:s,yaw:a,roll:tilt[i],bow:bow[i],ears:false
-      }));
+      const h=k.part('普贤 · 第'+(j+1)+'层 · 头面'+(i+1),
+        ()=>sculptFace(k,p.kind,detail,direction(tier,a,i)));
       templeSeam(k,tier,a+PI/N,detail);
       if(!i&&!j)center=h.centerY;
     }

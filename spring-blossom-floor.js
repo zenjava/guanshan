@@ -240,9 +240,13 @@ function border(scene,terrain,garden,air,compact) {
 
 export function gardenFloor(scene,terrain,garden,air,compact){
   const soil=carpet(scene,terrain,garden,air);
-  const detail=border(scene,terrain,garden,air,compact);
+  let detail;
   return (eye,dist)=>{
     if(soil)soil.visible=dist<270;
+    if(!detail){
+      if(dist>=142)return;
+      detail=border(scene,terrain,garden,air,compact);
+    }
     for(const m of detail){
       const sphere=m.geometry.boundingSphere;
       m.visible=dist<142 && sphere.center.distanceToSquared(eye)<((compact?27:42)+sphere.radius)**2;

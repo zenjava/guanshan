@@ -2,7 +2,8 @@ import * as T from 'three';
 import { protectRideView } from './rides-view.js';
 import { bambooLeaves } from './spring-bamboo-leaves.js';
 import { tiles } from './surfaces.js';
-import {leafCoverage,leafRelief} from './plant-optics.js';
+import {leafCoverage,leafRelief,filterLeafGloss} from './plant-optics.js';
+import {foliage,plantWindGLSL,plantSurfaceGLSL} from './plant-response.js';
 
 const tau = Math.PI*2;
 const {sin,cos} = Math;
@@ -16,19 +17,46 @@ function geometry(p,n,uv,index) {
   return g;
 }
 
-// Closest level only. Taper, shorter lower internodes, a raised sheath scar
-// and a second ridge. The medial level uses the same longitudinal UVs.
-function culm(detail) {
-  const p=[], n=[], uv=[], index=[], sides=detail?11:6;
-  function loop(y,r,lift=0) {
+// A short lower internode and a longer upper one share their node number
+// with the fragment shader. Only a handful of close stems get two raised
+// lips and a furrow. Each new vertex remembers the parent triangle so the
+// whole surface can settle exactly onto the cheaper one as the eye retreats.
+function culm(detail,coarse=null) {
+  const p=[], n=[], uv=[], index=[], sides=coarse?44:detail?11:6;
+  const baseP=[],baseN=[];
+  let parentRow=-1;
+  function project(attribute,output,row,u){
+    const a=Math.floor(row),b=Math.ceil(row);
+    const l=Math.floor(u),r=Math.ceil(u);
+    const tx=u-l,ty=row-a;
+    const data=attribute.array;
+    for(let axis=0;axis<3;axis++){
+      const i=(a*12+l)*3+axis,j=(b*12+l)*3+axis,delta=3*(r-l);
+      output.push(data[i]*(1-Math.max(tx,ty))+data[j]*Math.max(ty-tx,0)
+        +data[j+delta]*Math.min(tx,ty)+data[i+delta]*Math.max(tx-ty,0));
+    }
+  }
+  function loop(y,r,lift=0,centre=null,step=1) {
     const radius = r*(1-.92*Math.max(0,y/16)**1.67);
     const node = y<2.8 ? y/.35 : 8+(y-2.8)/.425;
+    const row=parentRow+step;
+    if(step===1)parentRow++;
+    const ref=centre??y;
     for (let j=0;j<=sides;j++) {
       const a=j*tau/sides, x=cos(a), z=sin(a), k=p.length/3;
-      const r0=radius*(1+.016*sin(a*3+.47*y)+.013*cos(a*5-.3*y));
-      p.push(x*r0,y+.008*sin(a*2+y*2.7),z*r0);
-      n.push(x,lift,z);
+      const rind=1+.013*sin(a*3+.47*y)+.009*cos(a*5-.3*y);
+      const lip=centre===null?0:.115*sin(a*3+.91*ref)+.084*cos(a*5-.57*ref);
+      const r0=radius*rind*(1+(r-1)*lip);
+      const edge=.0057*sin(a*2+ref*2.7)+.0021*sin(a*3-.91*ref)+.00073*cos(7*a+.51*ref);
+      const y0=centre===null?y:y+(y-centre)*lip;
+      p.push(x*r0,y0+edge,z*r0);
+      const slope=.039*cos(a*3+.47*y)-.045*sin(a*5-.3*y);
+      n.push(x+slope*z,lift*(1+.18*lip),z-slope*x);
       uv.push(j/sides,node);
+      if(coarse){
+        project(coarse.attributes.position,baseP,row,j*.25);
+        project(coarse.attributes.normal,baseN,row,j*.25);
+      }
       if (j && k>sides+1) index.push(k-sides-2,k-1,k, k-sides-2,k,k-sides-1);
     }
   }
@@ -39,8 +67,24 @@ function culm(detail) {
     loop(.213,1.019,.06);
     for (let i=1;i<20;i++) {
       const y = i<8 ? .35*i : 2.8+(i-8)*.425;
-      loop(y-.024,1,-.24); loop(y-.006,1.066,-.34);
-      loop(y+.006,1.061,.43); loop(y+.023,1,.20);
+      const fine=coarse&&i<=12;
+      loop(y-.024,1,-.039,y);
+      if(fine){
+        loop(y-.014,1.007,-.156,y, .556);
+        loop(y-.009,1.043,-.703,y, .833);
+      }
+      loop(y-.006,1.066,fine?-.104:-.313,y);
+      if(fine){
+        loop(y-.003,1.057,.477,y,.25);
+        loop(y,1.036,.123,y,.5);
+        loop(y+.003,1.042,-.364,y,.75);
+      }
+      loop(y+.006,1.061,fine?-.118:.307,y);
+      if(fine){
+        loop(y+.009,1.052,.421,y,.176);
+        loop(y+.016,1.011,.214,y,.588);
+      }
+      loop(y+.023,1,.046,y);
     }
     loop(9.6,1); loop(12.4,1); loop(14.5,1);
   } else {
@@ -54,17 +98,26 @@ function culm(detail) {
     const y=i<8?.35*i:2.8+(i-8)*.425;
     const k=p.length/3;
     for (let j=0;j<3;j++) {
-      const f=j*.5, r=.925+.26*j, width=.147*(1-.9*f);
+      const f=j*.5, r=(.91+.24*j)*(1-.92*(y/16)**1.67), width=.147*(1-.9*f);
       const dy=f*(.064+.033*sin(a));
       for (const hand of [-1,1]) {
         p.push(x*r+hand*z*width,y+dy,z*r-hand*x*width);
         n.push(.69*x+hand*z,.51,.69*z-hand*x);
+        if(coarse){
+          baseP.push(x*r+hand*z*width,y+dy,z*r-hand*x*width);
+          baseN.push(.69*x+hand*z,.51,.69*z-hand*x);
+        }
         uv.push(a/tau+hand*.04,i+.3+dy);
       }
     }
     for (const j of [k,k+2]) index.push(j,j+1,j+3,j,j+3,j+2,j+3,j+1,j,j+2,j+3,j);
   }
-  return geometry(p,n,uv,index);
+  const g=geometry(p,n,uv,index);
+  if(coarse){
+    g.setAttribute('parentCulm',new T.Float32BufferAttribute(baseP,3));
+    g.setAttribute('parentNormal',new T.Float32BufferAttribute(baseN,3));
+  }
+  return g;
 }
 
 // Paired branchlets at alternating nodes, split around the culm. Sprays
@@ -111,16 +164,16 @@ function slope() {
   return geometry(p,null,uv,index);
 }
 
-const movement = `
+const movement = plantWindGLSL+`
 attribute vec4 basePoint,habit,traits;
-uniform float uWindClock,uWind;
+uniform float uWindClock,uWind,uWet;
 uniform vec2 uVelocity;
 float distanceToPlant(){
   float dy=clamp(cameraPosition.y-basePoint.y,0.,basePoint.w);
   return distance(cameraPosition,basePoint.xyz+vec3(0.,dy,0.));
 }
 float crownLimit(){return 27.+3.*sin(traits.x);}
-vec2 archAt(float t){
+vec3 archAt(float t){
   vec2 dir=uVelocity/max(.01,length(uVelocity));
   vec2 across=vec2(-dir.y,dir.x);
   float a=.115*dot(basePoint.xz,dir), b=.19*dot(basePoint.xz,across);
@@ -131,7 +184,9 @@ vec2 archAt(float t){
   // bends it toward the light. Keep the root stationary in every wind.
   vec2 lean=vec2(cos(traits.x),sin(traits.x));
   float bow=(.22+.48*habit.w)*sin(3.14159*t)+.087*sin(7.25*t);
-  return (habit.xy*(.11+.89*t)+wind*t)*t+lean*bow*(basePoint.w/16.);
+  vec3 sway=plantBend(vec3(wind.x,0.,wind.y)*t*t,${foliage.cane.flex},uWet,0.);
+  sway.xz+=habit.xy*(.11+.89*t)*t+lean*bow*(basePoint.w/16.);
+  return sway;
 }
 vec3 stemTone(){
   vec3 young=mix(vec3(.043,.167,.071),vec3(.114,.246,.067),habit.w*1.32);
@@ -148,7 +203,7 @@ function distant(air,map) {
     side:T.DoubleSide, alphaToCoverage:true, uniforms:{...air,canopy:{value:map}},
     vertexShader: movement+`
     uniform vec3 uLight,uSunColor,uHorizon,uMoonDir;
-    uniform float uWet,uHazeDensity,uSunPower,uTwilight,uNight,uMoonPower,uFlash;
+    uniform float uHazeDensity,uSunPower,uTwilight,uNight,uMoonPower,uFlash;
     varying vec4 tex,lighting;
     varying vec3 fogLight;
     void main(){
@@ -160,7 +215,7 @@ function distant(air,map) {
       bool leader=position.z>1.5;
       float tier=leader?.887:.711;
       vec3 centre=basePoint.xyz+vec3(0.,h*tier,0.);
-      centre.xz+=archAt(tier);
+      centre+=archAt(tier);
       vec3 right=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);
       vec3 facing=normalize(cameraPosition-centre);
       vec3 up=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
@@ -183,7 +238,7 @@ function distant(air,map) {
         tint*=(leader?.77:.53)+.37*t+.116*position.x*cos(traits.x);
       }else{
         p=basePoint.xyz+vec3(0.,t*(h*.938+.58)-.58,0.);
-        p.xz+=archAt(.938*t);
+        p+=archAt(.938*t);
         p+=right*position.x*habit.z*(1.-.7*t);
         tint=stemTone()*(.33+.31*t);
         tex.xy=vec2(0.);
@@ -227,25 +282,39 @@ varying vec3 bambooTone;
 #ifdef LEAFY
   attribute float axil;
 #endif
+#ifdef CLOSE_CULM
+  attribute vec3 parentCulm,parentNormal;
+  uniform vec4 bambooEye;
+  float studyWeight(){
+    float dy=clamp(bambooEye.y-basePoint.y,0.,basePoint.w);
+    float d=distance(bambooEye.xyz,basePoint.xyz+vec3(0.,dy,0.));
+    float limit=max(.01,bambooEye.w*(.55+5.4*habit.z));
+    return 1.-smoothstep(.52,.91,d/limit);
+  }
+#endif
 mat2 azimuth(){
   float a=traits.x;
   return mat2(cos(a),sin(a),-sin(a),cos(a));
 }`;
 const placeVertex = `
-  float rise=position.y;
+  vec3 stalkPoint=position;
+  #ifdef CLOSE_CULM
+    stalkPoint=mix(parentCulm,position,studyWeight());
+  #endif
+  float rise=stalkPoint.y;
   #ifdef LEAFY
     rise+=(.36+.95*sin(traits.x*2.4+axil))*(1.-smoothstep(2.3,6.7,axil));
   #endif
   float fraction=(rise+.046*sin(rise*1.62+traits.x)*smoothstep(.0,1.2,rise))/16.;
   vec3 transformed=basePoint.xyz+vec3(0.,fraction*basePoint.w,0.);
-  transformed.xz+=archAt(max(0.,fraction));
+  transformed+=archAt(max(0.,fraction));
   #ifdef LEAFY
     transformed.xz+=azimuth()*position.xz*(.35+.65*basePoint.w/16.);
     float flare=sin(4.82*uWindClock+dot(position,vec3(.56,1.3,1.7))+traits.x);
-    transformed.y+=min(uWind,8.)*flare*.011*length(position.xz);
+    transformed.y+=min(uWind,8.)*flare*.011*length(position.xz)/(1.+.19*uWet);
     bambooTone=vec3(.79+.25*habit.w,.94,1.03-.21*habit.w) *(.51+.63*fraction);
   #else
-    transformed.xz+=azimuth()*position.xz*habit.z;
+    transformed.xz+=azimuth()*stalkPoint.xz*habit.z;
     bambooTone=stemTone()*(.33+.67*smoothstep(0.,.079,fraction)+.21*fraction);
   #endif
   bambooTone*=traits.y;

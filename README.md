@@ -10,6 +10,16 @@
 
 如需通过局域网提供服务，可参考 [服务文件](./tools/guanshan-view.service)。默认只监听本机，可在 `~/.config/guanshan-view.env` 中单独配置 `GUANSHAN_HOST` 和 `PORT`。
 
+## 网页分包发布
+
+运行 `npm ci` 和 `npm run build:web`。构建结果位于 `checks/web/`。离线打开仍使用根目录的 `index.html`。
+
+使用 [静态服务](./tools/host.cjs) 时，先同步新版服务文件，再按下面的顺序更新。旧版服务只支持单文件，无法提供分包资源。
+
+1. 读取 `checks/web/manifest.json` 的 `v` 作为版本号。只将 `assets` 清单中列出的文件从 `checks/web/assets/<名称>.gz` 复制到服务目录的 `assets/<名称>.gz`。保留已发布且仍被使用的文件。
+2. 将 `checks/web/index.html.gz` 放入服务目录的 `releases/<版本号>/index.html.gz`。用清单里的 `gzip` 字段核对压缩文件的 SHA-256。第一次换用分包服务时，重启该静态服务。
+3. 先访问 `/v/<版本号>/#person` 核对人物和实景对照。确认配套小鸡已发布，再将服务目录的 `current` 文件原子替换为新版本号。保留上一版本号便于回退。
+
 ## 山河图
 
 [打开山河图](./index.html#atlas) · [御剑看瀑布山](./index.html#fly-falls) · [小溪入潭](./index.html#inlet) · [雪山](./index.html#fly-snow) · [地底岩洞](./index.html#cave) · [四山造像的参考资料](./docs/statue-refs.md)

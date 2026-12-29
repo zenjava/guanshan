@@ -1,3 +1,4 @@
+import {recordPlant} from './flora/catalogue.js';
 import * as T from 'three';
 import { tiles } from './surfaces.js';
 import { air, gustGLSL, wetnessGLSL } from './weather.js';
@@ -743,6 +744,7 @@ export function plantHeritage({ scene, ground, terrain }) {
     }
     for (const [kind, plants] of Object.entries(groups)) {
       if (!plants.length) continue;
+      if (kind!=='bark') recordPlant('heritage-'+kind,plants.length);
       if (!templates.has(kind)) templates.set(kind, { g: shape(kind, 4819), ...style(kind) });
       const { g, mat, depth } = templates.get(kind);
       const mesh = new T.InstancedMesh(g, mat, plants.length);

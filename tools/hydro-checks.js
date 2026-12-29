@@ -2,14 +2,15 @@
 // No other game assets, scene loop, pointer capture or saved player data.
 import * as T from 'three';
 import {moveDrop} from '../hydro/splash.js';
-import {G,TAU,angularFrequency,groupSpeed,flightTime,section,BANDS,waveBand} from '../hydro/mechanics.js';
+import {parcel,plungeImpact,ejection,arcAt,sprayBands,arcTime,sprayGLSL} from '../hydro/plunge.js';
+import {G,RHO,TAU,dischargeAt,hydrostaticPressure,angularFrequency,groupSpeed,flightTime,section,BANDS,waveBand} from '../hydro/mechanics.js';
 import {disturbance,DX,WAKE_SIDE,WAKE_K,STEP} from '../hydro/disturbance.js';
 import {thinFilm} from '../hydro/film.js';
 import {jetAt} from '../hydro/jet.js';
-import {channelAt,BASE_Q,lateralSpeed,cascadeAt,balanceSection,sprayRate,toe} from '../hydro/channel.js';
+import {villageLip,channelAt,BASE_Q,lateralSpeed,cascadeAt,balanceSection,sprayRate,toe} from '../hydro/channel.js';
 import {lake,lakeRadius,inlet,mouth,falls,spring,springLip,springStart,outlet} from '../watershed.js';
-import {flights,channelSteps,highSection,highWater,jetPoint,joinX,cascadeRows} from '../hydro/highland.js';
-import {fallClock,sheetScale,sheetGLSL,mountainSheet,villageSheet,peakFactor,windLimit} from '../hydro/fall-profile.js';
+import {mountainPoolDepth,flights,channelSteps,highSection,highWater,jetPoint,joinX,cascadeRows} from '../hydro/highland.js';
+import {fallClock,sheetScale,sheetGLSL,mountainSheet,villageSheet,peakFactor,windLimit,sheetDrag} from '../hydro/fall-profile.js';
 import {createClimate} from '../physics.js';
 import {currentAt,hydroUniforms,advanceWater,waveAt,sampleGLSL,waterImpact} from '../hydro/basin.js';
 import {prepareWater} from '../hydro/gpu.js';
@@ -108,9 +109,71 @@ test('变流量时瀑布飞沫的发射周期连续',check=>{
 test('瀑布落差、落时、出水速度与连续性',check=>{
   const c=cascadeAt(),r=cascadeAt(1.2);
   const d=c.down*c.duration+.5*G*c.duration**2;
-  check(abs(c.drop-d)<1e-10&&r.x>c.x&&abs(c.width*c.thickness*c.speed-BASE_Q)<1e-9&&
+  check(abs(c.actualDrop-d)<1e-10&&abs(c.actualDrop-c.drop-c.x*c.grade)<1e-9&&r.x>c.x&&abs(c.sheetWidth*c.thickness*c.speed-BASE_Q)<1e-9&&
     abs(flightTime(61)-sqrt(122/G))<1e-10&&flightTime(0)===0,
     c.drop.toFixed(2)+' m / '+c.duration.toFixed(3)+' s / '+c.speed.toFixed(2)+' m/s，落点 '+c.x.toFixed(2)+' m');
+});
+test('深潭静水表压随实际下潜深度增加',check=>{
+  const p=hydrostaticPressure(lake.depth);
+  check(p===RHO*G*5000&&hydrostaticPressure(-1)===0&&p===2*hydrostaticPressure(2500),
+    (p/1e6).toFixed(3)+' MPa · 等密度近似');
+});
+test('五级落水交点、重力做功、风功与流量',check=>{
+  let error=0,points=0;
+  for(const lip of [...flights,villageLip()]){
+    const grade=lip.grade||0,profile=lip===villageLip()?villageSheet:mountainSheet;
+    for(const scale of [1,1.14,peakFactor])for(const w of [-windLimit,0,windLimit]){
+      const start=parcel(lip,0,scale,w,-w,profile);
+      for(let i=0;i<=24;i++){
+        const a=parcel(lip,i/24,scale,w,-w,profile);
+        const work=G*(start.y-a.y)+2*sheetDrag*w*(a.x-start.x-a.z);
+        error=max(error,abs(a.width*a.speed*a.thickness-dischargeAt(scale)),
+          abs(.5*(a.speed**2-start.speed**2)-work),abs(a.down-start.down-G*a.time));
+        if(i===24)error=max(error,abs(a.y+grade*a.x));
+        points++;
+      }
+    }
+  }
+  check(error<1e-8,points+' 点 · 最大绝对误差 '+error.toExponential(2));
+});
+test('分级法向冲击和水花能量收支',check=>{
+  for(const lip of [...flights,villageLip()]){
+    const local=lip===villageLip(),depth=local?falls.poolDepth:mountainPoolDepth,grade=lip.grade||0;
+    const profile=local?villageSheet:mountainSheet;
+    const hit=parcel(lip,1,1,0,0,profile),wet=parcel(lip,1,peakFactor,0,0,profile);
+    const impact=plungeImpact(hit,depth,grade),deep=plungeImpact(hit,depth*2,grade);
+    const run=plungeImpact(wet,depth,grade);
+    const {force,power,pressure,normalSpeed:v,sprayPower,wallPower,remainder}=impact;
+    check(abs(force-RHO*BASE_Q*v)<1e-6&&abs(pressure-.5*RHO*v*v)<1e-6&&
+      abs(power-.5*force*v)<1e-6&&sprayPower>0&&wallPower>0&&remainder>=0&&
+      abs(power-sprayPower-wallPower-remainder)<1e-6&&run.force>force&&deep.ejectSpeed<impact.ejectSpeed,
+      (lip.drop-hit.y).toFixed(2)+' m · '+hit.duration.toFixed(3)+' s · '+hit.speed.toFixed(2)+' m/s · '+
+      (force/1000).toFixed(1)+' kN · '+(power/1e6).toFixed(3)+' MW · 强降雨 '+(run.force/1000).toFixed(1)+' kN');
+  }
+});
+test('十二组水花离潭到顶点、重入水面与水珠积分一致',check=>{
+  let error=0,highest=0,latest=0;
+  for(const lip of [...flights,villageLip()]){
+    const local=lip===villageLip(),grade=lip.grade||0;
+    const hit=parcel(lip,1,1.15,6,-5,local?villageSheet:mountainSheet);
+    const impact=plungeImpact(hit,local?falls.poolDepth:mountainPoolDepth,grade);
+    for(let i=0;i<sprayBands;i++){
+      const b=ejection(impact,i),vx=b.radial,vz=-1.12,wind={x:2.5,y:-1.5};
+      const drop={x:0,z:0,y:0,vx,vz,vy:b.lift,k:b.drag};
+      const top=Math.log1p(b.lift*b.drag/G)/b.drag;
+      const a=arcAt(b,top,vx,vz,wind.x,wind.y,grade);
+      error=max(error,abs(a.y+grade*a.x-b.apex));
+      highest=max(highest,b.apex);latest=max(latest,b.life);
+      for(let j=1;j<=48;j++){
+        moveDrop(drop,b.life/48,wind);
+        const p=arcAt(b,b.life*j/48,vx,vz,wind.x,wind.y,grade);
+        error=max(error,abs(p.y+grade*p.x-drop.y),abs(p.x-drop.x),abs(p.z-drop.z),drop.y-b.apex);
+      }
+      error=max(error,abs(drop.y));
+    }
+  }
+  check(error<1e-8&&highest>0&&arcTime(0,2)===0&&abs(arcTime(5,0)-10/G)<1e-9,
+    '60 条轨迹 · 最大差 '+error.toExponential(2)+' m · 最高 '+highest.toFixed(2)+' m · 最久 '+latest.toFixed(2)+' s');
 });
 test('高山溪流接主瀑山泉，水位、两岸切线及流速连续',check=>{
   const a=highSection(joinX),b=channelAt(springStart,true);
@@ -161,10 +224,11 @@ test('五级落水与飞沫各自计时，降雨变速及重复渲染无跳帧',
     for(let i=0;i<180;i++){
       const dt=i%2?.07:.023,factor=1+.31*sin(i*.047)**2;
       now+=dt;
-      const impact=sqrt(ref*ref*factor**2+2*G*q.drop);
-      cycles+=dt/flightTime(q.drop,q.down*factor);
+      const u=parcel(q,1,factor);
+      const impact=sqrt(ref*ref*factor**2+2*G*(q.drop-u.y));
+      cycles+=dt/flightTime(q.drop-u.y,q.down*factor);
       spray+=dt*(q.impact||q.speed)/impact;
-      clock.update(now,factor);clock.update(now,factor);
+      clock.update(now,factor,u.time,u.speed);clock.update(now,factor,u.time,u.speed);
       const d=cycles-clock.flight.value;
       error=max(error,abs(d-Math.round(d)),abs(spray-clock.spray.value));
     }
@@ -436,6 +500,36 @@ test('实际 WebGL 波高与浮漂采样同步',check=>{
     }
   }
   curtain.dispose();
+  const band=ejection(plungeImpact(parcel(flights[0]),mountainPoolDepth),5);
+  const ballistic=new T.ShaderMaterial({
+    uniforms:{details:{value:new T.Vector3(band.lift,band.drag,band.life)}},depthTest:false,depthWrite:false,
+    vertexShader:`${sprayGLSL}
+      uniform vec3 details;
+      varying vec2 offsetXY;
+      void main(){
+        float t=details.z*float(gl_VertexID)/${count-1}.;
+        offsetXY=sprayArc(t,details.y,details.x,vec2(3.,-2.),vec2(1.,1.),.015).xy;
+        gl_Position=vec4((float(gl_VertexID)+.5)*2./${count}.-1.,0.,0.,1.);
+        gl_PointSize=1.;
+      }`,
+    fragmentShader:`varying vec2 offsetXY;
+      void main(){
+        vec2 code=floor((offsetXY/32.+.5)*65535.+.5);
+        gl_FragColor=vec4(floor(code.x/256.),mod(code.x,256.),floor(code.y/256.),mod(code.y,256.))/255.;
+      }`,
+  });
+  dots.material=ballistic;
+  renderer.setRenderTarget(rt);renderer.render(scene,cam);
+  renderer.readRenderTargetPixels(rt,0,0,count,1,pixels);
+  renderer.setRenderTarget(null);
+  let delta=0;
+  for(let i=0;i<count;i++){
+    const k=i*4,point=arcAt(band,band.life*i/(count-1),3,-2,1,1,.015);
+    const at=j=>32*((pixels[k+j]*256+pixels[k+j+1])/65535-.5);
+    delta=max(delta,abs(at(0)-point.x),abs(at(2)-point.y));
+  }
+  ballistic.dispose();
+  check(delta<.001,'WebGL 与 CPU 飞沫轨迹 '+count+' 点，最大差 '+(delta*1000).toFixed(3)+' mm');
   const code=gl.getError();
   rt.dispose();material.dispose();geo.dispose();renderer.dispose();
   check(err<.003&&slope<.069&&code===0,

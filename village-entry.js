@@ -1,6 +1,6 @@
 // The village and the portrait viewer share one immutable offline document.
 // Resolve exactly one entry before the scene/camera/event loop is created.
-if (new URLSearchParams(location.search).get('portraits') === '1') {
+if (typeof STUDIO_ONLY !== 'undefined' ? STUDIO_ONLY : new URLSearchParams(location.search).get('portraits') === '1') {
   const layout = require('./portraits/page.html');
   const css = require('./portraits/style.css');
   const body = layout.slice(layout.indexOf('<body>') + 6, layout.indexOf('<script>__VIEWER__'));

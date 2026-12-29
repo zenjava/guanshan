@@ -1,11 +1,12 @@
 // H026–H029. The head turns to the statue's left. The body advances
 // under the saddle, with the forelegs bearing on either side of the bib.
-import {sin,cos,PI,TAU,span,stroke,profile,L,metal as g,sides,petals,move} from './gold-craft.js';
+import {sin,cos,PI,TAU,span,stroke,profile,L,sides,petals,move} from './gold-craft.js';
+import {gilt as g,lion} from './wenshu-pigments.js';
 import {lionHead,mane} from './shuxiang-head.js';
 import {cast} from './gold-fabric.js';
 import {tint} from './mesh.js';
 
-const blue=0x203eae,sky=0x3775e5,red=0xe8381f,leaf=0x10845c,deep=0x126043;
+const {blue,sky,red,moss:leaf,pine:deep}=lion;
 
 function leg(k,s,front,detail){
   const x=s*(front?8.11:7.63)-1.16,z=front?10.91:-8.54;
@@ -30,7 +31,7 @@ function leg(k,s,front,detail){
   for(let j=-1;j<=1;j++){
     const a=x+s*.97+j*1.763;
     k.oval(a,1.24,z+3.46,1.28,1.24,1.84,sky,[0,j*.23,0],detail?19:7);
-    if(detail)stroke(k,[[a,1.64,z+4.28],[a+.22*j,1.37,z+5.12],[a+.28*j,.54,z+5.51]],[.599,.47,.039],0xffefcf,10,9);
+    if(detail)stroke(k,[[a,1.64,z+4.28],[a+.22*j,1.37,z+5.12],[a+.28*j,.54,z+5.51]],[.599,.47,.039],lion.ivory,10,9);
   }
   if(!detail)return;
   // The white motifs are painted into a feathered blue surround. Conform
@@ -41,9 +42,9 @@ function leg(k,s,front,detail){
       for(let j=0;j<8;j++){
         const a=TAU*(j+.5*(i%2))/8;
         const arc=Math.hypot(w*cos(a),h*sin(a));
-        const center=put(at(a,t,.074),0xf8fbff);
+        const center=put(at(a,t,.074),lion.foam);
         let last;
-        for(const [size,color,d] of [[.68,0xdeeaff,.065],[1.02,0x81a8e7,.057],[1.39,0x354eb4,.039]]){
+        for(const [size,color,d] of [[.63,0xc5d3e0,.065],[1.02,0x7994bc,.057],[1.39,blue,.039]]){
           const ring=span(9,u=>{
             const b=TAU*u*.9;
             return put(at(a+size*r*cos(b)/arc,t+size*r*sin(b)/32.72,d),color);
@@ -84,7 +85,7 @@ function bib(k,detail){
     for(let i=-5;i<=5;i++){
       const p=-1.58+i*w*.153,a=y+.28*sin(i*1.5);
       const path=[[p,a+.56,z],[p+i*.113,a-.92,z+1.19],[p+.38+i*.215,a-3.63,z+1.82],[p+.331*i,a-5.875,z+1.51],[p+.771+.358*i,a-6.77+sin(i),z+1.65]];
-      stroke(k,path,[.411,.73,.587,.368,.024],i%2?red:0xb9271c,detail?7:4,detail?14:5);
+      stroke(k,path,[.411,.73,.587,.368,.024],i%2?red:lion.lacquer,detail?7:4,detail?14:5);
       if(detail)k.oval(p,a,z+1.41,.181,.512,.24,g.sun,0,7);
     }
   }

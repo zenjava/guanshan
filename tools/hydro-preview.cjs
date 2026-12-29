@@ -112,17 +112,22 @@ http.createServer((req,res)=>{
     return emit('<!doctype html><meta charset="utf-8"><title>GLB 核对</title><body><h1>四山造像 · GLB</h1><pre></pre><script>'+script+'</script>');
   }
   if(url.pathname==='/scene'){
-    let page=fs.readFileSync(url.searchParams.has('baseline')?'checks/7bcff4632929.html':fs.existsSync('checks/atlas-preview.html')?'checks/atlas-preview.html':'checks/world-preview.html','utf8');
+    let page=fs.readFileSync(url.searchParams.has('plantBase')?'checks/before-plants.html':url.searchParams.has('baseline')?'checks/7bcff4632929.html':fs.existsSync('checks/atlas-preview.html')?'checks/atlas-preview.html':'checks/world-preview.html','utf8');
     if(url.searchParams.has('section'))page=require('./ride-proof.cjs')(page);
     const fixture='<script>('+observe.toString().replace('short?5:21','short?4:6').replace('short?5:14','short?4:5')+')()</script>';
-    return emit(page.replace('</head>',()=>fixture+'</head>'));
+    let probe='';
+    if(url.searchParams.has('botany')){
+      delete require.cache[require.resolve('./flora-checks.cjs')];
+      probe='<script>('+require('./flora-checks.cjs').probe.toString()+')()</script>';
+    }
+    return emit(page.replace('</head>',()=>fixture+probe+'</head>'));
   }
   if(url.pathname==='/'){
     const route=(url.searchParams.get('view')||'lake').replace(/[^a-z0-9-]/g,'');
     const size=url.searchParams.has('mobile')?[402,789]:[1024,576];
     const options=new URLSearchParams(url.searchParams);
     options.set('eco','1');options.set('inspect','1');options.set('qa',options.has('section')?'section-hydro':'hydro');
-    const controls=['atlas-drop-checks','world-play-checks','raft-checks','race-checks','drift-checks','martial-checks','armoury-checks'].map(name=>{
+    const controls=['atlas-drop-checks','world-play-checks','raft-checks','race-checks','drift-checks','martial-checks','armoury-checks','flora-checks','habitat-checks'].map(name=>{
       const file='./'+name+'.cjs';
       if(!fs.existsSync('tools/'+name+'.cjs'))return '';
       delete require.cache[require.resolve(file)];

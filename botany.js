@@ -1,6 +1,9 @@
+import {recordPlant,specimen} from './flora/catalogue.js';
 import * as T from 'three';
 import {protectRideView} from './rides-view.js';
 import {skinShader} from './leaf-skin.js';
+import {leafRelief} from './plant-optics.js';
+import {foliage,plantWindGLSL,plantSurfaceGLSL} from './plant-response.js';
 import {scene,V,pi,tau} from './model.js';
 import {tiles} from './surfaces.js';
 import {air,gustGLSL,wetnessGLSL} from './weather.js';
@@ -24,23 +27,28 @@ const palettes={
 // Leaf pivots are held to the stems. Only the free ends get high-frequency flutter.
 function wind(shader,root,height,type){
  Object.assign(shader.uniforms,air,{groundY:{value:root},plantH:{value:height}});
- const isTwig=type==='twig', blade=type==='blade', fruit=(type==='fruit'||type==='persimmon');
+ const isTwig=type==='twig', blade=type==='blade', bloom=type==='bloom';
+ // The displaced point is the attachment. The blossom's centre and the
+ // persimmon's centre of mass have quite different lever arms from it.
+ const anchor=bloom?'-instanceMatrix[1].xyz':type==='persimmon'?'+.694*instanceMatrix[1].xyz':'';
  const motion=`
    vec3 originalTree=transformed;
    #ifdef USE_INSTANCING
      vec3 treeOrigin=instanceMatrix[3].xyz;
      originalTree=(instanceMatrix*vec4(transformed,1.)).xyz;
-     vec3 drive=treeOrigin;
+     vec3 drive=treeOrigin${anchor};
    #else
      vec3 drive=originalTree;
    #endif
    float depth=clamp((drive.y-groundY)/plantH,0.,1.18);
    float rise=pow(depth,1.42);
    float stemWeight=(.0076*plantH+.026)*rise;
-   float tipFlex=${blade?'smoothstep(.0,1.,position.y)':fruit?'.13':'.0'};
+   float tipFlex=${blade?'smoothstep(.0,1.,position.y)':bloom?'.033*smoothstep(-1.,0.,position.y)':'.0'};
    float flexSize=clamp(plantH*.28,.26,1.);
+   ${blade?'flexSize*=clamp(length(instanceMatrix[1].xyz)*6.1,.21,1.);':''}
    vec3 sway=flutter(drive,stemWeight,tipFlex*.016*flexSize);
    ${blade?'sway.y+=.005*tipFlex*flexSize*uWind*sin(3.94*uWindClock+dot(drive,vec3(3.5,1.41,2.86)));':''}
+   sway=plantBend(sway,1.,uWet,0.);
    #ifdef USE_INSTANCING
      mat3 matTree=mat3(instanceMatrix);
      vec3 lengths2=vec3(dot(matTree[0],matTree[0]),dot(matTree[1],matTree[1]),dot(matTree[2],matTree[2]));
@@ -49,16 +57,34 @@ function wind(shader,root,height,type){
      transformed+=sway;
    #endif
  `;
- shader.vertexShader=gustGLSL+'\nuniform float groundY,plantH;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n'+motion);
- if(blade||type==='persimmon')skinShader(shader,blade);
+ shader.vertexShader=gustGLSL+plantWindGLSL+'\nuniform float groundY,plantH,uWet;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n'+motion);
+ if((blade||type==='calyx'||type==='persimmon')&&shader.fragmentShader.includes('#include <roughnessmap_fragment>'))
+   skinShader(shader,type!=='persimmon');
+ if(bloom&&shader.fragmentShader.includes('#include <roughnessmap_fragment>')){
+   shader.vertexShader='varying vec3 vPetal;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvPetal=(instanceMatrix*vec4(position,1.)).xyz;');
+   shader.fragmentShader=wetnessGLSL+plantSurfaceGLSL+'varying vec3 vPetal; uniform float uWet,uSunPower; uniform vec3 uLight;\n'+shader.fragmentShader
+     .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+       float petalFilm=plantFilm(surfaceWater(vPetal,uWet),${foliage.flower.retain});
+       roughnessFactor=plantRoughness(roughnessFactor,petalFilm,${foliage.flower.wetRoughness});
+       diffuseColor.rgb*=1.-.083*petalFilm;
+     `)
+     .replace('#include <aomap_fragment>',`#include <aomap_fragment>
+       float sunshine=cloudTransmission(vPetal);
+       vec3 solar=(viewMatrix*vec4(uLight,0.)).xyz;
+       float thinEdge=smoothstep(.22,.7,diffuseColor.g);
+       reflectedLight.directDiffuse+=diffuseColor.rgb*thinEdge*plantTranslucence(normal,solar,uSunPower,${foliage.flower.scatter}*2.8);
+       reflectedLight.directDiffuse*=sunshine;
+       reflectedLight.directSpecular*=sunshine;
+     `);
+ }
  if(isTwig&&shader.fragmentShader.includes('#include <roughnessmap_fragment>')){
    shader.vertexShader='varying vec3 vWoody;\n'+shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWoody=position;');
-   shader.fragmentShader=wetnessGLSL+'varying vec3 vWoody;uniform float groundY,uWet;\n'+shader.fragmentShader
+   shader.fragmentShader=wetnessGLSL+plantSurfaceGLSL+'varying vec3 vWoody;uniform float groundY,uWet;\n'+shader.fragmentShader
      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-       float film=surfaceWater(vWoody,uWet);
+       float film=plantFilm(surfaceWater(vWoody,uWet),${foliage.bark.retain});
        float base=1.-smoothstep(.04,.84,vWoody.y-groundY);
        diffuseColor.rgb*=mix(vec3(1.),vec3(.56,.68,.51),base)*(1.-.28*film);
-       roughnessFactor=max(.46,roughnessFactor-.38*film);
+       roughnessFactor=plantRoughness(roughnessFactor,film,${foliage.bark.wetRoughness});
      `)
      .replace('#include <aomap_fragment>', `#include <aomap_fragment>
        float filteredSun=cloudTransmission(vWoody);
@@ -80,7 +106,7 @@ function add(g,m,root,h,kind,records,doCast=true){
  const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide});
  for(const material of [m,depth]){
     material.onBeforeCompile=shader=>{
-      wind(shader,root,h,kind==='persimmon'&&material===depth?'fruit':kind);
+      wind(shader,root,h,kind);
       if(material===m)protectRideView(shader);
     };
     material.customProgramCacheKey=()=>kind+(material===m?'_plant':'_depth');
@@ -100,6 +126,7 @@ function basis(p,dir,n,w,h,d){
 const leavesModel={};
 function lamina(species){
  if(leavesModel[species])return leavesModel[species];
+ if(species==='calyx')return leavesModel.calyx=calyxBlade(false);
  const koi=species==='persimmon',young=species==='tieguanyin';
  const g=new T.BufferGeometry(),positions=[],uv=[],indices=[],col=[];
  const N=young?8:koi?11:9;
@@ -111,7 +138,8 @@ function lamina(species){
      const edge=k===0?0:1;
      const width=w*k;
      const ripple=(young?.069:.044)*edge*Math.sin(j*2.47+k*1.13)*w;
-     positions.push(width*(1+.034*Math.sin(j*3.82+k*2.36)),t,.112*Math.sin(t*pi)-.14*t*t-.105*edge*w+ripple+.063*width*Math.sin(t*4.7));
+     const arch=.112*Math.sin(t*pi)-.14*t*t;
+     positions.push(width*(1+.034*Math.sin(j*3.82+k*2.36)),t,arch-.105*edge*w+ripple+.063*width*Math.sin(t*4.7));
      // Sample inside the silvery midrib and lateral veins of the scanned leaf.
      const q=t*6,j0=Math.min(5,Math.floor(q)),interpolate=a=>T.MathUtils.lerp(a[j0],a[j0+1],q-j0);
      const mid=interpolate([281,264,256,257,267,275,279]),range=interpolate([6,52,72,77,65,42,5]);
@@ -127,15 +155,66 @@ function lamina(species){
  for(let [name,values,size] of [['position',positions,3],['uv',uv,2],['color',col,3]])g.setAttribute(name,new T.Float32BufferAttribute(values,size));
  g.setIndex(indices);g.computeVertexNormals();leavesModel[species]=g;return g;
 }
-const fruitModel=new T.SphereGeometry(1,22,15);
-{
+// The four persistent sepals overlap at the stem, ride the shoulders, then
+// turn back at the tips. Coarse and close strips share the exact same form.
+function calyxBlade(close){
+ const rows=close?18:9,cols=close?8:2,stride=cols+1;
+ const positions=[],uv=[],colors=[],indices=[];
+ const middle=[281,264,256,257,267,275,279],width=[6,52,72,77,65,42,5];
+ for(let j=0;j<=rows;j++){
+   const t=j/rows,arc=Math.sin(pi*t);
+   const span=.504*arc**.59+.106*(1.-t)**3+.016*t;
+   const profile=.17*arc-.394*t*t-.032*t**4+.156*t**12;
+   const m=t*6,b=Math.min(5,Math.floor(m));
+   const sample=values=>T.MathUtils.lerp(values[b],values[b+1],m-b);
+   for(let i=0;i<=cols;i++){
+     const u=2*i/cols-1,roll=u*u;
+     const edge=Math.sin(11.6*t+u*1.4)*.036*roll;
+     const x=u*span*(1.+.055*u*Math.cos(5.97*t));
+     const rib=.023*Math.exp(-19*u*u);
+     const z=profile+arc*(rib-.134*roll+edge)+.055*x*Math.sin(5.41*t);
+     positions.push(x,t-.056*roll*t**4,z);
+     uv.push((sample(middle)+sample(width)*u)/1024,1.-(363.-321.*t)/1024);
+     const age=.686+.456*t+.11*arc-.147*roll;
+     colors.push(age*(.886+.258*t),age*(1.058-.132*t),age*(.846+.158*t));
+     if(i&&j){
+       const k=j*stride+i;
+       indices.push(k-stride-1,k-stride,k,k-stride-1,k,k-1);
+     }
+   }
+ }
+ const g=new T.BufferGeometry();
+ g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+ g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+ g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+ g.setIndex(indices);
+ g.computeVertexNormals();
+ return g;
+}
+function fruitShape(sides,rows){
+ const fruitModel=new T.SphereGeometry(1,sides,rows);
  const p=fruitModel.attributes.position;
  for(let j=0;j<p.count;j++){
   const x=p.getX(j),y=p.getY(j),z=p.getZ(j);
-  const bulge=(1-.032*Math.cos(4*Math.atan2(x,z))*(1-y*y))*(1+.105*y);
-  p.setXYZ(j,x*bulge,y*.86-.166*Math.exp(-16*(1-y))+.071*Math.exp(-17*(1+y)),z*bulge);
+  const a=Math.atan2(x,z),flute=Math.cos(4*a+.17*y),waist=1.-y*y;
+  const bulge=(1-.021*flute*waist+.009*Math.sin(3*a-.32)*waist)*(1+.119*y+.029*y*y);
+  const ends=.865*y-.171*Math.exp(-16*(1-y))+.078*Math.exp(-19*(1+y));
+  p.setXYZ(j,x*bulge,ends-.027*flute*waist*y,z*bulge);
  }
  fruitModel.computeVertexNormals();
+ // SphereGeometry duplicates the longitudinal seam. On a waxy fruit this
+ // otherwise leaves a vertical break in the moving specular reflection.
+ const n=fruitModel.attributes.normal;
+ for(let j=0;j<=rows;j++){
+   if(j===0||j===rows){
+     for(let i=0;i<=sides;i++)n.setXYZ(j*(sides+1)+i,0,j===0?1:-1,0);
+   }else{
+     const l=j*(sides+1),r=l+sides;
+     const N=V().fromBufferAttribute(n,l).add(V().fromBufferAttribute(n,r)).normalize();
+     n.setXYZ(l,N.x,N.y,N.z);n.setXYZ(r,N.x,N.y,N.z);
+   }
+ }
+ return fruitModel;
 }
 const batch=()=>({p:[],uv:[],c:[],i:[]});
 function tube(g,path,radii,col,sides=6){
@@ -175,11 +254,290 @@ function shoot(g,a,b,r,R,col,segments=3,bend=.012,nsides=5){
  }
  tube(g,pts,radii,col,nsides);return pts;
 }
-function fruit(records,p,scale){
+function fruit(records,sepals,p,scale){
  const color=choose([0xff8f16,0xce5618,0xed6830,0xf25820,0xe94919,0xed4e28,0xcf4a24]);
  const r=scale*between(.031,.043);
- let q=p.clone().add(V(0,-r*.831,0));
- records.push([new T.Matrix4().makeRotationX(between(-.29,.28)).scale(V(r,r,r)).setPosition(q),shade(color,between(.79,1.18))]);
+ const rot=new T.Matrix4().makeRotationX(between(-.29,.28));
+ const stem=up.clone().applyMatrix4(rot);
+ const q=p.clone().addScaledVector(stem,-r*.694);
+ records.push([rot.clone().scale(V(r,r,r)).setPosition(q),shade(color,between(.79,1.18))]);
+ for(let i=0;i<4;i++){
+   const a=i*pi/2+.062*Math.sin(q.x*13+q.z*7+i*2.1);
+   const d=polar(a,1,0).applyMatrix4(rot);
+   const phase=Math.cos(i*5.2+p.y);
+   sepals.push([basis(p,d,stem,r*(1.17+.087*phase),r*(1.118+.049*phase),r),
+     shade(phase<-.48?0x8c7234:0x7e843a,.943+.114*phase)]);
+ }
+}
+
+// The attached petals are only a few millimetres long. In the portrait
+// batch keep the vascular fan in petal space so it follows each curl.
+function corollaSurface(shader){
+ shader.vertexShader='attribute vec3 corolla; varying vec4 vCorolla;\n'+shader.vertexShader
+   .replace('#include <begin_vertex>',`#include <begin_vertex>
+     vCorolla=vec4(corolla,fract(dot(instanceMatrix[3].xyz,vec3(35.31,54.78,97.52))));
+   `);
+ shader.fragmentShader='varying vec4 vCorolla;\n'+shader.fragmentShader
+   .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+     float flowerRelief=0.;
+     if(vCorolla.z>.5&&vCorolla.z<1.5){
+       float v=vCorolla.y,u=vCorolla.x,k=vCorolla.w;
+       float track=u+.068*sin(v*5.6+u*2.4+k*5.)*v;
+       float vein=track*(3.81-.68*v)+.12*sin(track*5.+7.*v);
+       float width=max(.012,fwidth(vein));
+       float ribs=(1.-smoothstep(.016,.057+width,abs(fract(vein+.5)-.5)))
+                 *(1.-smoothstep(.028,.32,width));
+       float flute=sin(16.*track+v*1.55)*.62+.38*sin(30.*u+4.*v+3.8*k);
+       float root=exp(-4.6*v);
+       float paper=smoothstep(.04,.34,v)*(1.-smoothstep(.74,1.,v));
+       diffuseColor.rgb*=vec3(1.02,.94+.066*k,.91+.14*k)*
+                         (1.+.041*flute-vec3(.048,.088,.128)*ribs*paper);
+       diffuseColor.rgb*=1.-root*vec3(.22,.37,.49);
+       roughnessFactor=clamp(.55+.057*flute+.074*ribs,.48,.73);
+       flowerRelief=(.000005*flute+.000004*ribs)*paper;
+     }else if(vCorolla.z>1.5){
+       vec2 grain=vCorolla.xy*vec2(8.,11.);
+       float dust=sin(grain.x*3.+vCorolla.w)*cos(grain.y*3.1+grain.x);
+       dust*=1.-smoothstep(.16,.63,max(fwidth(grain.x),fwidth(grain.y)));
+       diffuseColor.rgb*=1.+vec3(.09,.21,.14)*dust;
+       roughnessFactor=.81;
+       flowerRelief=.000006*dust;
+     }
+   `);
+ leafRelief(shader,'flowerRelief');
+}
+
+// An actual corolla at each axil, not a camera-facing atlas. A floret has
+// four cupped lobes, a short tubular throat and two anthers. Local y=-1 is
+// its stalk root, y=0 the throat. The matrix orients each cluster outwards.
+function osmanthusFloret(fine,macro=false){
+ const pos=[],colors=[],ix=[],corolla=[];
+ function point(x,y,z,r,g,b,u=0,v=0,part=0){
+   colors.push(r,g,b);
+   if(macro)corolla.push(u,v,part);
+   return pos.push(x,y,z)/3-1;
+ }
+ function ring(x0,y0,r0,x1,y1,r1,n,shade0,shade1){
+   const start=pos.length/3;
+   for(let i=0;i<n;i++){
+     const a=tau*i/n,c=Math.cos(a),s=Math.sin(a);
+     point(x0+r0*c,y0,r0*s,...shade0);
+     point(x1+r1*c,y1,r1*s,...shade1);
+     const l=start+2*i,r=start+2*((i+1)%n);
+      ix.push(l,l+1,r);
+      if(r1>0)ix.push(r,l+1,r+1);
+   }
+ }
+ // Continuous rings share normals at the pedicel, filaments and anthers.
+ function organ(rows,sides,part=0){
+   const start=pos.length/3;
+   for(let j=0;j<rows.length;j++){
+     const [x,y,z,rx,rz,tint]=rows[j];
+     for(let k=0;k<sides;k++){
+       const a=tau*k/sides,c=Math.cos(a),s=Math.sin(a);
+       const i=point(x+rx*c,y,z+rz*s,...tint,c,j/(rows.length-1),part);
+       if(j){
+         const next=k+1<sides?i+1:start+j*sides;
+         ix.push(i-sides,i,next-sides,next-sides,i,next);
+       }
+     }
+   }
+ }
+ const stem=[.232,.491,.19],base=[.644,.452,.114],throat=[1.03,.66,.212];
+ if(macro){
+   const neck=[.433,.528,.176],honey=[.863,.473,.097],cream=[1.19,1.14,.936];
+   organ([
+     [0,-1,0,.067,.067,stem],[.023,-.71,-.021,.062,.064,stem],
+     [.044,-.44,-.019,.064,.068,neck],[.018,-.236,-.008,.075,.079,neck],
+     [0,-.163,0,.102,.101,base],[0,-.108,0,.134,.133,honey],
+     [0,-.055,0,.152,.15,throat],[0,.014,0,.214,.213,cream],
+     [0,.011,0,.139,.137,throat],[0,-.021,0,.098,.097,honey],
+     [0,-.031,0,.001,.001,base]
+   ],12);
+   for(let i=0;i<4;i++){
+     // Four green teeth cradle the short, fused tube below the lobes.
+     const a=(i+.46)*pi*.5,c=Math.cos(a),s=Math.sin(a);
+     for(let j=0;j<=4;j++){
+       const t=j/4,r=.079+.145*t,w=.012+.091*Math.sin(pi*(.1+.9*t));
+       for(let k=-1;k<=1;k++){
+         const d=r-.029*k*k;
+         const v=point(d*c-w*k*s,-.211+.157*t+.008*t*Math.cos(a),d*s+w*k*c,
+           .258+.352*t,.415+.17*t,.093+.115*t);
+         if(j&&k>-1)ix.push(v-4,v-3,v,v-4,v,v-1);
+       }
+     }
+   }
+   const gold=[1.11,.548,.067],pollen=[1.21,.826,.261],shade=[.739,.356,.033];
+   for(const sign of [-1,1]){
+     const x=.109*sign,y=.133+sign*.012,z=.029*sign;
+     organ([
+       [.046*sign,-.012,0,.035,.038,honey],
+       [.074*sign,.035,.009*sign,.029,.029,cream],
+       [.093*sign,.082,.02*sign,.022,.024,cream],
+       [x,y,z,.023,.022,pollen]
+     ],7);
+     for(const lobe of [-1,1]){
+       const dz=z+lobe*.037;
+       organ([
+         [x-.013*sign,y-.031,dz,.009,.008,shade],
+         [x-.009*sign,y-.022,dz,.044,.032,gold],
+         [x,y,dz,.058,.043,gold],
+         [x+.009*sign,y+.022,dz,.052,.039,pollen],
+         [x+.023*sign,y+.034,dz,.029,.026,pollen],
+         [x+.026*sign,y+.038,dz,.001,.001,cream]
+       ],8,2);
+     }
+   }
+   organ([
+     [0,-.021,0,.054,.048,neck],[.003,.011,0,.042,.041,base],
+     [0,.051,0,.014,.012,throat],[.002,.059,0,.023,.026,pollen],
+     [.002,.065,0,.002,.001,cream]
+   ],7);
+ }else if(fine){
+   ring(0,-1,.059,0,-.134,.103,5,stem,base);
+   ring(0,-.134,.103,0,.007,.199,7,base,throat);
+   ring(0,.007,.199,0,-.016,0,7,throat,base);
+   for(const sign of [-1,1]){
+     const x=.109*sign,y=.133+sign*.012;
+     ring(.042*sign,-.014,.035,x,y,.026,4,base,[1.2,.937,.54]);
+     ring(x,y-.032,.025,x,y,.076,5,base,[1.11,.589,.116]);
+     ring(x,y,.076,x,y+.038,0,5,[1.11,.589,.116],[1.31,.934,.477]);
+   }
+ }else{
+   // Two crossed ribbons where a stalk is narrower than a pixel.
+   for(const [x,z] of [[.069,0],[0,.069]]){
+     const first=point(x,-1,z,...stem);
+     point(-x,-1,-z,...stem);point(x,.017,z,...base);point(-x,.017,-z,...base);
+     ix.push(first,first+1,first+2,first+2,first+1,first+3);
+   }
+ }
+ for(let petal=0;petal<4;petal++){
+   const a=petal*pi*.5+.046*Math.sin(3.8*petal+.2);
+   const c=Math.cos(a),s=Math.sin(a),start=pos.length/3;
+   const edge=(r,w,h,k,u=0,t=0)=>{
+     const distance=r*(1+.074*Math.cos(4*petal+.5));
+     return point(c*distance-s*w,h+.036*Math.cos(4.8*petal+.5)*r,s*distance+c*w,
+       .91+.29*k,.48+.72*k,.18+1.38*k,u,t,1);
+   };
+   if(fine){
+     const rows=macro?12:4,cols=macro?8:3;
+     for(let j=0;j<=rows;j++){
+       const t=.5-.5*Math.cos(pi*j/rows);
+       const span=.111*(1.-t)**2+.362*Math.sin(2.746*t)**.69;
+       for(let i=0;i<=cols;i++){
+         const q=i*2/cols-1,fold=Math.sin(4.9*petal+3.81*t+q*.49);
+         const h=.004+.171*t-.115*t*t+.033*t*q*q+.026*t*q*fold
+             +.014*t*t*Math.sin(2.5*q+petal)+.0045*t*Math.sin(8.5*q+a);
+         const r=.118+.887*t-(.035*t+.108*t**4)*q*q+.014*fold*t;
+         edge(r,span*q*(1.+.068*q*fold),h,.111+.87*Math.sqrt(t)+.042*q*q,q,t);
+         if(i&&j){
+           const k=start+j*(cols+1)+i;
+           ix.push(k-cols-2,k-cols-1,k-1,k-cols-1,k,k-1);
+         }
+       }
+     }
+   }else{
+     edge(0,0,.003,0);edge(.48,-.37,.092,.62);edge(.81,-.29,.106,.85);
+     edge(.989,0,.085,1);edge(.81,.29,.126,.9);edge(.48,.37,.106,.58);
+     for(let j=1;j<=4;j++)ix.push(start,start+j+1,start+j);
+   }
+ }
+ const shape=new T.BufferGeometry();
+ shape.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+ shape.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+ if(macro)shape.setAttribute('corolla',new T.Float32BufferAttribute(corolla,3));
+ shape.setIndex(ix);shape.computeVertexNormals();return shape;
+}
+const partLODs=[];
+function closeBatch(mesh,geometry,name){
+ const close=mesh.clone();
+ close.geometry=geometry;
+ close.name=name;
+ close.customDepthMaterial=mesh.customDepthMaterial;
+ close.visible=false;close.count=0;
+ scene.add(close);
+ return close;
+}
+function flowerSprays(records,y,h){
+ if(!records.length)return;
+ const m=new T.MeshStandardMaterial({roughness:.72,vertexColors:true,side:T.DoubleSide});
+ m.name='木犀 · 叶腋四裂花冠';
+ const far=add(osmanthusFloret(false),m,y,h,'bloom',records,false);
+ far.computeBoundingSphere();far.boundingSphere.radius+=.72;
+ const near=closeBatch(far,osmanthusFloret(true),'木犀 · 卷瓣与双蕊');
+ const macro=closeBatch(far,osmanthusFloret(true,true),'木犀 · 瓣脉与双囊花药');
+ macro.material=m.clone();
+ macro.material.onBeforeCompile=shader=>{
+   m.onBeforeCompile(shader);
+   corollaSurface(shader);
+ };
+ macro.material.customProgramCacheKey=()=>'bloom_portrait';
+ partitionParts(records,4,[far,near,macro]);
+}
+// Move all four florets of one axil or all four sepals of one fruit together.
+function partitionParts(records,groupSize,meshes,fruitCentres){
+ // Swap only a changing cluster
+ // with the end of its old batch, so a single threshold crossing does not
+ // require copying the whole tree's matrices and colours again.
+ const far=meshes[0],count=records.length/groupSize;
+ const focus=V(),nearby=new Uint8Array(count),slots=new Uint16Array(count);
+ const bins=meshes.map(mesh=>{
+   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+   mesh.instanceColor.setUsage(T.DynamicDrawUsage);
+   return {mesh,ids:new Uint16Array(count),first:Infinity,end:0};
+ });
+ for(let i=0;i<count;i++)slots[i]=bins[0].ids[i]=i;
+ function place(bin,index,id){
+   const start=index*groupSize;
+   bin.ids[index]=id;slots[id]=index;
+   for(let j=0;j<groupSize;j++){
+     const item=records[id*groupSize+j];
+     bin.mesh.setMatrixAt(start+j,item[0]);bin.mesh.setColorAt(start+j,item[1]);
+   }
+   bin.first=Math.min(bin.first,start);
+   bin.end=Math.max(bin.end,start+groupSize);
+ }
+ function changed(attribute,first,end){
+   const stride=attribute.itemSize,range=attribute.updateRanges[0];
+   // A culled tree may still have a pending transfer from a previous view.
+   if(range){
+     const lo=Math.min(first*stride,range.start);
+     range.count=Math.max(end*stride,range.start+range.count)-lo;range.start=lo;
+   }else attribute.addUpdateRange(first*stride,(end-first)*stride);
+   attribute.needsUpdate=true;
+ }
+ let lastRadius=0,lastMacro=0;
+ partLODs.push((camera,scale)=>{
+   const radius=camera.isOrthographicCamera?0:fruitCentres?
+     T.MathUtils.clamp(scale*.00086,.452,1.04):Math.min(1.65,scale*.00175);
+   const macro=bins.length>2?Math.min(radius,.354,Math.max(.222,scale*.000186)):0;
+   const eye=camera.position;
+   if(radius===lastRadius&&macro===lastMacro&&focus.distanceToSquared(eye)<.000625)return;
+   lastRadius=radius;lastMacro=macro;focus.copy(eye);
+   const inspect=radius>0&&far.boundingSphere.distanceToPoint(eye)<radius;
+   if(!inspect&&far.count===records.length)return;
+   for(let i=0;i<count;i++){
+     const q=(fruitCentres?fruitCentres[i]:records[i*groupSize])[0].elements;
+     const d2=(q[12]-eye.x)**2+(q[13]-eye.y)**2+(q[14]-eye.z)**2;
+     let next=inspect&&d2<(nearby[i]?1.21:1)*radius*radius?1:0;
+     if(next&&d2<(nearby[i]===2?1.24:1)*macro*macro)next=2;
+     if(next===nearby[i])continue;
+     const from=bins[nearby[i]],to=bins[next];
+     from.mesh.count-=groupSize;
+     const last=from.mesh.count/groupSize;
+     if(slots[i]!==last)place(from,slots[i],from.ids[last]);
+     place(to,to.mesh.count/groupSize,i);
+     to.mesh.count+=groupSize;nearby[i]=next;
+   }
+   for(const bin of bins){
+     const mesh=bin.mesh;
+     mesh.visible=mesh.count>0;
+     if(bin.first===Infinity)continue;
+     changed(mesh.instanceMatrix,bin.first,bin.end);
+     changed(mesh.instanceColor,bin.first,bin.end);
+     bin.first=Infinity;bin.end=0;
+   }
+ });
 }
 function branchMaterial(){
  const m=new T.MeshStandardMaterial({map:tiles.bark,normalMap:tiles['bark-n'],normalScale:new T.Vector2(.94,.94),color:new T.Color(.85,1.08,1.37),roughness:.903,vertexColors:true,side:T.DoubleSide});
@@ -207,6 +565,7 @@ function spanBlade(g,rows){
 }
 export function updateBlades(camera,height){
  const scale=height*camera.projectionMatrix.elements[5]*.5;
+ for(const update of partLODs)update(camera,scale);
  for(const crown of crowns){
    const {m,bounds,length,levels}=crown;
    const pixels=camera.isOrthographicCamera?scale*length:
@@ -225,7 +584,8 @@ function canopy(species,records,root,h){
    normalScale:new T.Vector2(.624,.624),vertexColors:true,roughness:species==='osmanthus'?.468:.501,
    side:T.DoubleSide,color:new T.Color(6.8,6.12,7.42)});
  m.name=({osmanthus:'木犀 · 对生叶',persimmon:'柿树 · 互生叶',tieguanyin:'铁观音 · 茶梢',camellia:'山茶 · 叶簇'})[species];
- const g=lamina(species),mesh=add(g,m,root,h,'blade',records);
+ if(species==='calyx')m.name='柿蒂 · 反卷宿萼';
+ const g=lamina(species),mesh=add(g,m,root,h,species==='calyx'?'calyx':'blade',records);
  const n=g.attributes.position.count/3-1;
  const levels=[g,spanBlade(g,[0,Math.round(n/3),Math.round(2*n/3),n]),spanBlade(g,[0,Math.round(n/2),n])];
  mesh.computeBoundingSphere();
@@ -278,13 +638,14 @@ function grow(species,x,y,z,H){
      if(ripe&&j===5){
         let end=p.clone().add(V(.006,-.058,0));
         shoot(bark,p,end,.0039,.00286,twig,1,0,3);
-        fruit(fruitlets,end,1.084);
-        for(let u=0;u<4;u++)sepals.push([basis(end,polar(u*pi/2,.7,-.17),up,.03,.039,.024),shade(0x71673b,.93)]);
+        fruit(fruitlets,sepals,end,1.084);
      }
      if(gui&&j%3===1&&random()<.273){
         for(let m=0;m<4;m++){
-         const A=m*1.57+.053,fl=p.clone().add(polar(A,.013,between(.004,.021)));
-         flowers.push([new T.Matrix4().makeScale(.0058,.0059,.0066).setPosition(fl),shade(0xf3cf70,between(.74,1.19))]);
+         const A=m*pi*.5+.053+rot+1.07*j,offset=polar(A,.013,between(.004,.021));
+         const fl=p.clone().add(offset),r=.00455+.00064*Math.sin(7.32*p.y+3.8*A);
+         const normal=up.clone().applyAxisAngle(offset.clone().normalize(),A*1.86);
+         flowers.push([basis(fl,offset,normal,r,offset.length(),r),shade(0xffda89,between(.74,1.19))]);
         }
      }
   }
@@ -315,13 +676,24 @@ function grow(species,x,y,z,H){
     }
   }
  }
+ specimen(species,x,y,z,H,gui?flowers:tall?fruitlets:leaves,leaves);
  emit(bark,y,H);
  const blades=canopy(species,leaves,y,H);
- const m=new T.MeshStandardMaterial({roughness:.57,color:0xf5f4ea});m.name='柿实';
- add(fruitModel,m,y,H,'persimmon',fruitlets);
- if(sepals.length)canopy('persimmon',sepals,y,H);
- const bloom=new T.MeshStandardMaterial({roughness:.83,color:0xfffbf0});bloom.name='叶腋桂花';
- add(new T.IcosahedronGeometry(1,0),bloom,y,H,'fruit',flowers,false);
+ if(fruitlets.length){
+   const m=new T.MeshStandardMaterial({roughness:.57,color:0xf5f4ea});
+   m.name='柿实';
+   const fruit=add(fruitShape(24,16),m,y,H,'persimmon',fruitlets);
+   fruit.computeBoundingSphere();fruit.boundingSphere.radius+=.78;
+   const calyx=canopy('calyx',sepals,y,H);
+   calyx.boundingSphere.radius+=.78;
+   // Use the fruit centre for both parts; no individual sepal can
+   // change tier while the others are still touching the previous surface.
+   const fruitClose=closeBatch(fruit,fruitShape(60,36),'柿实 · 果肩与花柱痕');
+   const calyxClose=closeBatch(calyx,calyxBlade(true),'柿蒂 · 四裂反卷宿萼');
+   partitionParts(fruitlets,1,[fruit,fruitClose],fruitlets);
+   partitionParts(sepals,4,[calyx,calyxClose],fruitlets);
+ }
+ flowerSprays(flowers,y,H);
  return blades;
 }
 
@@ -376,6 +748,7 @@ function teaHedge(){
  }
  // Grow the old cut stumps and shaded, lower lateral shoots last. They
  // share the existing bark/leaf batches, but not the canopy random stream.
+ recordPlant('tea',stools.length);
  for(const stool of stools){
    const foot=stool[0],phase=between(0,tau);
    for(let j=0;j<4;j++){

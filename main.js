@@ -1,9 +1,12 @@
+import {createGallery} from './flora/gallery.js';
+import {startup} from './startup.js';
 import * as T from 'three';
 import { weather,air,climate } from './weather.js';
 import {createRigidWorld} from './rigid.js';
 import {createWalker} from './walker.js';
 import {wayfinder} from './atlas/navigation.js';
 import {makeAtlas} from './atlas/index.js';
+import {sampleLand} from './atlas/ranges.js';
 import {mapGround} from './map-ground.js';
 import {tourGuide} from './guide.js';
 import {bindChickEntrance} from './chick/src/village.js';
@@ -28,6 +31,7 @@ import {createBamboo} from './spring-bamboo.js';
 import {findSite} from './tour-places.js';
 import {orientStars} from './night-ephemeris.js';
 import {createWildlife} from './wildlife.js';
+import {inRange,outposts} from './wildlife-range.js';
 import {cameraHandoff} from './camera-handoff.js';
 import {swordFlight} from './sword.js';
 import {createRides,rideIds} from './rides.js';
@@ -49,7 +53,7 @@ import {mountFanzai} from './fanzai.js';
 import { views, album } from './photos.js';
 import {photoRegister} from './photo-register.js';
 import {soundWorld} from './soundscape.js';
-import { creek,birds, garden, animate, walkingPose, stages, ground, walkLane, stairPoint } from './land.js';
+import { creek,birds, garden, animate, walkingPose, stages, ground, walkLane, stairPoint, sampleGround } from './land.js';
 const $ = (s) => document.querySelector(s),
   canvas = $('canvas'),
   dialog = $('dialog'),
@@ -58,7 +62,7 @@ const camera = new T.PerspectiveCamera(39, 1, 0.055, 7200),
   clamp = T.MathUtils.clamp;
 const handoff=cameraHandoff(camera);
 const lens=inspector(camera,canvas,(u,v)=>render.pick(u,v));
-let guide,equipment,wildlife,plantTick,loot,duel,hosts,drawShadows,drawArena,drawRide,basketball,starOrigin,starReturn;
+let gallery,guide,equipment,wildlife,plantTick,loot,duel,hosts,drawShadows,drawArena,drawRide,basketball,starOrigin,starReturn;
 let fireworks,danger,rides,journey,snow,battleSkills,water,atlas,journeys;
 const rideRoute=id=>id==='rides'||id==='dragon-hunt'||id==='dragon-arena'||rideIds.includes(id);
 let race;
@@ -97,13 +101,22 @@ function landscapes(dt){
   spring.bamboo.update(dt,elapsed);
   updateCanola(camera,!duel?.active&&!basketball?.active);
 }
-function gardenViews(lily){
+async function gardenViews(lily,step){
   const config={scene,camera,terrain,air};
-  const orchards=createOrchards(config),bamboo=createBamboo(config);
+  const orchards=createOrchards(config);
+  await step('orchards',.902);
+  const bamboo=createBamboo(config);
+  await step('bamboo',.92,'正在安置村民与动物');
   const field={id:'canola',eye:[-15.68,-7.04,36.06],target:[-14.71,-7.45,37.62],fov:38,
     entry:[-15.65,-8.6,35.8],heading:.56,aerial:{eye:[-18,14,28],target:[-4,-3,83],fov:43}};
   for(const h of [field,lily,...orchards.places,...bamboo.places]){
-    Object.assign(findSite(h.id),{eye:h.eye,target:h.target,fov:h.fov,arrival:h.entry,orientation:h.heading,aerial:h.aerial});
+    const site=findSite(h.id);
+    Object.assign(site,{arrival:h.entry,orientation:h.heading,aerial:h.aerial});
+    if(h.macro){
+      for(const key of ['eye','target','fov']){
+        Object.defineProperty(site,key,{enumerable:true,configurable:true,get:()=>h.macro()[key]});
+      }
+    }else Object.assign(site,{eye:h.eye,target:h.target,fov:h.fov});
   }
   return {orchards,bamboo};
 }
@@ -399,9 +412,10 @@ function turn(dx, dy) {
   tilt += dy * 0.0037 * zoom;
   tilt = match >= 0 || inside() ? clamp(tilt, -1.22, 1.22) : clamp(tilt, lens.active?-1.537:-.117, 1.54);
 }
-function magnify(factor,x=innerWidth*.5,y=innerHeight*.5) {
+function magnify(factor,x=innerWidth*.5,y=innerHeight*.5,immediate=false) {
   if(!renderer||!walker)return;
-  run(false);
+  if(!immediate&&gallery?.active)return gallery.zoom(factor,x,y);
+  if(!immediate||auto)run(false);
   if(starReturn){
     zoom=clamp(zoom*factor,.031/Math.max(1,1.37/camera.aspect),2.33);
     pose();return;
@@ -415,8 +429,9 @@ function magnify(factor,x=innerWidth*.5,y=innerHeight*.5) {
   }
   const orbit=lens.dolly(factor,x,y,distance);
   if(orbit){
-    renderer.shadowMap.needsUpdate=true;
+    if(!immediate)renderer.shadowMap.needsUpdate=true;
     [azimuth,tilt,distance]=orbit;
+    if(immediate)return;
     $('.tip span').textContent='双击聚焦 · 右键平移 · R 复位';
     pose();
   }
@@ -500,7 +515,7 @@ function pose() {
     camera.lookAt(focus);
     const fov = mode === 0 ? 39.2 : 54;
     const angle=lens.active&&guide?.angle;
-    const margin=angle==='figure'||angle==='reverse'?.81:angle==='face'?.97:angle?1.08:1.37;
+    const margin=gallery?.active?1.02:angle==='figure'||angle==='reverse'?.81:angle==='face'?.97:angle?1.08:1.37;
     camera.fov = clamp(
       (2 * Math.atan(Math.tan((fov * pi) / 360) * Math.max(1, margin / ratio) * zoom) * 180) / pi,
       starReturn?1.2:5,
@@ -606,7 +621,7 @@ function stableShadows(t,courtFocus){
  return local;
 }
 const lastEye=V(),lastQuat=new T.Quaternion();let lastFov=55;
-let animationFrame, pacing;
+let animationFrame, pacing, firstVillageFrame=true;
 const courtFocus=courtToWorld(7,0,0),courtLocal=V(),playHere=$('#court-play');
 let nearCourt=false;
 function showCourt(on){
@@ -779,6 +794,7 @@ function frame(now) {
       azimuth += (x * 0.79 + (auto ? 0.115 : 0)) * dt;
       tilt = clamp(tilt + y * 0.65 * dt, lens.active?-1.54:-.117, 1.54);
     }
+    if(gallery?.active)gallery.update(dt);
     pose();
     }
     changeSky(elapsed,dt,match===6);
@@ -790,6 +806,7 @@ function frame(now) {
     scene.fog.density=Math.min(scene.fog.density,air.uHazeDensity.value*2.85);
     if(height>20)scene.fog.density=T.MathUtils.lerp(scene.fog.density,air.uHazeDensity.value*1.05,T.MathUtils.smoothstep(height,20,165));
     const localShadow=stableShadows(elapsed,rides.active?rides.shadowGroup.position:null);
+    if(firstVillageFrame)performance.mark('guanshan:simulate');
     simulateWorld(mode===5?walker:null);
     wildlife.update(dt,elapsed);
     plantTick?.(elapsed,camera);
@@ -802,8 +819,14 @@ function frame(now) {
     hosts.update(dt,elapsed,mode,match);
     if(mode===5&&!duel.active&&!danger.active&&!rides?.active)courtPrompt();
     const outdoors=mode===5&&!duel.active&&!danger.active&&!rides.active&&!guide.open&&!equipment.open&&!document.body.classList.contains('clean');
+    const byHunt=outdoors&&!flight.active&&inRange(walker.position.x,walker.position.z,-1);
+    if(huntButton.hidden===byHunt)huntButton.hidden=!byHunt;
     journeys.tick(outdoors&&flight.active,outdoors&&!flight.active);
     audioWorld.step(dt,danger.active);
+    if(firstVillageFrame){
+      firstVillageFrame=false;
+      performance.mark('guanshan:draw');
+    }
     if(rides.active)drawRide(rides.shadowGroup,elapsed,localShadow,rides.shadowRadius);
     else drawShadows(duel.active?drawArena:render,walker.position,elapsed,localShadow);
     if (duel.active && equipment.aiming) pacing.submit();
@@ -811,6 +834,7 @@ function frame(now) {
   }
   animationFrame=requestAnimationFrame(frame);
 }
+const huntButton=$('#hunt-guide');
 let previousStance,byLake=false;
 function updateStance(){
  const near=!flight.active&&!duel.active&&isLake(walker.position.x,walker.position.z,5);
@@ -822,13 +846,14 @@ function updateStance(){
  previousStance=walker.stance;
  for(const key of ['crouch','prone'])$('#'+key).setAttribute('aria-pressed',String(key===previousStance));
 }
-function focusSite(eye,target,fov){
+function focusSite(eye,target,fov,intermediate=false){
  if(duel?.active)return;
- setMode(0);
+ if(!intermediate)setMode(0);
  const aim=V(...target),offset=V(...eye).sub(aim);
  lens.activate(aim);
  distance=offset.length();tilt=Math.asin(offset.y/distance);azimuth=Math.atan2(offset.x,offset.z);
  zoom=Math.tan(fov*pi/360)/Math.tan(39.2*pi/360);
+ if(intermediate)return;
  renderer.shadowMap.needsUpdate=true;
  $('.tip span').textContent='拖动环视 · 滚轮聚焦 · B 村落导览';
  pose();
@@ -898,10 +923,22 @@ function arrive(h){
  walker.faceView(h.orientation,.127);
  notice(h.title+(h.aerial?' · 沿小路漫步':' · 门前步行'));
 }
-function goHunt(){
- if(duel?.active)return false;
- enterWalk();const ready=wildlife.enter(equipment?.status?.kind);
+function goHunt(zone='camp'){
+ if(duel?.active||!outposts.some(p=>p.kind===zone))return false;
+ enterWalk();
+ const ready=wildlife.enterPost(zone,equipment?.status?.kind);
+ if(ready){
+   anchored=false;renderer.shadowMap.needsUpdate=true;
+   previous=performance.now();canvas.focus({preventScroll:true});
+ }
  return ready;
+}
+function huntPost(zone){
+ enterWalk();
+ if(['none','sword'].includes(equipment.status.kind))equipment.equip('bow');
+ if(!goHunt(zone)){notice('落点暂不可用，请在地图中选附近空地');return}
+ history.replaceState(null,'',location.pathname+location.search+(zone==='camp'?'#hunt':'#hunt-'+zone));
+ equipment.aim(true);
 }
 function goRaft(id='raft',origin=null){
   if(gated()||rides?.active||!isRaftRoute(id))return false;
@@ -1055,10 +1092,15 @@ function activity(id,origin){
  }else if(id==='fly'){setMode(5);flight.start()}
 }
 async function start() {
-  await $('#loading').paint(.61, '正在准备三维场景');
+  const loading=$('#loading'),boot=startup(loading),{step}=boot;
+  await step('boot',.61,'正在准备三维场景');
+  // Fallback fonts already fit the UI. A failed or slow optional typeface
+  // must not prevent geometry or the first interaction from becoming ready.
+  document.fonts?.load('40px brush', '观山村番仔楼').catch(()=>{});
   // The HDR target already has 4x MSAA. The default framebuffer only
   // receives the final fullscreen resolve, with no additional edges.
   renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  boot.connect(renderer);
   pacing = arenaPacing(renderer.getContext());
   scene.background = new T.Color(0x55baff);
   scene.fog = new T.FogExp2(0xb3d6e4, 0.0034);
@@ -1077,26 +1119,34 @@ async function start() {
   sun.shadow.normalBias = 0.011;
   sun.shadow.bias = -0.000092;
   const closeups=new Set(['peach-flower','sakura-flower','lily']);
-  render = atmosphere(renderer, camera, scene, air.uLamp,()=>mode===0&&lens.active&&closeups.has(guide?.id)?distance:0);
-  $('#loading').stage(.65, '正在准备村庄材质');
-  await Promise.all([document.fonts.load('40px brush', '观山村番仔楼'),textures()]);
-  await $('#loading').paint(.73, '正在搭建番仔楼');
+  render = atmosphere(renderer, camera, scene, air.uLamp,()=>mode===0&&lens.active&&(gallery?.active||closeups.has(guide?.id))?distance:0);
+  await step('renderer',.64,'正在准备村庄材质');
+  let elevation,samples;
+  await textures(async()=>{
+    await step('relief');
+    elevation=await sampleGround(step);
+    await step('elevation');
+    samples=await sampleLand(step);
+    await step('survey');
+  });
+  await step('tiles',.7,'正在搭建番仔楼');
   changeSky=weather(scene,renderer,sun,hemi,{ground,camera,danger:()=>danger});
   mountFanzai();
-  // Queue the house and sky programs while the CPU generates the village.
-  // Match the colour space of the offscreen scene pass. The final warm-up
-  // still covers shadow/depth programs and the initially hidden visitor.
-  const warmTarget=new T.WebGLRenderTarget(40,24,{depthBuffer:true});
-  renderer.setRenderTarget(warmTarget);
-  try{renderer.compile(scene,camera)}
-  finally{renderer.setRenderTarget(null)}
-  await $('#loading').paint(.8, '正在铺设山林与田野');
-  const lily=garden();
+  // Warm the actual landing view while geometry is still being generated.
+  boot.prepare(renderer,scene);
+  await step('house',.729,'正在铺设村道与梯田');
+  const lily=await garden(step,elevation);
+  elevation=null;
   flush();
+  await step('garden',.805);
   terrain=mapGround(scene,ground);
-  atlas=makeAtlas(scene,terrain);
+  await step('terrain',.819,'正在连接山岭与溪谷');
+  atlas=await makeAtlas(scene,terrain,step,samples);
+  samples=null;
+  await step('atlas',.863,'正在铺设山林与田野');
   plantTick=plantHeritage({scene,ground,terrain});
-  spring=gardenViews(lily);
+  await step('heritage',.883);
+  spring=await gardenViews(lily,step);
   drawShadows=shadowRegion(scene,renderer,sun);
   const ridge=arenaRidge(scene,terrain,sun);
   const cover=arenaCover(scene);
@@ -1105,18 +1155,22 @@ async function start() {
   drawRide=(group,elapsed,local,radius)=>vehicleShadows(drawField,group,elapsed,local,radius);
   drawArena=()=>ridge(camera,drawField);
   walker=createWalker({scene,camera,canvas,ground:terrain.ground,roofAt:terrain.roofAt,isBlocked:terrain.isBlocked,stairPoint,walkLane,walkingPose,stages});
-  picker=dropMap({scene,walker,renderer,render,terrain,onWater:entry=>goLake('swim',null,entry),onVisit:id=>guide.visit(id,true),onOpen:()=>{keys.clear();manual=0},onDrop:delta=>{
+  await step('walker',.928);
+  picker=dropMap({scene,walker,renderer,render,terrain,onHunt:huntPost,onWater:entry=>goLake('swim',null,entry),onVisit:id=>guide.visit(id,true),onOpen:()=>{keys.clear();manual=0},onDrop:delta=>{
     anchored=false;previous=performance.now();canvas.focus({preventScroll:true});
     notice(walker.onRoof?'已降落在屋顶 · K 跳跃 · V 起飞':delta<.6?'已落地 · 按住空格跑步':'已落在附近可站立的地面 · 偏移 '+delta.toFixed(1)+' 米');
   }});
   flight=swordFlight({scene,walker,camera,terrain,notice,canvas,onAscend:()=>ascend()});
   audioWorld=soundWorld({camera,walker,flight,terrain,creek});
+  performance.mark('guanshan:flight');
   basketball=createBasketball({scene,camera,audio:audioWorld,enter:enterCourt,night:()=>air.uNight.value});
   playHere.onclick=()=>activity('basketball');
   guide=tourGuide({focus:focusSite,walk:arrive,close:()=>setMode(0),activity,blocked:()=>!!rafting?.active||!!duel?.active||!!basketball?.active||!!journey?.active||!!rides?.active||!!snow?.active,
     rememberAim:()=>equipment?.aiming?rememberView():null});
+  performance.mark('guanshan:guide');
   wildlife=createWildlife({scene,terrain,walker,camera,notice});
   birds.connect(wildlife,terrain.ground);
+  await step('actors',.94,'正在准备游览路线');
   duel=createArena({scene,terrain,camera,walker,enterWalk,rememberView,flight,notice,canvas,pauseWorld,
     borrowMount:temporary=>rides.suspend(temporary)});
   equipment=createEquipment({scene,renderer,camera,walker,flight,terrain,wildlife,birds,duel,canvas,render,notice,enterWalk,goHunt,goBirds:()=>guide.visit('sky-hunt',true),
@@ -1264,21 +1318,9 @@ async function start() {
   $('#fly').onclick=flightToggle;
   $('#heading-lock').onclick=toggleLock;
   $('#jump-open').onclick=openMap;
+  $('#hunt-guide').onclick=()=>{openMap();if(picker.active)picker.focusHunt()};
   simulateWorld=createRigidWorld({scene,ground,stairPoint});
-  await $('#loading').paint(.93, '正在准备光影');
-  // Prepare the hidden visitor and sword before the very first key press.
-  // Compilation uses the same lights, shadow state and fog as the live scene.
-  resize();
-  walker.setActive(true);
-  flight.model.position.copy(walker.position);
-  flight.model.visible=true;
-  camera.updateProjectionMatrix();
-  renderer.setRenderTarget(warmTarget);
-  renderer.render(scene,camera);
-  renderer.setRenderTarget(null);
-  warmTarget.dispose();
-  flight.model.visible=false;walker.setActive(false);
-
+  await step('events',.955,'正在准备光影');
   resize();
   setMode(0);
   window.addEventListener('guanshan-storm-view',()=>observeClouds());
@@ -1317,6 +1359,13 @@ async function start() {
     $('.tip span').textContent='拖动环顾 · 天气面板可调风向与风速';
     pose();
   }
+  gallery=createGallery({scene,focus:focusSite,remember:rememberView,reset:()=>setMode(0),
+    read:()=>({eye:camera.position.toArray(),target:lens.centre.toArray(),fov:2*Math.atan(zoom*Math.tan(39.2*pi/360))*180/pi}),
+    dolly:(factor,x,y)=>magnify(factor,x,y,true)});
+  $('#flora-open').onclick=()=>{
+    guide.menu(false);
+    gallery.open();
+  };
   const anchor=(event)=>{
     if(rafting.active)return rafting.navigate(location.hash.slice(1));
     if(water.active)return water.keepRoute();
@@ -1332,6 +1381,14 @@ async function start() {
     if(duel.active) return duel.keepRoute();
     if(basketball?.active)return basketball.keepRoute();
     const key=location.hash.slice(1),at=views.findIndex(v=>v[0]===key);
+    if(key==='plants'||key.startsWith('plant-')){
+      if(rides.active)rides.stop();
+      if(picker.active)picker.close();
+      gallery.open(key==='plants'?'peach':key.slice(6),event?.oldURL?new URL(event.oldURL).hash:'');
+      return;
+    }
+    if(gallery.active)gallery.close(false);
+    if(key.startsWith('hunt-')&&outposts.some(p=>p.kind===key.slice(5)))return huntPost(key.slice(5));
     if(key==='drift'){
       if(!goDrift(null,event?.oldURL?new URL(event.oldURL).hash:'')&&event?.oldURL)
         history.replaceState(null,'',event.oldURL);
@@ -1400,9 +1457,11 @@ async function start() {
       if(key==='roof-flight')flight.start();
     }else if(key==='drop')openMap();else if(key==='fly'){setMode(5);flight.start();}else if(key==='portrait'){setMode(5);walker.togglePortrait(true);}else if(key==='orbit')setMode(0);else if(key==='path')setMode(4);else if(key==='person'&&modes.length>5)setMode(5)};
   anchor();window.addEventListener('hashchange',anchor);
+  performance.mark('guanshan:route');
   frame(performance.now());
+  boot.guard();
   $('main').hidden = false;
-  $('#loading').finish();
+  loading.finish();
   window.addEventListener('resize', resize);
 }
 modes.forEach((el, i) => (el.onclick = () => setMode(i)));

@@ -29,7 +29,7 @@ export const isLake=(x,z,pad=0)=>nearLake(x,z)&&lakeRadius(x,z)<1+pad/139;
 export const dockAngle=2.81;
 export const dock=shore(dockAngle,1.01),pier=shore(dockAngle,.894);
 export const mouth=shore(-2.89),inlet=shore(-2.89,.937);
-export const falls={x:-216,z:105,y:-7.21,top:90.26};
+export const falls={x:-216,z:105,y:-7.21,top:90.26,poolDepth:2.3};
 // Feed the curtain from a separate, stepped headwater above the cliff.
 // The upper and lower reaches overlap in plan at the overhanging lip.
 export const springStart=falls.x-39,springLip=falls.x-1.35;
@@ -118,7 +118,7 @@ export function basinTerrain(x,z,base){
     const q=waterway(x),side=abs(z-q.z);
     const dx=x-falls.x;
     const path=(1-ease((side-q.w-2)/(dx<28?19:11)))*ease((upperJoin+5-x)/5);
-    const bed=q.y+mix(-2.3,1.82,ease((side-q.w+2.15)/4.78));
+    const bed=q.y+mix(-falls.poolDepth,1.82,ease((side-q.w+2.15)/4.78));
     if(dx>26)return mix(base,bed,path);
     // The height field ends behind the actual overhanging rock mesh. Open
     // a broad amphitheatre on the pool side, instead of extruding the

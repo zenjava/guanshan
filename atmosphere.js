@@ -105,7 +105,7 @@ export function atmosphere(renderer, camera, scene, lamp, closeFocus) {
     material.uniforms.inv.value=view.projectionMatrixInverse;
     renderer.render(source,view);
     if(stair)resolve.material=source===scene?stair(view):material;
-    const focus=view.userData.snowFocus||(source===scene&&view===camera&&closeFocus?.());
+    const focus=view.userData.snowFocus||view.userData.sprigFocus||(source===scene&&view===camera&&closeFocus?.());
     if(focus&&(view.userData.snowFocus||focus<1.3)){
       flower??=peachLens(material,lens);
       resolve.material=flower(renderer,focus,width,height,!!view.userData.snowFocus);

@@ -1,7 +1,8 @@
-import {metal as g,TAU,PI,span,sides,stroke,move,mix,cos,sin,L} from './gold-craft.js';
+import {TAU,PI,span,sides,stroke,move,mix,cos,sin,L} from './gold-craft.js';
+import {gilt as g,lion} from './wenshu-pigments.js';
 import {tint} from './mesh.js';
 
-const red=0xa93319,ochre=0xf5b334,blue=0x24608b;
+const red=lion.lacquer,ochre=0xd9a85a,blue=0x3f6584;
 const right=[-7.24,67.8,12.06],left=[7.91,50.09,12.79];
 
 function arm(k,s,w,detail,seated=false){

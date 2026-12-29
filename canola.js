@@ -1,3 +1,4 @@
+import {recordPlant,samples} from './flora/catalogue.js';
 import * as T from 'three';
 import { canolaPlant, canolaMaterial } from './canola-plant.js';
 
@@ -16,6 +17,7 @@ export function beginCanola(scene) {
   // Allocate the valley group before the heritage pass. Both areas
   // contribute to a single set of draws once road and deck masks exist.
   const flowers = new FlowerFields();
+  delete samples.canola;
   field = { flowers, roots: new Map(), tracks: new Map() };
   scene.add(flowers);
 }
@@ -66,8 +68,8 @@ export function sowCanola(x0, z0, x1, z1, variety, surface) {
       // The same patches of young, short stems and taller, flowering
       // racemes survive packing for the view from the opposite hillside.
       const stand=sin(.74*x-.25*z+1.2*wave)*cos(.37*z+.18*x-.71*drift);
-      const h = 1.103 + 0.053 * variety + 0.061 * wave + 0.074 * drift + 0.24 * (seed - 0.5)+.132*stand;
-      const gold = 0.837 + 0.064 * variety + 0.083 * wave + 0.054 * drift + 0.22 * noise(id * 5 + 4)+.139*stand;
+      const h = 1.103 + 0.053 * variety + 0.079 * wave + 0.074 * drift + 0.24 * (seed - 0.5)+.135*stand;
+      const gold = 0.824 + 0.064 * variety + 0.145 * wave + 0.054 * drift + 0.22 * noise(id * 5 + 4)+.174*stand;
       roots.set(id, { i, j, x, y, z, h, gold, seed, angle: 6.283185 * noise(id * 5 + 5) });
     }
 }
@@ -115,6 +117,23 @@ function pack(roots, n) {
 }
 
 const batchNames = ['花蕊与花苞', '四瓣花', '分枝花序', '盛花株丛', '垄间花簇', '远山花田'];
+
+// The macro view inspects an existing, unobstructed terminal raceme. Use
+// the exact instance attributes and the same pre-wind transformation as
+// canolaMaterial, including the height-dependent lean of the stem.
+function sampleRaceme(row, geometry, study) {
+  const [x,y,z,h,c,s,,seed]=row;
+  const {origin,normal,scale}=geometry.userData.specimen;
+  const p=origin.clone().addScaledVector(normal,.223*scale);
+  const lean=p.y*p.y*(seed-.5);
+  const focus=new T.Vector3(x+c*p.x-s*p.z+.073*lean,y+p.y*h,z+s*p.x+c*p.z-.054*lean);
+  const eye=focus.clone().add(new T.Vector3(
+    c*normal.x-s*normal.z,.69*normal.y,s*normal.x+c*normal.z
+  ).normalize().multiplyScalar(.237));
+  samples.canola={x,y,z,h,detail:focus.toArray(),eye:eye.toArray(),fov:29};
+  study.value.set(x,y,z,0);
+  return focus;
+}
 function makeBatch(level, capacity, style) {
   const geo = canolaPlant(level);
   const attributes = new T.InstancedInterleavedBuffer(new Float32Array(capacity * 8), 8);
@@ -156,7 +175,7 @@ class FlowerFields extends T.LOD {
       if (!cells.has(id)) cells.set(id, []);
       cells.get(id).push(root);
     }
-    let pairs = 0, groups = 0;
+    let pairs = 0, groups = 0, specimenRows, specimenIndex, best = -Infinity;
     const point = new T.Vector3();
     for (const plants of cells.values()) {
       const region = new T.Box3(), rows = [];
@@ -164,6 +183,14 @@ class FlowerFields extends T.LOD {
         const w = 0.885 + 0.18 * seed + 0.085 * sin(x * 8 + z * 6);
         region.expandByPoint(point.set(x, y, z));
         rows.push(x, y, z, h, cos(angle) * w, sin(angle) * w, gold, seed);
+        // Prefer a tall stem close to the terrace camera. If a path
+        // clears that spot, the next closest bed remains inspectable.
+        const score = h - .053 * ((x + 14.71) ** 2 + (z - 37.62) ** 2);
+        if (score > best) {
+          best = score;
+          specimenRows = rows;
+          specimenIndex = rows.length - 8;
+        }
       }
       const center = region.getCenter(new T.Vector3());
       center.y += 0.91;
@@ -178,6 +205,11 @@ class FlowerFields extends T.LOD {
     const cap = [96, 448, 4096, 16000, pairs, groups];
     this.batches = cap.map((size, i) => makeBatch(i, min(roots.size, size), style));
     for (const batch of this.batches) this.add(batch.mesh);
+    if (specimenRows) {
+      const specimen = specimenRows.slice(specimenIndex, specimenIndex + 8);
+      this.study = style.study;
+      this.focus = sampleRaceme(specimen, this.batches[0].mesh.geometry, this.study);
+    }
     this.userData.plants = roots.size;
   }
 
@@ -196,6 +228,9 @@ class FlowerFields extends T.LOD {
     this.matrixPV.copy(combined);
     this.view.setFromProjectionMatrix(combined);
     this.eye.setFromMatrixPosition(camera.matrixWorld);
+    if(this.study&&!map){
+      this.study.value.w=.947*(1-T.MathUtils.smoothstep(this.eye.distanceToSquared(this.focus),.098,.81));
+    }
     const zoom = map ? 1 : T.MathUtils.clamp(camera.projectionMatrix.elements[5] / 2.15, 0.79, 2.9);
     const handset = (globalThis.innerWidth || 1024) < 760;
     const scale = (handset ? 0.8 : 1) * zoom;
@@ -295,6 +330,7 @@ export function finishCanola(exclude) {
   const { roots, flowers } = field;
   for (const [id, p] of roots) if (onTrack(p.x, p.z) || exclude?.(p.x, p.z)) roots.delete(id);
   if (roots.size) flowers.populate(roots);
+  recordPlant('canola',roots.size);
   field.roots = field.tracks = null;
 }
 

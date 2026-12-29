@@ -41,7 +41,7 @@ export function inspector(camera,canvas,read){
    if(!hitPoint)anchor.multiplyScalar(ref/Math.max(.001,anchor.dot(forward))).add(camera.position);
    const depth=eye.subVectors(anchor,camera.position).dot(forward);
    if(depth<.039)return null;
-   const k=MathUtils.clamp(depth*factor,.129,Math.max(depth,3400))/depth;
+   const k=MathUtils.clamp(depth*factor,Math.min(depth,.129),Math.max(depth,3400))/depth;
    if(Math.abs(k-1)<1e-7)return null;
    camera.position.lerp(anchor,1-k);
    return track(camera.position.clone().addScaledVector(forward,k*depth));

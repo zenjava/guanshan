@@ -12,12 +12,13 @@ import { tiles } from './surfaces.js';
 const { sin, cos, PI, atan2, hypot, min, max, abs, exp } = Math;
 const { clamp, smoothstep } = T.MathUtils;
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
-export const huntingSpot = Object.freeze({ x: -412, z: -38 });
+import {gameSpecies,meadow,meadowHeight,huntingSpot,inRange,waterDistance,huntArea,huntRadius,outposts,populateRange,habitats} from './wildlife-range.js';
+import {ecology} from './wildlife-ecology.js';
+import {createPond,pondLevel} from './wildlife-pond.js';
+export {huntingSpot};
 export const animalsSpot = Object.freeze({ x: 0.08, z: 10.7 });
-const meadow = { x: -412, z: -52 };
 const species = {
-  pig: { name: '野猪', target: 0.534, width: 0.24, depth: 0.51, walk: 0.77, run: 4.26, fear: 6.85 },
-  hare: { name: '野兔', target: 0.144, width: 0.081, depth: 0.165, walk: 0.62, run: 3.75, fear: 5.15 },
+  ...gameSpecies,
   squirrel: { name: '松鼠', target: 0.11, width: 0.044, depth: 0.088, walk: 0.6, run: 2.16, fear: 2.13 },
   cat: { name: '狸花猫', target: 0.19, width: 0.071, depth: 0.19, walk: 0.53, run: 1.94, fear: 1.21 },
   hen: { name: '母鸡', target: 0.23, width: 0.101, depth: 0.145, walk: 0.36, run: 1.65, fear: 1.73 },
@@ -66,6 +67,17 @@ function plantEdge(scene, terrain) {
     } else if (r < 12.5) size *= 0.45;
     plant(id, x, terrain.ground(x, z), z, size);
   }
+  // Broken shrub lines leave a clear route between the entry and each
+  // subject, without filling the watering hole with land plants.
+  for(const spot of habitats)for(let j=0;j<34;j++){
+    const t=j*2.39996+rand()*.36,r=10+9*rand();
+    const x=spot.x+r*cos(t),z=spot.z+r*sin(t);
+    if(!inRange(x,z,1)||waterDistance(x,z)<1.35||abs(x-meadow.x)<1.8)continue;
+    if(near(spot.landing,x,z)<4||terrain.isBlocked(x,z))continue;
+    if(habitats.some(h=>near(h,x,z)<7||near(h.landing,x,z)+near(h,x,z)<h.step+.81))continue;
+    const id=j%7===0?'shrub_02':j%3?'grass_medium_02':'fern_02';
+    plant(id,x,terrain.ground(x,z),z,id==='shrub_02'?.91+rand():.21+rand()*.38);
+  }
   finishPlanting();
 }
 // 远处相机的平行光阴影可能只覆盖草地边缘。
@@ -98,6 +110,9 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
   const animals = [],
     base = contactMesh();
   const harvest = createHarvest({ scene, terrain, walker });
+  const foodWeb=ecology(animals,terrain,consumePrey,scatter);
+  const meadowY=meadowHeight(meadow.x,meadow.z);
+  const pondTick=createPond(scene,terrain);
   let clock = 0,
     score = 0;
   const renderGroup = new T.Group();
@@ -127,6 +142,12 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
       roll = atan2(W - U, len * 2);
       height = 0.34 * height + 0.33 * (A + B);
     }
+    if(a.kind==='croc'){
+      a.swim=smoothstep(pondLevel()-height,.12,.5)*(.999-smoothstep(waterDistance(x,z),1,1.1));
+      a.swim=clamp(a.swim,0,1);
+      height+=(pondLevel()-.36*a.scale-height)*a.swim;
+      roll*=1-a.swim;rise*=1-a.swim;
+    }
     a.position.y = height;
     a.root.rotation.set(roll, a.angle, rise, 'YZX');
     focus(a);
@@ -145,6 +166,8 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
     a.desired = 0;
     a.phase = 0;
     a.hop = 0;
+    a.strike=0;a.swim=0;a.drinking=0;
+    if(a.hunt){a.hunt.prey=null;a.hunt.bite=0;a.hunt.chasing=false;a.hunt.state='巡游';}
     a.animationTime = a.seed;
     a.feeding = 0.2;
     a.alert = 0;
@@ -167,14 +190,14 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
   function pose(a, dt) {
     const active = a.speed > 0.08;
     const calm = clock >= a.fleeUntil;
-    const feed = !active && calm && a.alert < 0.48 ? 1 : 0;
+    const feed = !active && calm && a.alert < 0.48 && !a.hunt?.prey && (!a.hunt||a.hunt.state==='进食') ? 1 : 0;
     a.feeding += (feed - a.feeding) * (1 - exp(-3.3 * dt));
     a.animationTime += dt;
-    a.hop = a.scale * a.pose(a.animationTime, a.phase, a.speed, a.alert, a.feeding, 0, 0);
-    a.shadow.material.opacity = (1 - smoothstep(a.hop, 0, 0.15)) * 0.75;
+    a.hop = a.scale * a.pose(a.animationTime, a.phase, a.speed, a.alert, a.feeding, a.strike, a.swim);
+    a.shadow.material.opacity = (1 - smoothstep(a.hop, 0, 0.15)) * 0.75 * (1-a.swim);
     focus(a);
   }
-  for (const [kind, id, x, z, yaw, scale, dx, dz] of residents) {
+  function spawn([kind, id, x, z, yaw, scale, dx, dz, zone='camp']) {
     const creature = makeAnimal(kind);
     const { root, rig } = creature;
     const traits = species[kind],
@@ -199,7 +222,7 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
       seed,
       shadow,
       normal: rig.material,
-      huntable: kind === 'pig' || kind === 'hare',
+      huntable: !!gameSpecies[kind], zone,
       home: V(x, 0, z),
       goal: V(),
       point: V(),
@@ -211,7 +234,17 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
       rand: seeded(57583 + seed * 569),
     };
     animals.push(a);
-    reset(a, 4 + a.rand() * 7);
+    foodWeb.join(a);
+    reset(a, 2 + a.rand() * 4);
+  }
+  residents.forEach(spawn);
+  // Do not allocate any of the additional skeletons while exploring a
+  // distant village, temple, ski run or the other self-contained scenes.
+  let settled=false;
+  function populate(){
+    if(settled)return;
+    settled=true;
+    for(const row of populateRange(terrain,seeded(81463)))spawn(row);
   }
   scene.add(renderGroup);
   plantEdge(scene, terrain);
@@ -222,10 +255,11 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
   // A mounted visitor uses the same clearing, but must not relocate the
   // walking avatar or reactivate an animal that is still down.
   function prepareAnimals(wild) {
+    if(wild)populate();
     const target = wild ? primary : cat;
     const current = target.alive ? target : animals.find((a) => a.huntable === wild && a.alive);
     for (const a of animals) {
-      if (a.huntable === wild && a.alive) reset(a, a === current ? 11 : 2.35 + 3.4 * a.rand());
+      if (a.huntable === wild && a.alive && a.zone==='camp') reset(a, a === current ? 11 : 2.35 + 3.4 * a.rand());
     }
     return current;
   }
@@ -249,12 +283,51 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
     const yaw = atan2(dx, dz) + shift,
       pitch = atan2(dy, range * cos(shift));
     if (walker.faceView) walker.faceView(wild ? yaw : yaw + 0.323, wild ? pitch : 0.438);
+    if(wild)notice?.('林间猎场 · 40 亩 · J 查看动物栖息地');
     if (!wild) notice?.('前埕 · 狸花猫、母鸡与墙头松鼠');
     return true;
   }
-  function choose(a, panic = false) {
+  function enterPost(zone,kind='bow'){
+    if(zone==='camp')return startVisit(true,kind);
+    const post=outposts.find(p=>p.kind===zone);
+    if(!post)return false;
+    populate();
+    const {x,z}=post.landing;
+    const y=terrain.ground(x,z);
+    if(walker.dropAt(x,z,y,false,true)===false)return false;
+    // Aim the arrival view once. Never bring an animal back to life or
+    // reset the food chain when the visitor switches viewpoints.
+    const a=animals.find(b=>b.zone===zone&&b.alive);
+    const p=a?.point||V(post.x,terrain.ground(post.x,post.z)+.55,post.z);
+    const {x:px,y:py,z:pz}=walker.position;
+    const r=hypot(p.x-px,p.z-pz),shoulder=walker.viewLocked?0:kind==='sniper'?0:.42;
+    const yaw=atan2(p.x-px,p.z-pz)+Math.asin(clamp(shoulder*(30-r)/32/max(.1,r),-.22,.22));
+    const eye=walker.stance==='prone'?.43:walker.stance==='crouch'?1.045:1.41;
+    walker.faceView?.(yaw,atan2(py+eye-p.y,r));
+    if(a&&!a.hunt?.prey&&a.hunt?.state!=='进食'&&a.fleeUntil<=clock){
+      a.held=clock+2.9;a.desired=0;
+    }
+    notice?.(post.name+' · '+post.animal+' · J 切换栖息地');
+    return true;
+  }
+  function allows(a,x,z) {
+    if(!inRange(x,z,a.traits.depth*a.scale+.06))return false;
+    const d=waterDistance(x,z);
+    if(a.kind==='croc')return d<1.42;
+    return d>.87;
+  }
+  function scatter(a,source,time){
+    if(a.fleeUntil>time+.47||a.hunt||!a.alive)return;
+    a.held=0;a.drinking=0;a.fleeUntil=time+2.48;
+    choose(a,true,source);
+    if(!a.traits.herd)return;
+    for(const b of animals)if(b!==a&&b.kind===a.kind&&b.alive&&near(b.position,a.position.x,a.position.z)<13&&b.fleeUntil<=time){
+      b.held=0;b.drinking=0;b.fleeUntil=time+2.1+.36*b.rand();choose(b,true,source);
+    }
+  }
+  function choose(a, panic = false, threat=walker.position) {
     const p = a.position,
-      v = walker.position;
+      v = threat;
     const f = panic ? atan2(v.z - p.z, p.x - v.x) : a.angle;
     let best = -Infinity,
       candidateX = p.x,
@@ -264,24 +337,26 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
       const b = f + (r() - 0.5) * (i < 6 ? (panic ? 1.81 : 3.53) : 6.28);
       const len = panic
         ? a.huntable
-          ? 5.2 + r() * 4.55
+          ? 4.6 + r()*max(4,a.traits.run*1.53)
           : 1.28 + r() * 2.56
         : a.huntable
-          ? 1.12 + r() * 3.46
+          ? 1.12 + r() * (3.46+a.traits.walk*3.47)
           : 0.39 + r() * 1.75;
       const x = clamp(p.x + cos(b) * len, a.home.x - a.dx, a.home.x + a.dx);
       const z = clamp(p.z - sin(b) * len, a.home.z - a.dz, a.home.z + a.dz);
       const d = near(p, x, z);
-      if (d < 0.24 || (a.huntable && near(meadow, x, z) > 15.92)) continue;
+      if (d < 0.24 || (a.huntable && !allows(a,x,z))) continue;
       if (terrain.isBlocked(x, z) || terrain.roofAt(x, z)) continue;
       const y = support(a.huntable, x, z);
-      if (!Number.isFinite(y) || abs(y - p.y) > (a.huntable ? 0.27 * d : 0.07)) continue;
+      if (!Number.isFinite(y) || abs(y - p.y) > (a.huntable ? (a.kind==='ibex'?.82:.56) * d : 0.07)) continue;
       let score = panic ? near(v, x, z) + 0.38 * d : d + 0.72 * r() - 0.38 * abs(sin(b - a.angle));
       for (const other of animals) {
         if (other !== a && other.alive && other.huntable === a.huntable) {
           if (near(other.position, x, z) < a.traits.depth + other.traits.depth + 0.22) score -= 4;
         }
       }
+      if(a.kind==='croc'&&!panic)score-=3.6*waterDistance(x,z);
+      if(a.traits.herd&&!panic) score-=.18*near(a.home,x,z);
       if (score > best) {
         best = score;
         candidateX = x;
@@ -312,12 +387,13 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
       a.fleeUntil = clock + (a.huntable ? 1.95 : 1.28);
       choose(a, true);
     }
+    const tracking=foodWeb.act(a,dt,clock);
     const panic = clock < a.fleeUntil;
     a.alert +=
-      ((panic || a.startleAt < Infinity ? 1 : 1 - smoothstep(distance, reach, reach * 1.66)) - a.alert) *
+      ((panic || a.startleAt < Infinity || a.hunt?.prey ? 1 : 1 - smoothstep(distance, reach, reach * 1.66)) - a.alert) *
       (1 - exp(-dt * 7.3));
-    if (!panic && clock >= a.until && clock >= a.held && a.desired === 0) choose(a);
-    if (!panic && a.desired > s.walk * 1.31) {
+    if (!tracking && !panic && clock >= a.until && clock >= a.held && a.desired === 0) choose(a);
+    if (!tracking && !panic && a.desired > s.walk * 1.31) {
       a.desired = 0;
       a.until = clock + 1.75;
     }
@@ -329,7 +405,7 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
       a.until = clock + 1.84 + a.rand() * 4.38;
       if (panic && distance < reach * 1.19) choose(a, true);
     }
-    if (a.desired > 0) a.angle = turn(a.angle, atan2(-dz, dx), dt * (panic ? 6.8 : 2.45));
+    if (a.desired > 0) a.angle = turn(a.angle, atan2(-dz, dx), dt * (panic||tracking ? 6.8 : 2.45));
     const alignment = remain < 0.001 ? 0 : max(0, (dx * cos(a.angle) - dz * sin(a.angle)) / remain);
     const desiredSpeed = min(a.desired * alignment, remain * 6);
     a.speed += (desiredSpeed - a.speed) * (1 - exp(-dt * (panic ? 7.4 : 5.9)));
@@ -338,11 +414,13 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
       const d = min(a.speed * dt, remain),
         x = p.x + cos(a.angle) * d,
         z = p.z - sin(a.angle) * d;
-      const inside = abs(x - a.home.x) <= a.dx && abs(z - a.home.z) <= a.dz;
+      const inside = (!a.huntable||allows(a,x,z)) &&
+        (tracking || panic || a.drinking>clock || near(a.home,x,z)<near(a.home,p.x,p.z) ||
+         (abs(x-a.home.x)<=a.dx&&abs(z-a.home.z)<=a.dz));
       const y = support(a.huntable, x, z);
       let safe =
         inside &&
-        abs(y - p.y) < (a.huntable ? 0.139 : 0.079) &&
+        abs(y - (a.swim>0?terrain.ground(p.x,p.z):p.y)) < (a.huntable ? .12+d*(a.kind==='ibex'?1.23:.79) : .079) &&
         !terrain.isBlocked(x, z) &&
         !terrain.roofAt(x, z);
       if (safe)
@@ -363,7 +441,7 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
       } else {
         p.x = x;
         p.z = z;
-        const stretch = 1 + 0.35 * smoothstep(a.speed, 0.95, 3.58);
+        const stretch=s.hoof?1+.72*smoothstep(a.speed,1.2,5.3):1+(s.stretch??.35)*smoothstep(a.speed,.95,3.58);
         a.phase = (a.phase + (d / (a.stride * stretch * a.scale)) * 2 * PI) % (2 * PI);
       }
     }
@@ -374,14 +452,18 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
     dt = clamp(dt, 0, 0.2);
     clock += dt;
     harvest.update(dt);
+    const fieldDistance=hypot(camera.position.x-meadow.x,camera.position.z-meadow.z,camera.position.y-meadowY);
+    if(!settled&&fieldDistance<224)populate();
+    if(settled&&fieldDistance<224)foodWeb.tick(dt,clock);
     edgeDetail(camera.position);
+    pondTick(camera.position,animals,t);
     for (const a of animals) {
       if (!a.alive && clock >= a.reappear) {
         reset(a, 2.1);
         a.fadeIn = clock + 0.54;
       }
       a.previous.copy(a.point);
-      const range = a.huntable ? 126 : 47,
+      const range = a.huntable ? (camera.fov<24?204:a.traits.mass>35?162:119) : 47,
         distance = dsq(camera.position, a.position);
       a.root.visible = distance < range * range && a.alive;
       if (!a.root.visible) continue;
@@ -395,12 +477,12 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
       }
       a.rig.material = a.normal;
       a.rig.castShadow = distance < 46 * 46;
-      if (distance > 49 * 49 && a.huntable && camera.fov > 19) {
+      if (distance > 43 * 43 && a.huntable && camera.fov > 19 && !a.hunt?.prey && clock>=a.fleeUntil) {
         a.elapsed += dt;
-        if (a.elapsed < 0.081) continue;
+        if (a.elapsed < (distance>100*100?.18:.081)) continue;
         updateAnimal(a, a.elapsed);
         a.elapsed = 0;
-      } else updateAnimal(a, dt);
+      } else {a.elapsed=0;updateAnimal(a,dt)}
     }
   }
   const delta = V(),
@@ -410,7 +492,7 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
   function trace({ kind, origin, direction, point = null, distance = Infinity, previous = 0, progress = 1, reach = 1.81 }) {
     if (!['knife', 'bow', 'rifle', 'sniper'].includes(kind) || !origin || !direction?.lengthSq()) return null;
     const wall = point ? min(distance, origin.distanceTo(point)) : distance;
-    const length = min(126, wall);
+    const length = min(2*huntRadius+24, wall);
     if (!(length > 0)) return null;
     unit.copy(direction).normalize();
     let result = null;
@@ -425,7 +507,7 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
       const relative = caster.ray.direction.length();
       if (relative < 1e-8) continue;
       caster.ray.direction.divideScalar(relative);
-      const radius = max(0.34, a.traits.depth * 2.27) * a.scale;
+      const radius = max(.34,a.traits.reach||0,a.traits.depth*2.27)*a.scale;
       if (
         caster.ray.distanceSqToPoint(a.point) > radius * radius ||
         caster.ray.origin.distanceToSquared(a.point) > (relative + radius + 0.1) ** 2
@@ -487,14 +569,23 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
           choose(other, true);
         }
       }
-    const object = cloneRig(a.rig),
-      pig = a.kind === 'pig';
+    down(a,point,direction,false);
+    return { ...data, hit: true, score: ++score };
+  }
+  function consumePrey(attacker,a){
+    if(!a.alive||!a.huntable)return;
+    a.alive=false;a.root.visible=false;
+    a.reappear=clock+52+17*a.rand();
+    down(a,a.point,V(cos(attacker.angle),0,-sin(attacker.angle)),true);
+  }
+  function down(a,point,direction,natural) {
+    const object=cloneRig(a.rig),id=a.id;
     object.position.copy(a.position);
     object.scale.copy(a.root.scale);
     object.quaternion.copy(a.root.quaternion);
     object.material = a.normal;
     object.castShadow = true;
-    const half = (pig ? [0.49, 0.289, 0.236] : [0.155, 0.091, 0.091]).map((x) => x * a.scale);
+    const half=a.traits.half.map(x=>x*a.scale);
     const velocity = V(cos(a.angle) * a.speed, 0, -sin(a.angle) * a.speed);
     harvest.drop({
       id,
@@ -504,13 +595,12 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
       object,
       center: a.point,
       velocity,
-      mass: pig ? 73 : 2.2,
+      mass: a.traits.mass*a.scale**3,
       half,
       radius: half[2],
-      amount: pig ? 4 : 1,
+      amount: natural?0:a.traits.yield,
       release: (obj) => obj.skeleton.dispose(),
     });
-    return { ...data, hit: true, score: ++score };
   }
   function recordBird(params) {
     const { id, name, point, object } = params;
@@ -533,6 +623,7 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
   return {
     update,
     prepareHunt: () => prepareAnimals(true)?.point.clone(),
+    enterPost,
     enter: (kind = walker.equipped || 'bow') => startVisit(true, kind),
     explore: () => startVisit(false),
     strike,
@@ -555,7 +646,8 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
       return {
         score,
         ...harvest.status,
-        nearCamp: near(walker.position, huntingSpot.x, huntingSpot.z) < 38,
+        nearCamp: inRange(walker.position.x,walker.position.z),
+        range:{area:huntArea,radius:huntRadius,settled,center:meadow,food:foodWeb.status},
         targets: animals.map((a) => ({
           id: a.id,
           name: a.name,
@@ -565,6 +657,7 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
           visible: a.root.visible,
           moving: a.speed > 0.025,
           alert: a.alert > 0.6,
+          species:a.kind,home:a.home.toArray(),swim:a.swim,triangles:a.rig.geometry.index.count/3,
         })),
       };
     },

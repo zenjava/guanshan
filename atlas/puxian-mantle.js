@@ -28,12 +28,12 @@ function sculptSkirt(k,detail,seated){
     const u=(j-lower)/(rows-lower);
     return 53.63+(u<.82?4.79*u/.82:4.79+3.38*(u-.82)/.18);
   };
-  const hollow=h=>smooth(h,55.27,.117)+smooth(h,56.13,.115)+smooth(h,56.96,.121);
+  const hollow=h=>smooth(h,55.37,.138)+smooth(h,56.16,.132)+smooth(h,56.95,.139);
   function drape(u,v){
     const h=section(v),a=(u-.5)*TAU;
     const side=abs(sin(a));
     const front=abs(cos(a));
-    const sag=.32*S(h,53.86,55.17)*(1-S(h,57.15,59.33))*(side*side+.27*sin(2*a)**2);
+    const sag=.29*S(h,53.86,55.17)*(1-S(h,57.15,59.33))*(side*side+.36*sin(2*a)**2);
     const y=h+sag;
     const [,w,r]=fit(y);
     v=(h-1.14)/58;
@@ -41,11 +41,11 @@ function sculptSkirt(k,detail,seated){
     // All angular harmonics have integral periods at the back seam.
     const pleat=a+.23*sin(3.08*v+.61)+.041*cos(7*a+4.7*v);
     const t=.59*cos(13*pleat)+.23*cos(28*a-5*v)+.26*sin(7*pleat-.6);
-    // Keep the metal under the jaw. At the seated scale the four chins
-    // meet the neck earlier than in the tall standing adaptation.
-    const jaw=seated?-1.88*S(h,53.71,56.89)+.391*S(h,57.57,59.55):
-      1.05*S(h,56.64,59.46)*(1-S(h,59.56,61.8))*(.61+.39*cos(4*a));
-    const neck=detail&&h>54?.086*hollow(h-.23)-.125*hollow(h):0;
+    // H077. Narrow the throat below the pendant, then turn the section
+    // out towards each jaw. The folded sitter has a wider torso scale.
+    const jaw=-(seated?1.93:1.62)*S(h,53.86,56.24)
+      +(.74+.26*cos(4*a))*S(h,57.22,60.46);
+    const neck=detail&&h>54?.104*hollow(h-.238)-.121*hollow(h):0;
     const chest=seated?.382*smooth(h,46.48,2.51)*smooth(side,.272,.201):0;
     const puff=loose*(.47+.43*hem)*t+.69*smooth(y,17,8)*smooth(side,.26,.14)
         +.2*(1-loose)*cos(5*a)*sin(PI*v)*(1-S(h,53,55))+jaw+neck+chest;

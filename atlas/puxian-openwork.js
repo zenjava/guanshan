@@ -15,24 +15,29 @@ export function sweptTemple(k,{y,s,R,N,az},detail){
     const Rad=R/s;
     const front=quad?Rad+6.49:Rad+5.86;
     const corner=quad?Rad+3.615:5.81;
-    const groove=(t,v,pad=0)=>{
+    // The comb lines and the cast relief follow a single wave on either
+    // side of the parting. A half-wave reaches the ear on both the
+    // four-sided lower crowns and the wider back-to-back upper pair.
+    const arch=w=>.28*sin(.5*PI*w)**2+.72*S(w,.128,1);
+    const flow=(w,v)=>w*1.074+S(w,0,.49)*(.134*sin(v*PI)-.194*v);
+    const groove=(t,v)=>{
       const H=Math.abs(t),bend=S(H,.48,.971);
       const low=(quad?8.863:9.124)-.203*H-3.03*bend+.051*cos(12.56*t);
       const height=L(low,10.197-.387*H,v);
-      const alignment=H*1.125-.216*v+.147*sin(v*PI);
-      const comb=cos(155*alignment);
-      const r=L(front,corner,sin(a0*H*2)**2*.28+.72*S(H,.139,1))+
-        (.053+.427*sin(v*PI))+.164*cos(PI*alignment*8.1)+.032*comb+pad;
+      const alignment=flow(H,v);
+      const comb=detail?.036*cos(TAU*13*alignment):0;
+      const r=L(front,corner,arch(H))+
+        (.053+.427*sin(v*PI))+.119*cos(PI*alignment*8.1)+comb;
       return pose(base+a0*t,height,r);
     };
     k.sheet(detail?99:14,detail?14:4,(u,v)=>groove(2*u-1,v),(u,v)=>
-      tint(c.satin,.714+.243*v+.129*cos(158*Math.abs(2*u-1)-25*v)));
+      tint(c.satin,.714+.243*v+.129*cos(TAU*13*flow(Math.abs(2*u-1),v))));
     if(!detail)continue;
     for(const sign of sides){
       const band=(w,row=0)=>{
         const bend=S(w,.456,.988);
         const h=9.026-3.391*bend+.057*cos(w*12.56)-row*.421;
-        const radius=L(front,corner+.244,sin(a0*w*2)**2*.28+.72*S(w,.116,1))+.163-.157*row;
+        const radius=L(front,corner+.244,arch(w))+.163-.157*row;
         return pose(base+sign*a0*w,h,radius);
       };
       stroke(k,span(25,t=>band(t)),s*.152,c.middle,6,25);
@@ -114,10 +119,19 @@ export function lace(k,tier,shell,sweep){
         [8.796,2.56],[8.111,1.129]],.17,.151,22,c.satin);
       strokeSide([[9.94,1.156],[9.69,2.209],[9.169,2.867],[8.846,2.633],[8.89,2.211]],.111,.155,13);
     }
+    // H077. Both pearl courses dip over the swept hair before coming
+    // back up to the shared ear. Their wires sit inside the pearls.
     for(let layer=0;layer<2;layer++){
+      const strand=t=>{
+        const w=Math.abs(t);
+        const dip=w<6.36?0:sin(PI*(w-6.36)/3.64)**2;
+        return [t,.363+layer*.462-(layer?.544:.702)*dip,.128+.544*dip];
+      };
+      for(const side of sides)
+        line(span(14,v=>strand(side*(6.36+3.64*v))),.061,0,14,c.satin);
       for(let i=-22;i<22;i++){
-        const a=phi+(i+.5)*TAU/(44*N);
-        k.oval(...shell(a,.363+layer*.462,.128),s*.211,s*.208,s*.214,c.edge,a,7);
+        const t=(i+.5)*10/22;
+        k.oval(...at(...strand(t)),s*.211,s*.208,s*.214,c.edge,phi+t*scale,7);
       }
     }
     line(span(20,t=>[1.18*sin(TAU*t),2.667+1.263*cos(TAU*t)]),.182,.189,23,c.edge);

@@ -26,17 +26,17 @@ export const sheetGLSL=`
 // Integrate each lip's release phase, rather than rescanning all elapsed
 // seconds at the newest rain speed. The same timestamp may be rendered in
 // a reflection pass, the main pass, or by multiple emitters in one frame.
-export function fallClock({vx,vz=0,down,drop},start=0){
+export function fallClock({vx,vz=0,down,drop,actualDrop=drop},start=0){
   const kinetic=vx*vx+vz*vz+down*down,potential=2*G*drop;
-  const reference=Math.sqrt(kinetic+potential);
+  const reference=Math.sqrt(kinetic+2*G*actualDrop);
   const flight={value:0},spray={value:0};
   let last=start;
-  function update(now,factor){
+  function update(now,factor,duration,impact){
     const dt=now-last;
     if(dt<=0)return;
     last=now;
-    flight.value=(flight.value+dt/flightTime(drop,down*factor))%1;
-    spray.value+=dt*reference/Math.sqrt(potential+kinetic*factor*factor);
+    flight.value=(flight.value+dt/(duration||flightTime(drop,down*factor)))%1;
+    spray.value+=dt*reference/(impact||Math.sqrt(potential+kinetic*factor*factor));
   }
   return {flight,spray,update};
 }

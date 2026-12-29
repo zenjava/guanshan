@@ -52,34 +52,47 @@ function buildCourt(tile){
     group.add(root);
     return {root,site,statue};
   };
-  let near;
-  const far=make(false);
-  tile.far=far.root;
+  // Construct a court only when it could be seen or queried. The padded
+  // sphere includes the gilded figure, halls, pagodas and shadow casters.
+  const bounds=new T.Sphere(group.position,245);
+  let near,far;
+  function distant(){return far??=make(false)}
+  Object.defineProperty(tile,'far',{get:()=>distant().root});
   function approach(){
     if(!near)near=make(true);
-    far.root.visible=false;near.root.visible=true;
+    if(far)far.root.visible=false;
+    near.root.visible=true;
   }
   return {origin:p,
-    get site(){return (near||far).site},
-    update(view){
+    get site(){return (near||distant()).site},
+    update(view,frustum){
       const r=group.position.distanceToSquared(view.position);
       if(!view.isOrthographicCamera&&r<(near?.root.visible?630:506)**2)approach();
-      else {far.root.visible=true;if(near)near.root.visible=false}
+      else {
+        if(near)near.root.visible=false;
+        if(far||r<1000**2||frustum.intersectsSphere(bounds))distant().root.visible=true;
+      }
     },
-    measure(){return {id:p.id,near:!!near?.root.visible,...(near?.root.visible?near:far).statue}}
+    measure(){return {id:p.id,near:!!near?.root.visible,...(near?.root.visible?near:distant()).statue}}
   };
 }
-export function makeAtlas(scene,terrain){
+export async function makeAtlas(scene,terrain,step,samples){
   const world=new T.Group();world.name='观山 · 山河';scene.add(world);
   register();
-  const tiles=buildLand(world,terrain);
+  const tiles=await buildLand(world,terrain,step,samples);
+  await step('ranges',.835);
   const rapids=buildTorrent(world);
+  await step('torrent',.842);
   rapids.trees=uplandTrees(rapids);
+  await step('uplands',.849);
   const ground=terrain.ground,blocked=terrain.isBlocked,roof=terrain.roofAt;
   const courts=tiles.filter(t=>t.origin.saint).map(buildCourt);
   arch(tiles.find(t=>t.origin===cavern));
   const ski=skiCrossing(tiles.find(t=>t.origin===ridge));
-  for(const tile of tiles)tile.trees=treeBelts(tile);
+  for(const tile of tiles){
+    tile.trees=treeBelts(tile);
+    await step('belt-'+tile.origin.id);
+  }
   terrain.ground=(x,z)=>{
     const base=ground(x,z);
     if(x<-243&&x>-1864&&z>-525&&z<950)return Math.max(base,rapids.height(x,z));
@@ -133,6 +146,7 @@ export function makeAtlas(scene,terrain){
       parent.add(item);
     }
   };
+  const frustum=new T.Frustum(),vp=new T.Matrix4();
   function update(view,renderer){
     const eye=view.position;
     rapids.water.update(view);
@@ -141,7 +155,9 @@ export function makeAtlas(scene,terrain){
     const nearHill=eye.x< -60||eye.y>104;
     rapids.cliffs.visible=nearHill;
     rapids.trees.visible=view.isOrthographicCamera||nearHill&&(eye.x-torrent.x)**2+(eye.y-torrent.y)**2+(eye.z-torrent.z)**2<2600**2;
-    for(const s of courts)s.update(view);
+    view.updateWorldMatrix(true,false);
+    frustum.setFromProjectionMatrix(vp.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse));
+    for(const s of courts)s.update(view,frustum);
   }
   scene.userData.prepareAtlas=update;
   return {world,tiles,update,status(){

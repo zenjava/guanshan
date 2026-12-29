@@ -1,4 +1,6 @@
 import {cutHighland} from './hydro/highland.js';
+import {carvePond,pondLevel} from './wildlife-pond.js';
+import {pond,gradeMeadow} from './wildlife-range.js';
 import {replaceNearHome} from './heritage-neighbors.js';
 import {ringRows,ringOffset} from './terrain-grid.js';
 import * as T from 'three';
@@ -152,6 +154,8 @@ const regional=`
     uniform sampler2D leafy,soil,moss,cover;
     #ifdef STREAM_CLIFF
     uniform sampler2D cliffFace;
+    uniform vec4 basinBounds;
+    uniform float basinLevel;
     #endif
     
     vec3 hillRadiance(vec3 p,vec3 n,vec2 uv0){
@@ -185,6 +189,23 @@ const regional=`
       color=mix(color,vec3(.194,.156,.124)*(.77+detail.r),land.b*.81);
       color=mix(color,vec3(.047,.102,.081),land.a*.85);
       color=mix(color,outcrop*vec3(.92,1.09,.9),upstream*.87);
+      #ifdef STREAM_CLIFF
+      // Use the actual height of the mountain mesh, including its submerged
+      // vertices. A narrow damp band follows the waterline at grazing angles.
+      vec2 bank=(p.xz-basinBounds.xy)/basinBounds.zw;
+      if(dot(bank,bank)<2.25){
+        float y=p.y-basinLevel;
+        vec3 grain=texture2D(soil,p.xz*.517).rgb;
+        vec3 grit=texture2D(cliffFace,p.xz*.893).rgb;
+        float gritMask=smoothstep(.055,.49,b+.4*grit.g);
+        vec3 silt=mix(vec3(.174,.113,.063),vec3(.262,.211,.142),gritMask);
+        silt*=.57+.97*grain+.35*grit;
+        silt*=.63+.37*smoothstep(-.021,.189,y+.049*(grain.g-.33));
+        silt=mix(silt,vec3(.058,.125,.078),.33*(1.-smoothstep(-.56,.05,y)));
+        float edge=1.-smoothstep(1.09,1.41,length(bank)+.115*(a-.32)+.047*(grit.g-.33));
+        color=mix(color,silt,edge);
+      }
+      #endif
       float bevel=(.6+.69*a+.58*b+.67*detail.g);
       vec3 result=day(normalize(n))*color*bevel;
       return aerial(result,p);
@@ -203,15 +224,19 @@ export function mountains(scene,ground=reliefHeight){
     const r=Math.hypot(xx,zz),gain=1+offset/r;
     const x=xx*gain,z=zz*gain;
     const h=offset<280||x< -130&&x> -440&&z> -65&&z<278||x>112&&x<530&&z> -42&&z<375?ground(x,z):reliefHeight(x,z);
-    positions.push(x,x< -244?cutHighland(x,z,h):h,z);uv.push(...coverUV(x,z));
+    positions.push(x,x< -244?cutHighland(x,z,gradeMeadow(x,z,h)):h,z);uv.push(...coverUV(x,z));
     if(!i)continue;
     const a=i*N+j,b=i*N+(j+1)%N;
     ix.push(a-N,a,b,b,b-N,a-N);
    }
  }
- const m=new T.Mesh(geometry(positions,uv,ix),new T.ShaderMaterial({
+ const basin=carvePond(positions,uv,ix);
+ const surface=geometry(positions,uv,ix);
+ surface.userData.pond=basin;
+ const m=new T.Mesh(surface,new T.ShaderMaterial({
    defines:{STREAM_CLIFF:1},
-   uniforms:{...air,leafy:{value:tiles.grass},soil:{value:tiles.soil},moss:{value:tiles.moss},cover:{value:cover},cliffFace:{value:tiles.rock}},
+   uniforms:{...air,leafy:{value:tiles.grass},soil:{value:tiles.soil},moss:{value:tiles.moss},cover:{value:cover},cliffFace:{value:tiles.rock},
+     basinBounds:{value:new T.Vector4(pond.x,pond.z,pond.rx,pond.rz)},basinLevel:{value:pondLevel()}},
    side:T.DoubleSide,vertexShader:vert,
  }));
  skyVariant(scene,m.material,hillLight);

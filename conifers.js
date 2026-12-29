@@ -1,3 +1,4 @@
+import {recordPlant,samplePlant} from './flora/catalogue.js';
 import * as T from 'three';
 import { protectRideView } from './rides-view.js';
 import { scene, V, tau } from './model.js';
@@ -137,19 +138,30 @@ function needles(batch, a, tip, shade, fir, angle) {
         .addScaledVector(d, len * (0.62 + 0.4 * t))
         .addScaledVector(fan, len * (fir ? 0.94 : 0.74 - j * 0.17))
         .addScaledVector(normal, j * len * 0.19);
-      const span = fir ? normal : e;
+      // A pine pair shares its sheath. Span the true width perpendicular
+      // to the blade and roll the normals across it; the former fixed span
+      // could line up with a blade and collapse its silhouette entirely.
+      const tangent = end.clone().sub(root).normalize();
+      const span = normal.clone().applyAxisAngle(tangent, (fir ? .19 : .48) * Math.sin(i * 2.38 + j + angle));
+      const section = span.clone().cross(tangent).normalize();
+      const baseNormal = section.clone().addScaledVector(span, -.74).normalize();
+      const rimNormal = section.clone().addScaledVector(span, .74).normalize();
+      const width = fir ? .0069 : .0029;
+      const butt = c.clone().multiplyScalar(.77+.12*t);
+      const young = c.clone().multiplyScalar(1.05+.23*t);
+      young.x*=1.13;
       const k = batch.flex.length;
       // Solid green section of the same scan for the little tapered needles.
-      vertex(batch, root, normal, c, 132 / 1024, 1 - 117 / 1024);
+      vertex(batch, root.clone().addScaledVector(span,-width*.5), baseNormal, butt, 132 / 1024, 1 - 117 / 1024);
       vertex(
         batch,
-        root.clone().addScaledVector(span, fir ? 0.009 : 0.004),
-        normal,
-        c,
+        root.clone().addScaledVector(span,width*.5),
+        rimNormal,
+        butt,
         133 / 1024,
         1 - 117 / 1024,
       );
-      vertex(batch, end, normal, c, 132 / 1024, 1 - 115 / 1024, 0.005);
+      vertex(batch, end, section, young, 132 / 1024, 1 - 115 / 1024, 0.005);
       batch.index.push(k, k + 1, k + 2);
     }
   }
@@ -286,7 +298,7 @@ function materials(leaf) {
     normalMap: tiles[key + '-n'],
     normalScale: new T.Vector2().setScalar(leaf ? 0.46 : 0.83),
     vertexColors: true,
-    roughness: leaf ? 0.84 : 0.97,
+    roughness: leaf ? 0.645 : 0.97,
     alphaMap: leaf ? tiles[key + '-alpha'] : null,
     alphaTest: leaf ? 0.24 : 0,
     side: leaf ? T.DoubleSide : T.FrontSide,
@@ -316,8 +328,8 @@ function materials(leaf) {
       if (mat === depth) return;
       if (leaf){
         leafCoverage(shader,true);
-        leafRelief(shader,'.00039*diffuseColor.g');
-      }
+        leafRelief(shader,'.00039*diffuseColor.g*(gl_FrontFacing?1.:-1.)');
+      }else leafRelief(shader,'.0027*clamp(dot(diffuseColor.rgb,vec3(.41,.51,.08)),0.,.54)');
       protectRideView(shader);
       shader.fragmentShader =
         wetnessGLSL +
@@ -342,7 +354,9 @@ function materials(leaf) {
        ${
          leaf
            ? `float back=pow(max(dot(normalize(vPlant-cameraPosition),uLight),0.),3.);
-       reflectedLight.indirectDiffuse+=diffuseColor.rgb*(.12+.53*back)*uSunPower*sunlit;`
+       float needleEdge=max(0.,dot(-normal,(viewMatrix*vec4(uLight,0.)).xyz));
+       reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.07,1.,.61)*(.084+.39*back+.26*needleEdge)*uSunPower*sunlit;
+       reflectedLight.directSpecular*=.62+.39*moisture;`
            : ''
        }
      `,
@@ -379,6 +393,8 @@ export function conifers(ground) {
   for (const [i, [x, z, h]] of [...pines, ...firs].entries()) {
     const data = grow(h, i >= pines.length, 49387 + i * 4331);
     const y = ground(x, z);
+    const kind=i<pines.length?'pine':'fir';
+    recordPlant(kind);samplePlant(kind,x,y,z,h);
     roots(data[0], ground, x, y, z, h, i);
     for (const [n, batch] of data.entries()) {
       const geometry = new T.BufferGeometry();

@@ -55,6 +55,10 @@ export function photoRegister({camera,openAlbum,returnToOrbit}){
   if(!tabs.has(id))return;
   restoreFocus=document.activeElement;
   root.hidden=false;main.inert=true;document.body.classList.add('aligning');
+  for (const [name,tab] of tabs) {
+    const thumb=tab.querySelector('img');
+    if(!thumb.hasAttribute('src'))thumb.src=images[name];
+  }
   split(42);choose(id);range.focus({preventScroll:true});
  }
  function close(){
@@ -72,7 +76,7 @@ export function photoRegister({camera,openAlbum,returnToOrbit}){
  for(const [id,name] of [['8-2','石阶转角'],['3-8','主楼与副楼'],['xin','楼后石墙'],['3-7','四坡瓦顶']]){
    if(!cameras[id]||!images[id])continue;
    const button=document.createElement('button'),thumb=new Image();
-   thumb.src=images[id];thumb.alt='';thumb.draggable=false;
+   thumb.alt='';thumb.draggable=false;
    button.append(thumb,name);button.type='button';
    button.onclick=()=>choose(id);
    $('registration-views').append(button);tabs.set(id,button);

@@ -1,7 +1,11 @@
 // Metres, seconds, cubic metres per second. These are model parameters,
 // not measured discharge or roughness values for Guanshan.
 export const BASE_Q=3.65;
-export const G = 9.81, SIGMA_OVER_RHO = .072 / 998, TAU = 2 * Math.PI;
+export const G = 9.81, RHO = 998, SIGMA_OVER_RHO = .072 / RHO, TAU = 2 * Math.PI;
+// The rendering and drift models use speed / reference speed as the
+// control variable for the wide-channel approximation, U ~ Q^(2/5).
+export const dischargeAt=speed=>BASE_Q*Math.max(0,speed)**2.5;
+export const hydrostaticPressure=depth=>RHO*G*Math.max(0,depth);
 const {cos, sin, sqrt, hypot, tanh, exp, abs, min, max} = Math;
 
 export function angularFrequency(k, depth) {
@@ -15,8 +19,10 @@ export function groupSpeed(k,depth) {
   const f=tanh(k*depth),tension=SIGMA_OVER_RHO*k*k;
   return ((G+3*tension)*f+(G+tension)*k*depth*(1-f*f))/(2*angularFrequency(k,depth));
 }
-export function flightTime(drop, down=0) {
-  return drop <= 0 ? 0 : 2 * drop / (sqrt(down*down + 2*G*drop) + down);
+export function flightTime(drop, down=0, gravity=G) {
+  if(drop<=0)return 0;
+  const v=sqrt(down*down+2*gravity*drop);
+  return down<0 ? (v-down)/gravity : 2*drop/(v+down);
 }
 
 // A trapezoidal open-channel section. The width in the mesh is measured

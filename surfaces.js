@@ -33,50 +33,50 @@ const codec={
  bark:['bark',[.91,1.06,1.53],.95,.78],
  moss:['moss',[1.14,1.45,1.09],.98,0]
 };
-export function unpack(data){
- if(typeof Uint8Array.fromBase64==='function')return Uint8Array.fromBase64(data);
- const b=atob(data),bytes=new Uint8Array(b.length);
- for(let i=0;i<b.length;i++)bytes[i]=b.charCodeAt(i);
- return bytes;
-}
-export async function loadMaps(scene,mats){
+import {readMaterials,decodeImage,inflate} from './scene-resources.js';
+export {unpack} from './scene-resources.js';
+const compressed=new Set(['plantLevels','fanzai','canopy','sapling','lightField','relief','understory']);
+const canvasSources=new Set(['bark','sapling-leaves','shrub_02','shrub_03','sapling-leaves-alpha','shrub_02-alpha','shrub_03-alpha']);
+export async function loadMaps(scene,mats,onRelief){
  const el=document.getElementById('materials');
  const data=JSON.parse(el.textContent);el.remove();
- const hdr=new HDRLoader().parse(unpack(data.sky).buffer);
- const panorama=new T.DataTexture(hdr.data,hdr.width,hdr.height,T.RGBAFormat,hdr.type);
- panorama.colorSpace=T.LinearSRGBColorSpace;
- panorama.flipY=true;
- panorama.mapping=T.EquirectangularReflectionMapping;
- panorama.minFilter=panorama.magFilter=T.LinearFilter;
- panorama.needsUpdate=true;
- scene.background=panorama;
- scene.backgroundIntensity=1.67;
- scene.backgroundRotation.y=-1.55;
- scene.environment=panorama;
- scene.environmentIntensity=.365;
- scene.environmentRotation.y=-1.55;
- delete data.sky;
- // Keep the alpine geometry and its lighting field encoded while in the village.
- tiles.alpine={mesh:data.alpine,field:data['alpine-sun-n']};
+ tiles.alpine=data.snow?{packs:data.snow}:{mesh:data.alpine,field:data['alpine-sun-n']};
  delete data.alpine;delete data['alpine-sun-n'];
- await Promise.all(Object.entries(data).map(async([id,bits])=>{
- if(id==='plantLevels'||id==='fanzai'||id==='canopy'||id==='sapling'||id==='lightField'||id==='relief'||id==='understory'){
-    const reader=new Blob([unpack(bits)]).stream().pipeThrough(new DecompressionStream('gzip'));
-    tiles[id]=await new Response(reader).arrayBuffer();
-    if(id==='fanzai')prepareFanzai(tiles[id]);
-    return;
- }
- const img=new Image();
- img.src='data:image/webp;base64,'+bits;
- await img.decode();
- const tex=new T.Texture(img);
- tex.name=id;
- tex.colorSpace= /-n$|-alpha$|-arm$/.test(id)?T.NoColorSpace:T.SRGBColorSpace;
- tex.anisotropy=4;
- tex.wrapS=tex.wrapT=T.RepeatWrapping;
- tex.needsUpdate=true;
- tiles[id]=tex;
- }));
+ performance.mark('guanshan:manifest');
+ await readMaterials(data,async(id,bits)=>{
+   if(id==='sky'){
+     const buffer=bits.byteOffset||bits.length!==bits.buffer.byteLength?bits.slice().buffer:bits.buffer;
+     const hdr=new HDRLoader().parse(buffer);
+     const panorama=new T.DataTexture(hdr.data,hdr.width,hdr.height,T.RGBAFormat,hdr.type);
+     panorama.colorSpace=T.LinearSRGBColorSpace;
+     panorama.flipY=true;
+     panorama.mapping=T.EquirectangularReflectionMapping;
+     panorama.minFilter=panorama.magFilter=T.LinearFilter;
+     panorama.needsUpdate=true;
+     scene.background=panorama;
+     scene.backgroundIntensity=1.67;
+     scene.backgroundRotation.y=-1.55;
+     scene.environment=panorama;
+     scene.environmentIntensity=.365;
+     scene.environmentRotation.y=-1.55;
+     performance.mark('guanshan:hdr');
+     return;
+   }
+   if(compressed.has(id)){
+     tiles[id]=await inflate(bits);
+     if(id==='relief'&&onRelief)await onRelief(tiles[id]);
+     if(id==='fanzai'){prepareFanzai(tiles[id]);performance.mark('guanshan:building')}
+     return;
+   }
+   const img=await decodeImage(bits,!canvasSources.has(id));
+   const tex=new T.Texture(img);
+   tex.name=id;
+   tex.colorSpace= /-n$|-alpha$|-arm$/.test(id)?T.NoColorSpace:T.SRGBColorSpace;
+   tex.anisotropy=4;
+   tex.wrapS=tex.wrapT=T.RepeatWrapping;
+   tex.needsUpdate=true;
+   tiles[id]=tex;
+ });
  if(tiles.lightField){
    const field=new T.Data3DTexture(new Uint8Array(tiles.lightField),130,50,112);
    field.format=T.RGBAFormat;field.type=T.UnsignedByteType;field.minFilter=field.magFilter=T.LinearFilter;

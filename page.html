@@ -830,6 +830,16 @@
       #jump-open{flex-direction:column;border-radius:25px;width:46px;padding:8px 0;gap:3px;font-size:11px;letter-spacing:.08em;line-height:1.3;background:#182723b3}
       #jump-open svg{height:20px;width:20px}
       #jump-open:hover{background:#273a32eb}
+      #hunt-guide{position:fixed;top:max(22px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:12;gap:9px;min-height:42px;border-radius:30px;padding:0 15px;color:#fff7db;background:#182e25dc;white-space:nowrap;pointer-events:auto}
+      #hunt-guide svg{width:19px;height:19px;color:#e9ce8e}
+      #hunt-guide strong{font-size:14px;font-weight:500;letter-spacing:.08em}
+      #hunt-guide span{border-left:1px solid #fff4cc44;padding-left:9px;font-size:13px}
+      #hunt-guide kbd{border:1px solid #fff5;padding:1px 4px;border-radius:5px;font:12px system-ui}
+      #hunt-guide:hover{background:#344b37}
+      body:not(.gear-in-sight) #hunt-guide,:is(.jumping,.gear-open,.in-arena,.clean,.botanical) #hunt-guide{display:none}
+      @media(max-width:780px){#hunt-guide{font-size:12px;padding:0 11px;gap:5px;min-height:34px}#hunt-guide kbd,#hunt-guide span{display:none}}
+      @media(max-width:550px){#hunt-guide{top:max(68px,calc(env(safe-area-inset-top) + 50px))}}
+
       #jump-map{position:fixed;inset:0;z-index:30;isolation:isolate;touch-action:none;--origin:50% 50%;--range:99999px}
       body.jumping main,body.jumping #restore{visibility:hidden}
       #jump-surface{position:absolute;inset:0;outline:none;touch-action:none;cursor:crosshair;background:radial-gradient(circle at var(--origin),transparent calc(var(--range) - 2px),#e5d7ad80 var(--range),#102521d6 calc(var(--range) + 1px)),linear-gradient(#111d1cb5,transparent 20%,transparent 75%,#111d1c88)}
@@ -1000,6 +1010,8 @@
       #tour-guide>.row,#tour-here .row{justify-content:space-between}
       #tour-shut,#tour-close{width:28px;height:28px;justify-content:center;border-radius:50%;font-size:21px;background:#f5e6c412}
       #tour-guide strong{font-size:23px;font-family:brush;font-weight:400;letter-spacing:.11em}
+      #tour-guide #flora-open{border:1px solid #dce9b74d;background:#a1c57e1c;gap:5px;color:#e4f6c5;margin-left:auto;padding:4px 10px;font-size:13px;border-radius:19px}
+      #tour-guide #flora-open:hover{background:#dce9b739}
       #tour-tabs{padding:3px;background:#0002;border-radius:23px}
       #tour-tabs button{width:50%;height:30px;border-radius:22px;justify-content:center;font-size:13px}
       #tour-tabs [aria-pressed=true],#tour-actions [aria-pressed=true]{background:#f9efd6;color:#3b281c}
@@ -1323,6 +1335,10 @@
         </button>
       </div>
       <div id="jump-note" role="status" hidden></div>
+      <button id="hunt-guide" type="button" class="glass" title="查看动物分布与空投位置 (J)" hidden>
+       <svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" fill="none" stroke-width="1.6" stroke-linejoin="round"><path d="m2 6 7-3 6 3 7-3v15l-7 3-6-3-7 3ZM9 3v15M15 6v15"/></svg>
+       <strong>猎场地图</strong><span>40 亩</span><kbd>J</kbd>
+      </button>
       <div id="star-buttons" role="group" aria-label="观星">
         <button id="stars-back" aria-label="回到原视角" title="回到原视角" hidden><svg viewBox="0 0 24 24"><path d="M10 5 3 12l7 7M4 12h17"/></svg>回到原视角</button>
         <select id="stargaze-mode" aria-label="观星方向"><option value="stars">屋脊</option><option value="moon">观月</option><option value="galaxy">银河</option></select>
@@ -1380,7 +1396,7 @@
          <div class="row" id="tour-actions"><button id="tour-study">近看</button><button id="tour-walk">门前步行</button><button id="tour-special" hidden></button><button id="tour-raft" hidden>皮筏漂流</button><button id="tour-ball" hidden>打篮球</button><button id="tour-info">实拍</button></div>
        </div>
        <aside id="tour-guide" class="glass" hidden aria-label="村落导览">
-         <div class="row"><strong>走读观山</strong><button id="tour-shut" aria-label="关闭导览">×</button></div>
+         <div class="row"><strong>走读观山</strong><button id="flora-open"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 20 15 9M6 17C1 6 14 7 20 3c1 12-6 18-14 14Z"/></svg>植物资源展</button><button id="tour-shut" aria-label="关闭导览">×</button></div>
          <div id="tour-tabs" class="row"><button aria-pressed="true">古厝</button><button aria-pressed="false">风物与漫游</button></div>
          <div id="tour-options"></div>
          <small id="tour-note"></small>

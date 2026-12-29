@@ -10,119 +10,134 @@ import {tint} from './mesh.js';
 // is interpreted from H051, H052, H053 and H056. No museum head blend.
 const height=16.34,base=100-height;
 const px=y=>height*(588-y)/239;
-const browMark=px(423),sight=px(457),nose=px(503),mouth=px(531);
+// Compensate for the downward pitch of the projecting nose and lips.
+const browMark=px(423),sight=px(457),nose=px(503)+.218,mouth=px(531)+.167;
 const eye0=.961,eyeW=3.298;
-const ring=profile([
+const temple=11.67;
+const lowerHead=profile([
   // h, half-width at temples, sagittal radius, centre
-  [0,.055,.054,3.29],[.064,1.16,1.09,2.99],[.28,2.46,2.51,2.11],
-  [.58,3.42,3.79,1.18],[1.22,4.09,4.72,.43],[1.97,4.48,5.25,-.08],
-  [2.86,4.752,5.69,-.38],[4.2,5.042,6.03,-.564],
-  [5.6,5.316,6.31,-.644],[7.04,5.512,6.54,-.664],
-  [8.39,5.56,6.627,-.64],[9.49,5.645,6.71,-.621],
-  [10.98,5.788,6.753,-.592],[11.97,5.82,6.624,-.555],
-  [12.84,5.745,6.464,-.536],[13.62,5.423,6.083,-.515],
-  [14.36,4.871,5.493,-.476],[15.05,4.171,4.702,-.45],
-  [15.62,3.292,3.716,-.439],[16.04,2.258,2.554,-.416],
-  [16.244,1.319,1.487,-.405],[16.321,.598,.671,-.401],[16.34,.065,.071,-.4]
+  [0,.055,.054,3.29],[.064,1.024,1.08,3.027],[.28,2.29,2.51,2.143],
+  [.58,3.116,3.79,1.176],[1.22,3.846,4.72,.436],[1.97,4.281,5.25,-.08],
+  [2.86,4.648,5.69,-.38],[4.2,5.049,6.03,-.564],
+  [5.6,5.367,6.31,-.644],[7.04,5.547,6.54,-.664],
+  [8.39,5.56,6.627,-.64],[9.49,5.628,6.71,-.621],
+  [10.98,5.801,6.743,-.592],[temple,5.823,6.714,-.565],
+  [12.37,5.801,6.695,-.54]
 ]);
+// The bare crown in H054 has a broad arc falling continuously into the
+// temples. Use one curve all the way to the pole to avoid a stepped halo
+// in grazing light. The occiput turns slightly sooner than the forehead.
+function ring(h){
+  if(h<temple)return lowerHead(h);
+  const t=(h-temple)/(height-temple);
+  const width=5.823*sqrt(max(0,1-t**2.19));
+  const depth=(6.714-.161*t)*sqrt(max(0,1-t**2.08));
+  return [h,width,depth,-.565+.165*t];
+}
 // A high arch springs directly from the nasal root. Its tail disappears
 // into the outer orbital plane. The pupil is visible through a narrow
 // tapered slit, including from below the lotus.
 function design(x){
-  const u=clamp((x-eye0)/eyeW,0,1),r=clamp(x/2.24,0,1);
-  const apex=sight-.051+.19*u-.168*sin(PI*u)+.061*sin(PI*2*u+PI);
-  const gap=.204*sin(PI*u)**.89;
-  const arch=clamp((x-.48)/4.65,0,1);
-  const brow=sight+.901+1.469*sin(PI*arch)**.84-.177*arch;
+  const u=clamp((x-eye0)/eyeW,0,1),r=clamp(x/2.134,0,1);
+  const apex=sight-.044+.241*u-.179*sin(PI*u)-.029*sin(PI*2*u);
+  const gap=.198*sin(PI*u)**.89;
+  const arch=clamp((x-.423)/4.702,0,1);
+  const brow=sight+.947+1.472*sin(PI*arch)**.798-.174*arch;
   // The mouth in H054 is almost level with a shallow central notch.
   // Both the upper and lower rim follow its double bend.
-  const seam=mouth+.09*r**4+.073*G(r,.397,.217)-.052*G(r,0,.174);
+  const seam=mouth+.128*r**4+.051*G(r,.376,.235)-.034*G(r,0,.182);
   return {seam,brow,apex,top:apex+.39*gap,base:apex-.61*gap};
 }
 const portrait={eye0,eyeW,design};
 const bell=(x,c,w)=>Math.exp(-(((x-c)/w)**4));
-const polychrome=new Color(0xffcf78),lipGold=new Color(0xb66a36),tone=new Color();
+const polychrome=new Color(0xffcf78),lipGold=new Color(0xb57138),tone=new Color();
 function relief(x,h){
   const {seam,brow,apex,top,base}=design(x);
   const u=(x-eye0)/eyeW,s=2*u-1;
   const eye=h-apex,e=G(s,0,1.06);
   const cover=sqrt(max(0,1-s*s));
   const slope=1-S(x,3.84,5.51);
-  // Transition planes between broad cheekbones and the square jaw.
-  const cheek=G(x,3.07,1.852)*G(h,7.08,1.732);
-  const mass=G(x,2.97,1.79)*G(h,4.97,2.15);
-  const hollow=G(x,2.938,.808)*G(h,3.03,1.256);
-  const chin=bell(x,0,2.35)*G(h,1.867,.906);
-  const muzzle=bell(x,0,2.257)*G(h,3.877,1.447);
-  const orbital=G(s,.077,1.09)*G(eye,.411,1.021);
-  let d=.718*cheek+.405*mass-.126*hollow+.753*chin+.459*muzzle-.64*orbital;
+  // Full, high cheek planes turn inward below the outer eye. The rounded
+  // chin flows into a wide mandible below the lip shelf (H051 and H054).
+  const cheek=G(x,2.963,1.854)*G(h,7.126+.166*(x-2.96),1.543);
+  const mass=G(x,3.132,1.782)*G(h,5.098,2.254);
+  const hollow=G(x,2.981,1.064)*G(h,3.142,1.315);
+  const chin=bell(x,0,2.276)*G(h,1.716,1.143);
+  const muzzle=bell(x,0,2.343)*G(h,4.024,1.681);
+  const orbital=G(s,.058,1.143)*G(eye,.422,1.146);
+  let d=.852*cheek+.472*mass-.112*hollow+.796*chin+.434*muzzle-.714*orbital;
   d-=.188*G(x,4.73,.77)*G(h,9.51,1.383);
   let shade=1-.128*hollow-.092*orbital+.021*cheek;
   // Brow, upper lid roll, inner and outer corners and under-eye fold.
-  const by=h-brow,breadth=.208-.131*S(x,2.51,5.1);
-  const bmask=S(x,.263,1.04)*(1-S(x,4.26,5.064));
+  const by=h-brow,breadth=.205-.123*S(x,2.51,5.1);
+  const bmask=S(x,.256,.85)*(1-S(x,4.252,5.031));
   const ridge=bell(by,.012,breadth)*bmask;
   const chase=G(by,-breadth-.034,.093)*bmask;
-  d+=.429*G(by,.019,.572)*G(x,2.57,2.374)+.127*ridge-.061*chase;
+  d+=.461*G(by,.037,.606)*G(x,2.57,2.374)+.119*ridge-.064*chase;
   d+=.321*G(x,0,1.459)*G(h,sight+1.3,1.964);
-  shade-=.33*ridge+.426*chase+.299*G(by,-.418,.411)*bmask;
-  const orb=G(s,0,.918)*G(eye,.204,.848);
-  const fold=G(h,top+.951*cover+.149,.15)*cover;
+  shade-=.376*ridge+.459*chase+.322*G(by,-.45,.473)*bmask;
+  const orb=G(s,0,.931)*G(eye,.217,.863);
+  const fold=G(h,top+1.054*cover+.118,.163)*cover;
   const upper=G(h,top+.138,.167)*cover;
-  const lower=G(h,base-.19,.204)*cover;
-  const ditch=G(h,base-.466,.151)*cover;
-  const lid=G(h,top+.412,.482)*cover;
+  const lower=G(h,base-.207,.245)*cover;
+  const ditch=G(h,base-.548*cover-.083,.182)*cover;
+  const lid=G(h,top+.486,.534)*cover;
   const cut=G(h,apex,.106)*cover;
-  d+=.708*orb+.534*lid-.141*fold+.107*upper+.051*lower-.033*ditch-.113*cut;
+  d+=.741*orb+.608*lid-.134*fold+.084*upper+.092*lower-.057*ditch-.097*cut;
   d+=.119*G(eye,-.565,.494)*e-.128*G(u,0,.092)*G(eye,.037,.432);
-  shade-=.316*fold+.142*ditch+.479*cut+.314*G(h,top+.019,.066)*cover;
+  shade-=.329*fold+.194*ditch+.512*cut+.278*G(h,top+.019,.066)*cover;
   // Frontally a long, straight, narrow bridge. From below (H051) the
   // wings curl around an undercut with two separate nostril recesses.
-  const n=h-nose,along=S(n,0,3.861);
-  const broad=.618+.181*G(n,.492,.609)+.351*S(n,2.238,4.64);
-  const bridge=G(x,0,broad)*S(n,-.434,.728)*(1-S(n,2.73,4.88));
-  const tip=G(x,0,.82)*G(n,.466,.661);
-  const ala=G(x,1.103,.52)*G(n,.397,.495);
-  const naris=G(x,.889,.337)*G(n,.118+.109*G(x,1.14,.248),.163);
-  const turn=G(x,1.575-.223*S(n,.147,1.084),.129)*G(n,.518,.56);
-  const rim=G(x,1.161,.462)*G(n,.233,.201);
-  const septum=G(x,0,.308)*G(n,-.061,.248);
-  d+=(1.315-.388*along)*bridge+.571*tip+.794*ala-.375*naris-.082*turn+.156*rim+.469*septum;
-  d+=.219*G(x,.649,.34)*G(n,2.11,1.752)-.165*G(x,.677,.7)*G(n,-.115,.174);
-  shade-=.709*naris+.211*turn+.296*G(x,.747,.833)*G(n,-.109,.158)+.11*G(x,1,.36)*G(n,1.92,1.433);
+  const n=h-nose,along=S(n,.12,3.822);
+  const broad=.703+.191*G(n,.551,.771)+.339*S(n,2.218,4.493);
+  const bridge=G(x,0,broad)*S(n,-.397,.763)*(1-S(n,2.576,4.714));
+  const tip=G(x,0,.864)*G(n,.464,.562);
+  const ala=G(x,1.048,.517)*G(n,.439,.536);
+  const vault=.108+.144*G(x,1.114,.323);
+  const naris=G(x,.846,.344)*G(n,vault,.171);
+  const turn=G(x,1.594-.291*S(n,.219,1.134),.16)*G(n,.563,.593);
+  const rim=G(x,1.188,.428)*G(n,vault+.136,.235);
+  const septum=G(x,0,.393)*G(n,-.016,.281);
+  const sill=G(x,.837,.825)*G(n,vault-.247,.202);
+  d+=(1.292-.411*along)*bridge+.594*tip+.863*ala-.413*naris-.065*turn+.164*rim+.398*septum;
+  d+=.156*G(x,.698,.435)*G(n,2.055,1.734)-.139*sill;
+  shade-=.724*naris+.163*turn+.286*sill+.114*G(x,1,.474)*G(n,1.959,1.519);
   // Broad upper lip with a double bow and a turned-up edge to the lower
   // lip. Curb the smile at the dimple instead of drawing an outline.
-  const q=x/2.156,lip=h-seam;
-  const roll=sqrt(max(0,1-q*q)),mask=1-S(q,.85,1.124);
-  const bow=G(q,.386,.266),lipH=.358+.129*bow;
-  const crown=G(lip,(.284+.108*bow)*roll,lipH)*roll;
-  const bowLine=G(lip,(.622+.231*bow)*roll,.114)*roll;
-  const low=G(lip,-.339*roll,.369)*roll;
-  const cutLip=G(lip,-.017,.082)*mask;
-  const lipEdge=G(lip,-.147,.082)*mask;
-  const valley=G(lip,-.705*roll-.095,.186)*roll;
-  const philtrum=(G(x,.381,.22)-.64*G(x,0,.202))*G(h,5.012,.541);
-  const corner=G(q,.988,.114)*G(lip,-.042,.309);
-  const line=G(x,2.324-.819*S(h,3.64,5.878),.232)*G(h,4.88,.836);
-  d+=.439*crown+.417*low-.127*cutLip+.022*lipEdge-.095*valley+.082*philtrum-.158*corner-.071*line-.043*bowLine;
-  shade-=.684*cutLip+.263*valley+.361*corner+.204*line+.235*bowLine;
-  tone.copy(polychrome).lerp(lipGold,.636*(crown+.767*low));
+  const q=x/2.134,lip=h-seam;
+  const roll=(1-.29*min(1,q)**2)*(1-S(q,.654,1.049)),mask=1-S(q,.876,1.085);
+  const bow=G(q,.363,.278);
+  const crown=G(lip,(.261+.089*bow)*roll,.358+.084*bow)*roll;
+  const bowLine=G(lip,(.579+.174*bow)*roll,.13)*roll;
+  const low=G(lip,-.322*roll,.389)*roll;
+  const cutLip=G(lip,-.013,.085)*mask;
+  const lipEdge=G(lip,-.148,.099)*mask;
+  // Let the lower lip tuck back into a shallow, broad mental sulcus.
+  // Its ends die into the cheeks before reaching the corners of the mouth.
+  const valley=G(lip,-.737-.089*roll,.278)*bell(x,0,1.679);
+  const philtrum=(G(x,.348,.256)-.522*G(x,0,.245))*G(h,5.139,.542);
+  const corner=G(q,.992,.121)*G(lip,-.046,.339);
+  const line=G(x,2.335-.843*S(h,3.674,6.057),.276)*G(h,5.102,.973);
+  d+=.377*crown+.437*low-.119*cutLip+.036*lipEdge-.124*valley+
+    .087*philtrum-.137*corner-.089*line-.034*bowLine;
+  shade-=.719*cutLip+.235*valley+.348*corner+.175*line+.214*bowLine;
+  tone.copy(polychrome).lerp(lipGold,.549*(crown+.863*low));
   tone.multiplyScalar(max(.077,shade)*(1-.22*G(h,.2,1.057)));
   return d*(.81+.19*slope);
 }
 
 function surface(X,h,c){
   const [,w,d,z]=ring(h),x=abs(X);
-  const mask=S(c,.052,.677);
-  const forward=h>0.3&&h<13.6&&mask>0;
-  let depth=0;
-  if(forward)depth=relief(x,h)*mask;
-  else tone.copy(polychrome).multiplyScalar(.937+.05*S(h,.86,8.3));
+  const mask=S(c,.052,.677)*S(h,.137,.711)*(1-S(h,12.313,14.152));
+  const depth=mask>0?relief(x,h)*mask:0;
+  if(mask<1)tone.lerp(polychrome,1-mask).multiplyScalar(1-(1-mask)*(.063-.05*S(h,.86,8.3)));
   // Roll the cut planes into the back of the jaw and bow slightly.
   const jaw=.32*G(h,2.826,2.391)*S(x,1.82,4.046)*mask;
-  const bevel=G(h,5.04,3.94)*sin(PI*min(1,x/w));
+  const bevel=G(h,5.04,3.94)*sin(PI*min(1,x/max(.001,w)))**2;
   const Z=.734+.069*h+z+d*c+depth+jaw+.205*bevel*mask;
-  return [X,base+h-.122*(Z-1.463)*S(Z,1.37,3.43)*(1-S(h,14.91,16.31)),Z+.17*(h-8.34)*S(Z,-5,1)*.27];
+  const pitch=.122*(Z-1.463)*S(Z,1.37,3.43)*(1-S(h,11.93,16.34));
+  const lean=.0459*(h-8.34)*L(S(Z,-5,1),1,S(h,11.62,16.34));
+  return [X,base+h-pitch,Z+lean];
 }
 function face(x,h,pad=0){
   const [,r]=ring(h);
@@ -168,12 +183,15 @@ export function jiuhuaHead(k,detail){
   const levels=[];
   // Spend resolution on lips, undercut and eyelid turns. The back of
   // the skull is sampled less densely in azimuth than the facial plane.
-  for(const [end,fine,coarse] of [[.013,1,1],[1.22,7,1],[3,12,2],[4.69,37,2],
-    [5.4,7,1],[6.44,20,2],[8.16,13,2],[9.487,35,2],[11.931,29,2],
-    [13.37,8,2],[15.41,9,2],[16.255,7,2],[height-.001,3,1]]){
+  for(const [end,fine,coarse] of [[.013,1,1],[1.22,7,1],[3.09,12,2],[4.864,37,2],
+    [5.628,7,1],[6.694,20,2],[8.16,13,2],[9.487,35,2],[11.931,29,2]]){
     const count=detail?fine:coarse,low=levels.at(-1)||0;
     for(let i=1;i<=count;i++)levels.push(L(low,end,i/count));
   }
+  const rows=detail?27:7;
+  for(let i=1;i<=rows;i++)levels.push(L(11.931,height-.001,sin(.5*PI*i/rows)));
+  // Centre each closing fan on its own transformed meridian.
+  const poles=[surface(0,0,0),surface(0,height,0)];
   cast(k,detail?222:30,levels.length-1,(a,t,j,i)=>{
     const b=detail?a-.525*sin(a)-.078*sin(2*a):a-.17*sin(a);
     const h=levels[i],x=ring(h)[1]*sin(b);
@@ -183,7 +201,7 @@ export function jiuhuaHead(k,detail){
       (brow-11.313)*G(h,11.313,1.21)*S(abs(x),.42,1.64)*(1-S(abs(x),3.78,4.61));
     const v=h+mask*shift;
     return surface(ring(v)[1]*sin(b),v,cos(b));
-  },()=>tone,false,[[0,base,4.02],[0,100,1.829]]);
+  },()=>tone,false,poles);
   for(const s of sides)ear(k,s,detail);
   if(detail)downcastEyes(k,face,portrait,2,true);
   const r=.351;

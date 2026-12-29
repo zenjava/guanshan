@@ -1,3 +1,4 @@
+import {recordPlant} from './flora/catalogue.js';
 import * as T from 'three';
 import {isLake,inCreek} from './watershed.js';
 import {upperJoin,lowerJoin,channel,grade,brook,width} from './creek-course.js';
@@ -868,6 +869,7 @@ function finishCrops(){
  const lots=Array.from(batches.values());
  for(const type of [0,1,3]){
     const beds=lots.filter(g=>g.type===type);
+    recordPlant('bed-'+type,beds.reduce((n,g)=>n+g.rows.length,0));
     if(beds.length)scene.add(new CropBeds(type,beds,type===3?rush:green));
  }
  batches.clear();rootShading();

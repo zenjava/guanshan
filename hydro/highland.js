@@ -2,7 +2,9 @@
 // relief.js. The summit, freshwater spring and four successive lips are
 // separate landmarks. A fifth, lower fall feeds the surveyed village brook.
 import {section,flightTime,BASE_Q,G} from './mechanics.js';
-import {sheetScale,sheetDrift,peakFactor,windLimit} from './fall-profile.js';
+import {peakFactor,windLimit} from './fall-profile.js';
+import {parcel} from './plunge.js';
+export const mountainPoolDepth=1.07;
 const {cos,sin,PI,hypot,abs,max,min}=Math;
 const S=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
 const mix=(a,b,t)=>a+(b-a)*t;
@@ -22,12 +24,9 @@ export const flights=levels.map(([x,z,y,drop,width,slope])=>{
   return {x,z,y,drop,width,slope,vx,down,time,reach,impact};
 });
 export const jetPoint=(q,f,factor=1,windX=0,windZ=0)=>{
-  const t=f*flightTime(q.drop,q.down*factor);
-  const v=hypot(q.vx*factor,q.down*factor+G*t);
-  const width=q.width*sheetScale(f);
-  return {x:q.x+q.vx*t*factor+sheetDrift(t,windX),z:q.z+sheetDrift(t,windZ),
-    y:q.y-q.down*factor*t-.5*G*t*t,
-    time:t,v,width,depth:BASE_Q*factor**2.5/(width*v)};
+  const p=parcel(q,f,factor,windX,windZ);
+  return {x:q.x+p.x,z:q.z+p.z,y:q.y-q.drop+p.y,time:p.time,
+    v:p.speed,width:p.width,depth:p.thickness};
 };
 // Short tranquil pools catch the falling jets. Each rock-controlled outlet
 // leads to a steeper cascade. Both endpoints have the exact same elevations,

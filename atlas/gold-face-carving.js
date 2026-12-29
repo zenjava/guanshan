@@ -45,8 +45,8 @@ for(const [i,y] of nearRows.entries()){
 const levels=[
   {cols:10,rows:[0,.98,2.54,4.13,5.94,8.27,10.64,12.66,13.5],ear:0,mark:0},
   {cols:14,rows:[0,.73,1.86,2.56,3.52,4.09,5.76,6.13,7.31,9.35,11.49,12.84,13.5],ear:5,mark:0},
-  {cols:62,rows:[0,.24,.74,1.32,1.69,2.01,2.16,2.286,2.47,2.68,3.05,3.54,3.71,
-    3.96,4.21,4.63,5.13,5.42,5.61,5.681,5.733,5.788,5.844,5.902,5.94,6.06,6.21,6.38,6.61,6.93,7.19,7.42,7.79,8.11,
+  {cols:62,rows:[0,.085,.24,.454,.74,1.021,1.32,1.69,1.844,2.01,2.16,2.286,2.36,2.47,2.56,2.68,3.05,3.32,3.54,3.624,3.71,
+    3.82,3.96,4.079,4.21,4.63,5.13,5.42,5.61,5.681,5.733,5.788,5.844,5.902,5.94,6.06,6.21,6.38,6.61,6.93,7.05,7.19,7.27,7.42,7.79,8.11,
     8.52,9.04,9.59,10.31,11.13,11.82,12.45,12.98,13.36,13.5],ear:9,mark:9},
   {cols:224,rows:portraitRows,ear:48,mark:38}
 ];
@@ -62,6 +62,8 @@ function carveHead(kind,lod,options){
     yaw=[-.048,.049,.028,-.061][kind],roll=0
   }=options;
   const portrait=studyPortrait(kind,options.reference);
+  const skin=options.skin==null?bronze:new Color(options.skin);
+  const pigment=options.lipPigment??[.213,.126,.163,.711][kind];
   const {align,relief,width,lower}=portrait;
   const a=cos(bow),b=sin(bow),c=cos(yaw),d=sin(yaw),e=cos(roll),f=sin(roll);
   const {rows,cols:n}=levels[lod+1];
@@ -92,6 +94,9 @@ function carveHead(kind,lod,options){
   }
   const base=y+(kind===2?(13.5-cap)*scale:0);
   function pose(X,H,D){
+    // The reusable template is unposed. Carve each head here so the eyes,
+    // brow mark and the actual skin all follow the same local contour.
+    if(options.adjust)[X,H,D]=options.adjust(X,H,D);
     const u=X*e-(H*a-D*b)*f,v=X*f+(H*a-D*b)*e,w=H*b+D*a;
     return [x+scale*(u*c+w*d),base+scale*v,z+scale*(w*c-u*d)];
   }
@@ -99,7 +104,7 @@ function carveHead(kind,lod,options){
   function surface(i,j){
     const offset=4*(i*(n+1)+j);
     if(cache&&cache[offset+3]){
-      tone.copy(bronze).multiplyScalar(cache[offset+3]);
+      tone.copy(skin).multiplyScalar(cache[offset+3]);
       return pose(cache[offset],cache[offset+1],cache[offset+2]);
     }
     const {s,c}=angles[j];
@@ -123,9 +128,9 @@ function carveHead(kind,lod,options){
     if(cache){
       cache[offset]=u;cache[offset+1]=finalH;cache[offset+2]=D;cache[offset+3]=gain;
     }
-    tone.copy(bronze).multiplyScalar(max(.059,gain));
+    tone.copy(skin).multiplyScalar(max(.059,gain));
     if(lod===2&&front>.01&&h<3.97&&h>1.086){
-      const patina=front*out.lips*[.213,.126,.163,.711][kind];
+      const patina=front*out.lips*pigment;
       tone.g*=1-patina;tone.b*=1-.797*patina;
     }
     return pose(u,finalH,D);

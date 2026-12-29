@@ -4,8 +4,9 @@
 // ruyi and the relationship between the figure, lion and lotus throne.
 // https://www.dpm.org.cn/Uploads/File/2022/03/09/u6228283859ac9.pdf#page=6
 // https://fo.china.com/fonews/20001205/20220427/25608458.html
-import {sculptFace} from './gold-head.js';
-import {metal as g,TAU,PI,span,sides,profile,stroke,move,cos,sin,L,S} from './gold-craft.js';
+import {wenshuPortrait} from './wenshu-portrait.js';
+import {gilt as g} from './wenshu-pigments.js';
+import {TAU,PI,span,sides,profile,stroke,move,cos,sin,L,S} from './gold-craft.js';
 import {cloth} from './gold-fabric.js';
 import {tint} from './mesh.js';
 import {regalia,aureole} from './wenshu-crown.js';
@@ -164,7 +165,7 @@ export function robe(k,detail,seated=false){
 }
 
 export function sculpt(body,base,p,detail){
-  const head=body.part('文殊 · 头面',()=>sculptFace(body,p.kind,detail,{x:0,y:79.72,z:.66,scale:1,bow:.03,yaw:0,roll:0}));
+  const head=body.part('文殊 · 头面',()=>wenshuPortrait(body,detail));
   robe(body,detail);
   body.part('五佛冠与垂饰',()=>regalia(body,head,detail));
   hands(body,detail);

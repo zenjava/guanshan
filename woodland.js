@@ -1,8 +1,12 @@
+import {recordPlant} from './flora/catalogue.js';
 import * as T from 'three';
+import {openGlade} from './wildlife-range.js';
 import { tiles } from './surfaces.js';
 import { air, gustGLSL, wetnessGLSL } from './weather.js';
 import { skyVariant } from './climate-sky.js';
-import {leafCoverage,leafRelief} from './plant-optics.js';
+import {leafCoverage,leafRelief,filterLeafGloss} from './plant-optics.js';
+import {plantWindGLSL,plantSurfaceGLSL,foliage} from './plant-response.js';
+import {crownGLSL,woodlandDetailGLSL,woodLimit} from './woodland-crown.js';
 import {woodlandBoughs} from './woodland-boughs.js';
 import {ringRows,ringIndex} from './terrain-grid.js';
 import {shore,dockAngle,reserveWater,inCreek} from './watershed.js';
@@ -20,7 +24,7 @@ import { landType, footprintRings, coverPixels } from './relief.js';
 // A single camera-oriented footprint per tree avoids crossed alpha planes
 // over the slopes. The centre remains half a tree height above the site.
 function canopyLight(material, night) {
-  material.vertexShader = `
+  material.vertexShader = plantWindGLSL+woodlandDetailGLSL+`
 attribute vec4 root;
 attribute vec4 species;
 attribute vec3 slopeNormal;
@@ -30,21 +34,20 @@ uniform float uWindClock,uWind;
 uniform float uHazeDensity,uTwilight,uWet,uSunPower;${night ? `
 uniform vec3 uMoonDir;
 uniform float uNight,uMoonPower,uFlash;` : ''}
-uniform float detailRadius,localFill;
-varying vec2 coverage;
+uniform float localFill;
+varying vec3 coverage;
 varying vec4 atlas;
 varying vec3 sunlight,airlight;
-varying float localHeight;
 
 void main(){
  vec3 centre=root.xyz+vec3(0.,root.w*.5,0.);
  vec3 eye=cameraPosition-centre;
  float d=length(eye);
- float limit=detailRadius+species.w*3.;
- float nearFade=detailRadius>0.?smoothstep(limit-8.,limit,d):1.;
+ float limit=woodLimit(root.w,species.w);
+ float nearFade=uWoodDetail.x>0.?smoothstep(limit-8.,limit,d):1.;
  float farFade=localFill>0.?1.-smoothstep(176.,263.,d):1.;
  if(nearFade<=0.||farFade<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
- coverage=vec2(nearFade,farFade);
+ coverage=vec3(nearFade,farFade,sign(species.y));
  vec3 direction=eye/max(d,.01);
  vec3 right=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);
  float elevation=projectionMatrix[3][3]>.5?1.:max(.0,direction.y);
@@ -59,17 +62,15 @@ void main(){
    float flex=sin(1.89*uWindClock-.576*a-.26*b+.323*(root.y+root.w));
    float torsion=.38*sin(2.81*uWindClock-.83*a+.614*root.y-.693*b+species.w);
    vec2 motion=heading*(.34+(flex+torsion)*gust)+vec2(-heading.y,heading.x)*.23*torsion;
-   p.xz+=motion*(.00675*root.w*min(7.3,uWind))*(position.y+.5)*(1.-smoothstep(266.,570.,d));
+   vec2 bend=motion*(.00675*root.w*min(7.3,uWind))*(position.y+.5)*(1.-smoothstep(266.,570.,d));
+   p+=plantBend(vec3(bend.x,0.,bend.y),species.x<8.?1.:.92,uWet,0.);
  }
  gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
- float index=species.x;
- vec2 tile=vec2(mod(index,8.),floor(index/8.));
- vec2 coord=vec2(position.x*sign(width)+.5,.5-position.y);
+ vec2 coord=vec2(position.x*sign(width),position.y)+.5;
  // Stagger transitions between neighbouring crowns, never whole hills.
  float h=clamp(elevation+species.w*.051,0.,1.);
  float t=smoothstep(.263,.454,h)+smoothstep(.799,.963,h);
- atlas=vec4((tile+coord)/vec2(8.,6.),t,d);
- localHeight=position.y;
+ atlas=vec4(coord,species.x,t);
  float forward=pow(max(dot(-direction,uLight),0.),6.);
  float density=clamp(1.04-.0011*(centre.y+max(0.,cameraPosition.y)),.42,1.16);
  float trans=exp(-density*(.98+.42*forward)*uHazeDensity*max(0.,d-75.));
@@ -89,34 +90,25 @@ void main(){
  sunlight=light*tint*species.z*trans*(1.-.16*uWet);
 }`;
 }
-const fragment = `
+const fragment = crownGLSL+`
 uniform sampler2D crowns;
-varying vec2 coverage;
+varying vec3 coverage;
 varying vec4 atlas;
 varying vec3 sunlight,airlight;
-varying float localHeight;
 void main(){
- float row=floor(atlas.z);
- float blend=fract(atlas.z);
- vec2 st=vec2(atlas.x,1.-atlas.y-row/3.);
- vec2 dx=dFdx(st),dy=dFdy(st);
- vec4 sampleA=textureGrad(crowns,st,dx,dy);
- if(blend>.001){
-   vec4 sampleB=textureGrad(crowns,st-vec2(0.,1./3.),dx,dy);
-   sampleA=mix(sampleA,sampleB,blend);
- }
- float cutoff=mix(.32,.207,smoothstep(103.,645.,atlas.w));
- float extent=clamp(.51*fwidth(sampleA.a),.029,.181);
- float alpha=smoothstep(cutoff-extent,cutoff+extent,sampleA.a);
- if(alpha<.013)discard;
- if(coverage.x<.999||coverage.y<.999){
+ float pixel;
+ vec4 leaf=sampleCrown(crowns,atlas,pixel);
+ leaf.a*=coverage.y;
+ if(leaf.a<.065)discard;
+ if(coverage.x<.999){
    float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
-   if(noise<1.-coverage.x || noise>coverage.y)discard;
+   if(noise<1.-coverage.x)discard;
  }
- // Preserve the shaded canopy edge, especially in filtered, faraway mips.
- vec3 leaf=sampleA.rgb*(1.25-.25*sampleA.a);
- float crown=.51+.54*smoothstep(-.28,.33,localHeight);
- gl_FragColor=vec4(airlight+leaf*crown*sunlight,alpha);
+ // The foot is shaded in profile. Looking straight down, both edges of
+ // the crown receive light instead of a fixed dark stripe across the map.
+ float crown=mix(.51+.54*smoothstep(.22,.83,atlas.y),.899,smoothstep(1.,2.,atlas.w));
+ crown*=crownLight(atlas,pixel,coverage.z);
+ gl_FragColor=vec4(airlight+leaf.rgb*crown*sunlight,leaf.a);
 }`;
 
 // Mark a 3 m clearance around building extents in a spatial hash. Querying
@@ -246,12 +238,13 @@ function populate({ sample, slope }) {
       if (r > 490) avoid.add(address(x, z));
     }
     // Leave the surrounding forest's seeded distribution unchanged.
-    if (orchardReserve(x,z) || bambooReserve(x,z)||reserveWater(x,z,2.4)||
+    if (openGlade(x,z) || orchardReserve(x,z) || bambooReserve(x,z)||reserveWater(x,z,2.4)||
         (x>111&&x<188&&inCreek(x,z,9.15))) {
       for(let i=0;i<5;i++)rand();
       return;
     }
     cell.roots.push(x, y - 0.18, z, h);
+    if(!fill)recordPlant('wood-'+family);
     cell.traits.push(
       4 * family + Math.floor(4 * rand()),
       (0.84 + 0.31 * rand()) * (rand() < 0.5 ? -1 : 1),
@@ -573,6 +566,7 @@ export function woodland(scene, ground) {
     tiles.pine_tree_01
   );
   const range = hasModels ? (typeof innerWidth === 'number' && innerWidth < 760 ? 21 : 28) : 0;
+  const detail={value:new T.Vector2(range,0)};
   const plane = new T.PlaneGeometry(1, 1);
   const surface = (fill) =>
     skyVariant(scene, new T.ShaderMaterial({
@@ -580,7 +574,7 @@ export function woodland(scene, ground) {
       uniforms: {
         ...air,
         crowns: { value: texture },
-        detailRadius: { value: range },
+        uWoodDetail: detail,
         localFill: { value: fill ? 1 : 0 },
       },
       fragmentShader: fragment,
@@ -613,14 +607,22 @@ export function woodland(scene, ground) {
   }
   for (const data of cells.values()) create(data, false);
   const fill = create(makeCell(), true);
-  const models = hasModels ? closeTrees(scene, range) : null;
+  const models = hasModels ? closeTrees(scene, detail) : null;
+  if(models)scene.userData.addWoodlandBelt=models.addBelt;
   const last = vec(Infinity, Infinity, Infinity);
   let gx = Infinity,
-    gz = Infinity;
+    gz = Infinity,
+    previousFocus = 0;
   function update(t, camera) {
     if (!camera || camera.isOrthographicCamera) return;
     const p = camera.position;
-    if (last.distanceToSquared(p) < 2.25) return;
+    // A zoom can leave the camera centre fixed. The shader sees continuous
+    // changes; the CPU list has a two-metre margin to avoid re-uploading
+    // matrices on every small movement of the lens.
+    const focus=T.MathUtils.smoothstep(camera.projectionMatrix.elements[5],2.9,8.7);
+    detail.value.y=focus;
+    if (last.distanceToSquared(p) < 2.25 && Math.abs(focus-previousFocus)<.044) return;
+    previousFocus=focus;
     last.copy(p);
     const x = Math.round(p.x / 96) * 16,
       z = Math.round(p.z / 96) * 16;
@@ -637,7 +639,7 @@ export function woodland(scene, ground) {
 
 // The regional terrain shader has no shadow-map pass. Lay a small, soft
 // contact shadow tangent to the same terrain triangle as each root.
-function rootShade(scene, capacity, range) {
+function rootShade(scene, capacity, detail) {
   const geo = new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(2, 2));
   geo.instanceCount = 0;
   const foot = new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
@@ -652,18 +654,17 @@ function rootShade(scene, capacity, range) {
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -2,
-      uniforms: { range: { value: range } },
-      vertexShader: `
+      uniforms: { uWoodDetail:detail },
+      vertexShader: woodlandDetailGLSL+`
       attribute vec4 foot,slope;
       varying vec2 xy;
       varying float fade;
-      uniform float range;
       void main() {
         xy=position.xy;
         vec2 delta=vec2(xy.x,-xy.y)*foot.w;
         vec3 at=foot.xyz+vec3(delta.x,.192+dot(delta,slope.xy),delta.y);
         float d=distance(cameraPosition,foot.xyz+vec3(0.,slope.z*.5,0.));
-        float limit=range+slope.w*3.;
+        float limit=woodLimit(slope.z,slope.w);
         fade=1.-smoothstep(limit-8.,limit,d);
         gl_Position=projectionMatrix*viewMatrix*vec4(at,1.);
       }`,
@@ -682,11 +683,10 @@ function rootShade(scene, capacity, range) {
   mesh.visible = mesh.frustumCulled = mesh.matrixAutoUpdate = false;
   scene.add(mesh);
   return {
-    add(j, x, y, z, width, height, phase, normals, i) {
-      const k = (i / 4) * 3;
-      const inv = -1 / Math.max(0.2, normals[k + 1]);
+    add(j, x, y, z, width, height, phase, normal) {
+      const inv = -1 / Math.max(0.2, normal.y);
       foot.setXYZW(j, x, y, z, width * 0.139);
-      plane.setXYZW(j, normals[k] * inv, normals[k + 2] * inv, height, phase);
+      plane.setXYZW(j, normal.x * inv, normal.z * inv, height, phase);
     },
     finish(n) {
       geo.instanceCount = n;
@@ -696,11 +696,56 @@ function rootShade(scene, capacity, range) {
   };
 }
 
+// Mountain belts already own their instance arrays. Only index their offsets
+// in local cells, then borrow the village's close trees while passing a belt.
+// Tile transforms are rigid; test the distance in tile space before rotating
+// any roots into the village frame. The ski route owns its own 3D spruces.
+function nearbyBelt(tile,g,extent) {
+  const position=g.attributes.root.array,kind=g.attributes.kind.array;
+  tile.group.updateMatrix();
+  const world=tile.group.matrix.clone(),inverse=world.clone().invert();
+  const bounds=new T.Box3(),cells=new Map(),eye=vec(),point=vec(),normal=vec();
+  for(let k=0;k<position.length;k+=4){
+    const x=position[k],z=position[k+2];
+    const key=Math.floor(x/96)*2048+Math.floor(z/96);
+    let cell=cells.get(key);
+    if(!cell){cell={bounds:new T.Box3(),offsets:[]};cells.set(key,cell)}
+    cell.offsets.push(k);
+    point.set(x,position[k+1]+.47*position[k+3],z);
+    cell.bounds.expandByPoint(point);
+    bounds.expandByPoint(point);
+  }
+  return (camera,enqueue)=>{
+    eye.copy(camera).applyMatrix4(inverse);
+    if(bounds.distanceToPoint(eye)>extent)return;
+    for(const cell of cells.values()){
+      if(cell.bounds.distanceToPoint(eye)>extent)continue;
+      for(const k of cell.offsets){
+        const x=position[k],z=position[k+2],h=position[k+3];
+        point.set(x,position[k+1]+.47*h,z);
+        const d2=point.distanceToSquared(eye);
+        if(d2>=extent*extent)continue;
+        const j=k*.75,index=kind[j],phase=.5*(index%4)-.75;
+        point.applyMatrix4(world);
+        // The cards sink into the hillside at their base. Keep the trunk
+        // aligned with the same centre, and its contact shadow on the slope.
+        let foot=point.y-h*.5;
+        if(d2<45*45){
+          foot=tile.height(x,z)-.18;
+          normal.set(tile.height(x-.5,z)-tile.height(x+.5,z),1,
+                     tile.height(x,z-.5)-tile.height(x,z+.5)).transformDirection(world);
+        }
+        enqueue(point.x,point.y-h*.5,point.z,h,1.06,index,phase,kind[j+2],d2,normal,foot);
+      }
+    }
+  };
+}
+
 // Fade to real trunk, limb and curved shoot meshes over eight metres. The
 // complementary masks avoid transparent sorting and double-dark transitions.
-function closeTrees(scene, range) {
+function closeTrees(scene, detail) {
   const capacity = 192;
-  const shade = rootShade(scene, capacity * 4, range);
+  const shade = rootShade(scene, capacity * 4, detail);
   const matrix = new T.Matrix4(),
     color = new T.Color(),
     scale = vec(),
@@ -712,6 +757,7 @@ function closeTrees(scene, range) {
     const meshes = data.map((g, i) => {
       g.setAttribute('phase', phase);
       const key = i === 0 ? 'bark' : family < 2 ? 'plant-shoots' : 'pine_tree_01';
+      const response=i===0?foliage.bark:family<2?foliage.stalk:foliage.needle;
       const map = tiles[key],
         alphaMap = tiles[key + '-alpha'] ?? null;
       const mask = { map, alphaMap, alphaTest: i === 0 ? 0 : family < 2 ? 0.297 : 0.235, side: T.DoubleSide };
@@ -728,11 +774,11 @@ function closeTrees(scene, range) {
       for (const surface of [mat, depth]) {
         surface.customProgramCacheKey = () => key + '-hillside-' + (surface === depth);
         surface.onBeforeCompile = (shader) => {
-          Object.assign(shader.uniforms, air, { radius3D: { value: range } });
+          Object.assign(shader.uniforms, air, { uWoodDetail:detail,uWoodFlex:{value:family>=2?foliage.needle.flex:1} });
           const shadow = surface === depth;
           shader.vertexShader =
-            gustGLSL +
-            'attribute float phase; uniform float radius3D; varying float mix3D; varying vec3 vHillTree;\n' +
+            gustGLSL + plantWindGLSL + woodlandDetailGLSL +
+            'attribute float phase; uniform float uWet,uWoodFlex; varying float mix3D; varying vec3 vHillTree;\n' +
             shader.vertexShader.replace(
               '#include <begin_vertex>',
               `#include <begin_vertex>
@@ -742,18 +788,19 @@ function closeTrees(scene, range) {
           vHillTree=centre+basis*position;
           float weight=smoothstep(.02,1.,position.y);
           vec3 movement=flutter(vHillTree,height*.0108*weight,${i === 0 ? '0.' : '.013*weight'});
+          movement=plantBend(movement,uWoodFlex,uWet,0.);
           vec3 sq=vec3(dot(basis[0],basis[0]),dot(basis[1],basis[1]),dot(basis[2],basis[2]));
           transformed+=transpose(basis)*movement/sq;
           float d=distance(cameraPosition,centre+vec3(0.,height*.5,0.));
-          float edge=radius3D+phase*3.;
+          float edge=woodLimit(height,phase);
           mix3D=${shadow ? '1.' : '1.-smoothstep(edge-8.,edge,d)'};
         `,
             );
           if (shadow) return;
           protectRideView(shader);
           shader.fragmentShader =
-            wetnessGLSL +
-            'uniform float uWet,uSunPower; varying float mix3D; varying vec3 vHillTree;\n' +
+            wetnessGLSL + plantSurfaceGLSL +
+            'uniform float uWet,uSunPower; uniform vec3 uLight,uSunColor; varying float mix3D; varying vec3 vHillTree;\n' +
             shader.fragmentShader
               .replace(
                 '#include <alphatest_fragment>',
@@ -766,13 +813,13 @@ function closeTrees(scene, range) {
            coverage*=smoothstep(.1444,.7744,dot(toLens,toLens));`
            }
            if(coverage<.999&&fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))>=coverage)discard;
-           float water=surfaceWater(vHillTree,uWet);
+           float water=plantFilm(surfaceWater(vHillTree,uWet),${response.retain});
            diffuseColor.rgb*=1.-.23*water;`,
               )
               .replace(
                 '#include <roughnessmap_fragment>',
                 `#include <roughnessmap_fragment>
-           roughnessFactor*=1.-.36*water;`,
+           roughnessFactor=plantRoughness(roughnessFactor,water,${response.wetRoughness});`,
               )
               .replace(
                 '#include <aomap_fragment>',
@@ -780,11 +827,13 @@ function closeTrees(scene, range) {
            float shade=cloudTransmission(vHillTree);
            reflectedLight.directDiffuse*=shade;
            reflectedLight.directSpecular*=shade;
-           ${i === 0 ? '' : 'reflectedLight.indirectDiffuse+=.14*diffuseColor.rgb*shade*uSunPower;'}`,
+           ${i === 0 ? '' : `float glow=plantTranslucence(normal,mat3(viewMatrix)*uLight,uSunPower,${response.scatter});
+           reflectedLight.indirectDiffuse+=diffuseColor.rgb*shade*(.10*uSunPower+glow*uSunColor);`}`,
               );
           if(i){
             leafCoverage(shader,family>=2);
             leafRelief(shader,'.00034*diffuseColor.g');
+            filterLeafGloss(shader);
           }
         };
       }
@@ -800,12 +849,30 @@ function closeTrees(scene, range) {
       scene.add(mesh);
       return mesh;
     });
-    batches.push({ meshes, phase, count: 0, tips: woodlandBoughs(scene,data[1],family,range) });
+    batches.push({ meshes, phase, count: 0, tips: woodlandBoughs(scene,data[1],family,detail) });
   }
-  return (tiles, camera) => {
-    let shadeCount = 0;
+  const extent=92,belts=[],normal=vec();
+  let shadeCount=0;
+  function enqueue(x,y,z,height,spread,index,phase,gain,distance2,slope,foot=y){
+    const limit=woodLimit(detail.value,height,phase);
+    const batch=batches[Math.floor(index/4)];
+    const width=Math.abs(spread)*height;
+    const yaw=(index%4)*1.667+phase*.52;
+    matrix.makeRotationY(yaw).scale(scale.set(width,height,width)).setPosition(point.set(x,y,z));
+    color.setRGB(1+.21*phase,1+.052*phase,1-.146*phase).multiplyScalar(gain);
+    if(distance2>(limit-10)**2)batch.tips.add(matrix,color,phase);
+    if(distance2>=(limit+2)**2||batch.count>=capacity)return;
+    const j=batch.count++;
+    batch.phase.setX(j,phase);
+    shade.add(shadeCount++,x,foot,z,width,height,phase,slope);
+    for(const mesh of batch.meshes){
+      mesh.setMatrixAt(j,matrix);
+      mesh.setColorAt(j,color);
+    }
+  }
+  function update(tiles, camera) {
+    shadeCount=0;
     for (const batch of batches) {batch.count = 0;batch.tips.begin()}
-    const extent = 92;
     for (const group of tiles) {
       const g = group.geometry;
       if (!group.visible || g.boundingSphere.distanceToPoint(camera) > extent) continue;
@@ -819,30 +886,13 @@ function closeTrees(scene, range) {
         const dx = x - camera.x,
           dz = z - camera.z,
           dy = y + height * 0.5 - camera.y;
-        const radius = range + traits[k + 3] * 3 + 1.6;
         const distance2=dx*dx+dy*dy+dz*dz;
         if (distance2 >= extent * extent) continue;
-        const batch = batches[Math.floor(traits[k] / 4)];
-        const width = Math.abs(traits[k + 1]) * height;
-        const yaw = (traits[k] % 4) * 1.667 + traits[k + 3] * 0.52;
-        matrix
-          .makeRotationY(yaw)
-          .scale(scale.set(width, height, width))
-          .setPosition(point.set(x, y, z));
-        color
-          .setRGB(1 + 0.21 * traits[k + 3], 1 + 0.052 * traits[k + 3], 1 - 0.146 * traits[k + 3])
-          .multiplyScalar(traits[k + 2]);
-        if(distance2>(radius-11.4)**2)batch.tips.add(matrix,color,traits[k+3]);
-        if(distance2 >= radius*radius || batch.count>=capacity)continue;
-        const j = batch.count++;
-        batch.phase.setX(j, traits[k + 3]);
-        shade.add(shadeCount++, x, y, z, width, height, traits[k + 3], g.attributes.slopeNormal.array, k);
-        for (const mesh of batch.meshes) {
-          mesh.setMatrixAt(j, matrix);
-          mesh.setColorAt(j, color);
-        }
+        normal.fromArray(g.attributes.slopeNormal.array,k*.75);
+        enqueue(x,y,z,height,traits[k+1],traits[k],traits[k+3],traits[k+2],distance2,normal);
       }
     }
+    for(const belt of belts)belt(camera,enqueue);
     shade.finish(shadeCount);
     for (const { meshes, phase, count, tips } of batches) {
       tips.end();
@@ -855,6 +905,11 @@ function closeTrees(scene, range) {
         mesh.instanceColor.needsUpdate = true;
       }
     }
+  }
+  update.addBelt=(tile,g)=>{
+    belts.push(nearbyBelt(tile,g,extent));
+    return detail;
   };
+  return update;
 }
 

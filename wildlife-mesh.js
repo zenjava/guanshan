@@ -1,6 +1,15 @@
 // 动物表皮和绒毛在骨骼绑定姿态下生成。
 // +X 为前方，Y 为上方。每只动物一套骨骼，一次绘制。
 import * as T from 'three';
+import { air } from './weather.js';
+import { pond } from './wildlife-range.js';
+import { pondLevel } from './wildlife-pond.js';
+import {lion,leopard,croc,predatorMotion} from './wildlife-predators.js';
+import {giraffe,zebra,gazelle,plainsMotion} from './wildlife-plains.js';
+import {elephant,rhino,giantMotion} from './wildlife-giants.js';
+import {deer, ibex, hoofMotion} from './wildlife-hoof.js';
+import {fox, badger, burrowMotion} from './wildlife-burrows.js';
+import {ringneck, quail, grassbirdMotion} from './wildlife-grassbirds.js';
 import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js';
 
 const { sin, cos, PI, abs, sqrt, pow, min, max } = Math;
@@ -13,8 +22,9 @@ function seeded(seed) {
   return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
 }
 
-// 底绒纹理沿毛流无缝拼接。
-// 针毛采用独立的尖细三角面，保留侧光和逆光下的轮廓。
+// Keep the original undercoat in R. The two formerly identical channels
+// carry a crossed wrinkle field and irregular scale relief. One mip chain
+// and sampler serve the entire animal population.
 function undercoat() {
   const n = 256,
     r = seeded(811034),
@@ -37,13 +47,37 @@ function undercoat() {
       }
     }
   }
+  const cells = 9, sites = new Float32Array(2 * cells * cells);
+  for (let i = 0; i < sites.length; i++) sites[i] = 0.21 + r() * 0.58;
+  function pebble(x, y) {
+    let a = 10, b = 10;
+    const x0 = Math.floor(x), y0 = Math.floor(y);
+    for (let i = x0 - 1; i <= x0 + 1; i++) for (let j = y0 - 1; j <= y0 + 1; j++) {
+      const p = 2 * (((i + cells) % cells) + cells * ((j + cells) % cells));
+      const u = x - i - sites[p], v = y - j - sites[p + 1];
+      const d = u * u + v * v;
+      if (d < a) { b = a; a = d; }
+      else if (d < b) b = d;
+    }
+    // Rounded tops with a dark, narrow joint instead of a binary cell edge.
+    return 0.14 + 0.45 * smoothstep(sqrt(b) - sqrt(a), 0.017, 0.187) + 0.235 * (1 - smoothstep(a, 0, 0.45));
+  }
+  const mean = new T.Vector3();
   for (let i = 0; i < buf.length; i++) {
-    const k = 4 * i,
-      c = clamp(buf[i] * 255, 74, 255);
-    pixels[k] = pixels[k + 1] = pixels[k + 2] = c;
+    const k = 4 * i, x = tau * (i % n) / n, y = tau * Math.floor(i / n) / n;
+    const u = x + 0.063 * sin(2 * y + 0.75 * cos(4 * x)) + 0.021 * cos(8 * y + 3 * x);
+    const v = y + 0.071 * cos(3 * x + sin(y)) + 0.016 * sin(7 * x + 4 * y);
+    const fold = (0.5 + 0.5 * sin(8 * u + 0.51 * sin(y * 3))) ** 11;
+    const cross = (0.5 + 0.5 * cos(13 * v - 2 * u + sin(x * 7))) ** 9;
+    const wrinkle = 0.671 - fold * (0.39 + 0.09 * cos(y * 2)) - 0.18 * cross;
+    pixels[k] = clamp(buf[i] * 255, 74, 255);
+    pixels[k + 1] = 255 * (wrinkle + 0.049 * (r() - 0.5));
+    pixels[k + 2] = 255 * (pebble(u * cells / tau, v * cells / tau) + 0.069 * (r() - 0.5));
     pixels[k + 3] = 255;
+    mean.x += pixels[k]; mean.y += pixels[k + 1]; mean.z += pixels[k + 2];
   }
   const texture = new T.DataTexture(pixels, n, n);
+  texture.userData.mean = mean.multiplyScalar(1 / (255 * n * n));
   texture.wrapS = texture.wrapT = T.RepeatWrapping;
   texture.generateMipmaps = true;
   texture.minFilter = T.LinearMipmapLinearFilter;
@@ -52,17 +86,200 @@ function undercoat() {
   texture.needsUpdate = true;
   return texture;
 }
+
+// Per loft, store material kind, tile size (m), physical roughness and
+// peak-to-valley displacement (m). The final two values affect light only.
+const pelt = {
+  elephant: [2, 0.829, 0.795, 0.0076],
+  rhino: [2, 0.541, 0.738, 0.0049],
+  croc: [3, 0.42, 0.484, 0.0037],
+  zebra: [1, 0.146, 0.606, 0.00039],
+  giraffe: [1, 0.179, 0.667, 0.00054],
+  gazelle: [1, 0.137, 0.617, 0.00039],
+  lion: [1, 0.235, 0.699, 0.00071],
+  leopard: [1, 0.171, 0.627, 0.00051],
+  pig: [1, 0.243, 0.763, 0.00091],
+  badger: [1, 0.17, 0.719, 0.00058],
+  fox: [1, 0.183, 0.716, 0.00061],
+  ringneck: [1, 0.122, 0.568, 0.00031],
+  quail: [1, 0.109, 0.659, 0.0003],
+};
+const shortFur = [1, 0.157, 0.704, 0.0005], iris = [0, 0.053, 0.225, 0];
+const muzzle = [0, 0.085, 0.379, 0], horn = [0, 0.195, 0.527, 0];
+const guardHair = [0, 0.14, 0.763, 0], mane = [1, 0.321, 0.745, 0.0011];
+function finishFor(id, rows, bind, hair) {
+  const first = rows[0], last = rows.at(-1);
+  const bone = bind.name || '';
+  if (/^(eye|glance|gaze|pupil)/.test(bone)) return iris;
+  if (/^(nostril|nose)/.test(bone)) return muzzle;
+  if (id === 'elephant' && bone === 'head' && last[0] > 3.2) return horn;
+  if (id === 'rhino' && bone === 'head' && first[0] > 2.1 && last[1] > 1.61) return horn;
+  if (id === 'lion' && typeof hair === 'number' && abs(hair) > 0.054) return mane;
+  // The original village residents bind the smaller eye and muzzle parts
+  // to the skull itself. Avoid painting long coat fibres across those parts.
+  if (bone === 'head' && !hair) {
+    const size = id === 'pig' || id === 'lion' || id === 'leopard' ? 0.046 : 0.018;
+    if (rows.every(row => max(row[3], row[4]) < size)) return muzzle;
+  }
+  return pelt[id] || shortFur;
+}
+
+// Stripes, rosettes and spots are part of the vertex dye, not the texture.
+// Bake one low-pass copy per shared patterned mesh. Filter across the seam
+// but never between different lofts (for example an eye and its socket).
+const patterned = new Set(['zebra', 'leopard', 'giraffe', 'deer']);
+function filterDye(id, src, dst, first, seg, count, length) {
+  if (count < 24 || length < 0.24) return;
+  const cycles = id === 'zebra' ? (count > 70 ? 12.4 : 7.3) :
+    id === 'giraffe' ? (count < 32 ? 4.34 : 8) : 10;
+  const period = Math.round(clamp(length / cycles, 0.035, 0.45) * (255 / 0.45));
+  const rows = clamp(Math.round(count * 0.6 / cycles), 2, 5);
+  const around = id === 'zebra' ? 1 : 2;
+  const row = seg + 1;
+  for (let i = 0; i <= count; i++) for (let j = 0; j <= seg; j++) {
+    let red = 0, green = 0, blue = 0, sum = 0;
+    for (let m = -rows; m <= rows; m++) {
+      const base = first + clamp(i + m, 0, count) * row;
+      const weight = 1 - 0.74 * (m / rows) ** 2;
+      for (let k = -around; k <= around; k++) {
+        const from = 3 * (base + (seg + j + k) % seg), w = weight * (1 - 0.36 * abs(k));
+        red += src[from] * w; green += src[from + 1] * w; blue += src[from + 2] * w;
+        sum += w;
+      }
+    }
+    const to = 4 * (first + i * row + j);
+    dst[to] = min(255, Math.round(red * 255 / sum));
+    dst[to + 1] = min(255, Math.round(green * 255 / sum));
+    dst[to + 2] = min(255, Math.round(blue * 255 / sum));
+    dst[to + 3] = period;
+  }
+}
+
+const hideVaryings = `
+varying vec3 vCoatPosition;
+varying vec3 vCoatAxis;
+varying vec4 vCoatFinish;
+varying vec4 vCoatPattern;
+`;
+
+// Project in bind space before skinning. The coordinates move with the
+// vertices; the lighting basis below comes from the current deformed skin.
+// A vertical section (a leg, for example) turns the grain along its length.
+const hideVertex = `
+  bool coatVertical = mod(coatFinish.x, 8.) >= 4.;
+  vCoatPosition = coatVertical ? position.yxz : position;
+  vec3 coatAxis = coatVertical ? normal.yxz : normal;
+  vCoatAxis = coatAxis * coatAxis;
+  vCoatFinish = coatFinish * vec4(1., 1./255., 1./255., .00003);
+  vCoatFinish.x = mod(coatFinish.x, 4.);
+  vCoatPattern = coatFinish.x >= 8. ? coatPattern : vec4(0.);
+`;
+// Only the water film uses the current world position. A swimming animal
+// carries its scale relief through the surface without sliding the pattern.
+const hideImmersion = `
+  if (vCoatFinish.x > 2.5) {
+    vec3 animalWorld = (modelMatrix * vec4(transformed, 1.)).xyz;
+    vec2 radial = (animalWorld.xz - coatPond.xy) * coatPond.zw;
+    float film = (1. - smoothstep(.025, .205, animalWorld.y - coatLevel))
+               * (1. - smoothstep(.9025, 1.21, dot(radial, radial)));
+    vCoatFinish.z = mix(vCoatFinish.z, .313, film);
+  }
+`;
+const hideFragment = `
+uniform vec3 coatMean;
+uniform float coatWet;
+vec3 coatSurface(vec3 p, vec3 dx, vec3 dy, vec3 w) {
+  return textureGrad(map, p.yz, dx.yz, dy.yz).rgb * w.x
+       + textureGrad(map, p.xz, dx.xz, dy.xz).rgb * w.y
+       + textureGrad(map, p.xy, dx.xy, dy.xy).rgb * w.z - coatMean;
+}
+`;
+const sampleCoat = `
+  float coatScale = vCoatFinish.y;
+  vec3 coatUV = vCoatPosition / coatScale;
+  vec3 coatDx = dFdx(coatUV), coatDy = dFdy(coatUV);
+  float coatPixel = sqrt(max(dot(coatDx, coatDx), dot(coatDy, coatDy)));
+  vec3 coatWeight = vCoatAxis * vCoatAxis;
+  coatWeight /= max(.00001, dot(coatWeight, vec3(1.)));
+  float coatHide = step(1.5, vCoatFinish.x);
+  float coatScales = step(2.5, vCoatFinish.x);
+  float coatVisible = 1. - smoothstep(.004 + .005 * coatHide, .026 + .016 * coatHide, coatPixel);
+  vec3 coatTexel = vec3(0.);
+  float coatGrain = 0.;
+  if (coatVisible > .001 && vCoatFinish.x > .5) {
+    coatTexel = coatSurface(coatUV, coatDx, coatDy, coatWeight);
+    if (coatHide > .5 && coatPixel < .012) {
+      vec3 fine = coatSurface(3.73 * coatUV + vec3(.53,.17,.71), 3.73 * coatDx, 3.73 * coatDy, coatWeight);
+      coatGrain = fine.b * (1. - smoothstep(.004, .012, coatPixel));
+    }
+  }
+  float coatFolds = mix(.78 * coatTexel.g + .44 * coatTexel.b, .93 * coatTexel.b + .13 * coatTexel.g, coatScales);
+  float coatHeight = mix(coatTexel.r, coatFolds + .164 * coatGrain, coatHide) * vCoatFinish.w;
+  float coatTone = mix(coatTexel.r, .31 * coatFolds + .11 * coatGrain, coatHide);
+  diffuseColor.rgb *= coatMean.r + coatVisible * coatTone;
+  float coatMoisture = clamp(coatWet, 0., 1.);
+`;
+const filteredDye = `
+  vec3 undyedCoat = diffuseColor.rgb;
+  #include <color_fragment>
+  #ifdef USE_COLOR
+    float coatBand = .45 * vCoatPattern.a;
+    float coatBlur = smoothstep(.119, .502, coatPixel * coatScale / max(.001, coatBand));
+    diffuseColor.rgb = mix(diffuseColor.rgb, undyedCoat * vCoatPattern.rgb, coatBlur * step(.003, coatBand));
+  #endif
+`;
+
+// Keep Three's direct lighting, shadow lookups and view-dependent GGX.
+// Use the gradient of the height in metres rather than a UV tangent frame
+// stretched around the ends of the muzzle. Unresolved relief becomes matte.
+const hideNormal = `
+  {
+    vec3 du = dFdx(-vViewPosition), dv = dFdy(-vViewPosition);
+    vec3 xAxis = cross(dv, normal), yAxis = cross(normal, du);
+    float area = dot(du, xAxis);
+    vec3 slope = dFdx(coatHeight) * xAxis + dFdy(coatHeight) * yAxis;
+    normal = normalize(normal - sign(area) * coatVisible * slope / max(abs(area), 3.1 * length(slope) + 1.e-12));
+    float microRoughness = vCoatFinish.z - coatMoisture * (.21 * vCoatFinish.z + .04 * coatHide);
+    microRoughness -= coatTone * .16 * coatVisible;
+    roughnessFactor = mix(max(microRoughness, .64), clamp(microRoughness, .196, .917), coatVisible);
+  }
+`;
+
+// A class retains these hooks when a respawning animal clones its material
+// for a translucent fade. No depth material or silhouette is displaced.
+class WildlifeSkin extends T.MeshStandardMaterial {
+  constructor(options) {
+    super(options);
+    this.defaultAttributeValues = { coatPattern: [0, 0, 0, 0] };
+  }
+  customProgramCacheKey() { return 'guanshan-wildlife-coat-3'; }
+  onBeforeCompile(shader) {
+    shader.uniforms.coatWet = air.uWet;
+    shader.uniforms.coatPond = { value: new T.Vector4(pond.x, pond.z, 1 / pond.rx, 1 / pond.rz) };
+    shader.uniforms.coatLevel = { value: pondLevel() };
+    shader.uniforms.coatMean = { value: this.map.userData.mean };
+    shader.vertexShader = 'attribute vec4 coatFinish, coatPattern; uniform vec4 coatPond; uniform float coatLevel;\n' +
+      hideVaryings + shader.vertexShader
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + hideVertex)
+        .replace('#include <skinning_vertex>', '#include <skinning_vertex>\n' + hideImmersion);
+    shader.fragmentShader = hideVaryings + shader.fragmentShader
+      .replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\n' + hideFragment)
+      .replace('#include <map_fragment>', sampleCoat)
+      .replace('#include <color_fragment>', filteredDye)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + hideNormal);
+  }
+}
 let skin;
 function material() {
   if (!skin) {
-    skin = new T.MeshStandardMaterial({
+    skin = new WildlifeSkin({
       map: undercoat(),
       roughness: 0.83,
       metalness: 0,
       vertexColors: true,
       side: T.DoubleSide,
     });
-    skin.name = '山野 · 皮毛与羽衣';
+    skin.name = '山野 · 皮毛、厚皮与湿鳞';
   }
   return skin;
 }
@@ -71,6 +288,8 @@ function author(id, seed) {
     v = [],
     n = [],
     c = [],
+    coat = [],
+    pattern = patterned.has(id) ? [] : null,
     k = [],
     w = [],
     ix = [],
@@ -89,7 +308,7 @@ function author(id, seed) {
     bones.push(b);
     return b;
   };
-  function put(q, normal, color, s, t, A, B, blend) {
+  function put(q, normal, color, s, t, A, B, blend, finish, vertical = false, source = -1) {
     p.push(q.x, q.y, q.z);
     n.push(normal.x, normal.y, normal.z);
     const lum = 1.09;
@@ -97,6 +316,13 @@ function author(id, seed) {
     v.push(s, t);
     k.push(A.number, B.number, 0, 0);
     w.push(1 - blend, blend, 0, 0);
+    coat.push(finish[0] + (vertical ? 4 : 0) + (pattern ? 8 : 0), Math.round(finish[1] * 255),
+      Math.round(finish[2] * 255), Math.round(finish[3] / 0.00003));
+    if (pattern) {
+      const i = source * 4;
+      if (source < 0) pattern.push(0, 0, 0, 0);
+      else pattern.push(pattern[i], pattern[i + 1], pattern[i + 2], pattern[i + 3]);
+    }
   }
   // 截面数组 [x,y,z,垂直半径,横向半径]，单位为米。
   // 局部横截面沿脊线平移并随弯曲方向调整。
@@ -107,6 +333,8 @@ function author(id, seed) {
     { seg = 16, steps = 2, hair = 0, fuzz = 0.8, twist = 0, up = vec(0, 0, 1), uv = 0.15 } = {},
   ) {
     const count = (rows.length - 1) * steps;
+    const finish = finishFor(id, rows, bind, hair);
+    const vertical = abs(rows.at(-1)[1] - rows[0][1]) > abs(rows.at(-1)[0] - rows[0][0]);
     const sections = [];
     for (let i = 0; i < count; i++) {
       const r = (i / steps) | 0,
@@ -164,13 +392,14 @@ function author(id, seed) {
         const color = typeof dye === 'function' ? dye(t, ca, sa, point, a) : C(dye);
         const exposure = 0.83 + 0.17 * normal.y;
         color.multiplyScalar(exposure);
-        put(point, normal, color, u / uv, (2 * j) / seg, A, other, blend);
+        put(point, normal, color, u / uv, (2 * j) / seg, A, other, blend, finish, vertical);
         if (i < count && j < seg) {
           const h = base + i * (seg + 1) + j;
           ix.push(h, h + 1, h + seg + 1, h + seg + 1, h + 1, h + seg + 2);
         }
       }
     }
+    if (pattern) filterDye(id, c, pattern, base, seg, count, u);
     if (!hair) return;
     const A = vec(),
       D = vec(),
@@ -212,9 +441,9 @@ function author(id, seed) {
         P.addScaledVector(TT, size * 0.88)
           .addScaledVector(NN, abs(size) * (0.14 + rng() * 0.44))
           .addScaledVector(SS, size * (rng() - 0.5) * 0.4);
-        put(D, NN, clr, 0.1, 0.25, B, G, W);
-        put(E, NN, clr, 0.1, 0.26, B, G, W);
-        put(P, NN, clr.multiplyScalar(1.13), 0.3, 0.255, B, G, W);
+        put(D, NN, clr, 0.1, 0.25, B, G, W, guardHair, false, a);
+        put(E, NN, clr, 0.1, 0.26, B, G, W, guardHair, false, a);
+        put(P, NN, clr.multiplyScalar(1.13), 0.3, 0.255, B, G, W, guardHair, false, a);
         ix.push(first, first + 1, first + 2);
       }
   }
@@ -243,6 +472,8 @@ function author(id, seed) {
       geom.setAttribute(name, new T.Float32BufferAttribute(data, size));
     }
     geom.setAttribute('skinIndex', new T.Uint16BufferAttribute(k, 4));
+    geom.setAttribute('coatFinish', new T.Uint8BufferAttribute(coat, 4));
+    if (pattern) geom.setAttribute('coatPattern', new T.Uint8BufferAttribute(pattern, 4, true));
     geom.setIndex(ix);
     const mesh = new T.SkinnedMesh(geom, material());
     mesh.name = id;
@@ -1022,7 +1253,8 @@ function squirrel(g) {
     { seg: 25, steps: 6, hair: 0.026, fuzz: 1 },
   );
 }
-const types = { pig, hare, cat, hen, squirrel };
+const types = { pig, hare, cat, hen, squirrel, deer, ibex, fox, badger, ringneck, quail, elephant, lion, leopard, giraffe, zebra, gazelle, rhino, croc };
+const motion = {...hoofMotion, ...burrowMotion, ...grassbirdMotion, ...giantMotion, ...predatorMotion, ...plainsMotion};
 const prefabs = new Map();
 // 每条支撑腿用矢状面内的两段关节链求解。
 // 以实际位移决定相位，脚掌在支撑期等距向后移动。
@@ -1080,6 +1312,12 @@ export function makeAnimal(id) {
     prefabs.set(id, mesh);
   }
   const rig = cloneRig(prefabs.get(id));
+  // Folded wings and a coiled trunk can extend beyond the bind pose.
+  const minimum={ringneck:1.34,quail:.62,giraffe:5.2,elephant:5,rhino:3.4,croc:3.1}[id];
+  if(minimum){
+    rig.boundingSphere = (rig.boundingSphere||rig.geometry.boundingSphere).clone();
+    rig.boundingSphere.radius=max(minimum,rig.boundingSphere.radius);
+  }
   const joints = Object.fromEntries(rig.skeleton.bones.map((b) => [b.name, b]));
   const root = new T.Group();
   root.add(rig);
@@ -1087,7 +1325,26 @@ export function makeAnimal(id) {
     contact = vec();
   const body = joints.spine,
     head = joints.head;
-  const stride = { pig: 0.726, cat: 0.283, hen: 0.212, hare: 0.77, squirrel: 0.48 }[id];
+  const external=motion[id];
+  const stride = external?.stride ?? { pig: 0.726, cat: 0.283, hen: 0.212, hare: 0.77, squirrel: 0.48 }[id];
+  // Calibrate in rig space, before the root's incline and world transform.
+  // Re-use the same extremal samples across all instances of each geometry.
+  function groundFeet(lift) {
+    rig.updateMatrixWorld(true);
+    let low=Infinity;
+    for(const i of sole) low=min(low,rig.getVertexPosition(i,contact).y);
+    if(Number.isFinite(low)) body.position.y+=clamp(lift-low,-.047,.047);
+    return lift;
+  }
+  if(external) {
+    const state={joints,stride,placeFeet};
+    return { root,rig,stride,pose(t,phase,speed,alert,feed,strike=0,swim=0) {
+      state.strike=strike;state.swim=swim;
+      state.t=t;state.phase=phase;state.speed=speed;state.alert=alert;state.feed=feed;
+      const lift=external.pose(state);
+      return lift>.045||swim>.05?lift:groundFeet(lift);
+    }};
+  }
   // 步态由实际位移驱动。野兔先收拢双后腿，再同时蹬伸。
   // 其余动物采用交替迈步。
   function pose(t, phase, speed, alert, feed, dy, bank) {
@@ -1155,14 +1412,7 @@ export function makeAnimal(id) {
     }
     if (id === 'hen') tail.rotation.z = 0.14 * sin(t * 2.36) + 0.1 * move;
     if (id === 'pig') tail.rotation.y += 0.25 * sin(t * 5.11);
-    rig.updateMatrixWorld(true);
-    let low = Infinity;
-    for (const i of sole) {
-      const p = rig.getVertexPosition(i, contact);
-      if (p.y < low) low = p.y;
-    }
-    if (Number.isFinite(low)) body.position.y += clamp(0.114 * hop - low, -0.047, 0.047);
-    return hop * 0.114;
+    return groundFeet(hop * .114);
   }
   return { root, rig, stride, pose };
 }

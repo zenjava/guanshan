@@ -1,3 +1,4 @@
+import {recordPlant,samplePlant} from './flora/catalogue.js';
 import * as T from 'three';
 import {heritageTerrain,heritageOccupied} from './heritage-ground.js';
 import {chengqiTerrain} from './chengqi.js';
@@ -49,21 +50,44 @@ export let birds;
 let treeTick;
 const orchard = [];
 function shadeTree(x, y, z, h, soil=ground) {
+  recordPlant('shade');samplePlant('shade',x,y,z,h);
   const meshes=addTree(x,y,z,h,orchard.length,soil);
   orchard.push({x,z,meshes});
 }
-export function garden() {
+// Offline mesh exporters consume the same ordered operations synchronously.
+export function garden(step,elevation) {
+  const build=gardenStages(elevation);
+  if(step)return run();
+  for(let state;;){
+    state=build.next();
+    if(state.done)return state.value;
+  }
+  async function run(){
+    for(let state;;){
+      state=build.next();
+      if(state.done)return state.value;
+      await step(...state.value);
+    }
+  }
+}
+function* gardenStages(elevation) {
 
   nursery();
 
-  hillside();
-  landscape();
+  hillside(elevation);
+  yield ['hillside',.74,'正在搭建街巷与古厝'];
+  yield* landscape();
+  yield ['plots',.768,'正在铺设山林与田野'];
   mountains(scene,ground);
+  yield ['ridges',.775];
   buildVillageRoads({ground});origin();flush();
   const lily=buildWatercourse(scene,ground);
+  yield ['watercourse',.78];
   treeTick=woodland(scene,ground);
+  yield ['forest',.787];
   birds=createBirds(scene,ground);
   villagePlants(ground);
+  yield ['courtyards',.796];
   conifers(ground);
   finishPlanting();
   flush();
@@ -264,15 +288,29 @@ export function walkingPose(s) {
   p.y += 1.63;
   return [p, v];
 }
-function hillside() {
-  const vertex = (x, z) => [x, ground(x, z), z];
-  for (let x = -154; x < 154; x += 2)
-    for (let z = -154; z < 154; z += 2) {
+// These heights are independent of materials, plant placement and the
+// random sequence. Preserve double precision through the face writer.
+export async function sampleGround(step){
+  const elevation=new Float64Array(155*155);
+  for(let j=0;j<155;j++){
+    for(let i=0;i<155;i++)elevation[j*155+i]=ground(j*2-154,i*2-154);
+    if((j&7)===7)await step();
+  }
+  return elevation;
+}
+function hillside(elevation) {
+  // Each grid corner is shared by up to four quads. Keep two rows of
+  // samples rather than evaluating the entire terrain chain four times.
+  const column = x => Array.from({length:155},(_,i)=>{
+    const z=i*2-154;
+    return [x,elevation?elevation[((x+154)/2)*155+i]:ground(x,z),z];
+  });
+  let left=column(-154);
+  for (let x = -154; x < 154; x += 2){
+    const right=column(x+2);
+    for (let z = -154, i=0; z < 154; z += 2,i++) {
       quad(
-        vertex(x, z),
-        vertex(x + 2, z),
-        vertex(x + 2, z + 2),
-        vertex(x, z + 2),
+        left[i],right[i],right[i+1],left[i+1],
         0xb6cf95,
         'field',
         0.166,
@@ -281,6 +319,8 @@ function hillside() {
         z / 12,
       );
     }
+    left=right;
+  }
   path(road, 2.91);
   path(
     [
@@ -324,15 +364,18 @@ function hillside() {
   path([[26.506,24],[30.216,23.117],[34.441,22.94],[42.981,20.678],[52.13,17.766]],2.313);
   flush();
 }
-function landscape() {
+function* landscape() {
   buildValley({ground,creek,terrace,road,plan,path});origin();flush();
+  yield ['valley',.748];
   buildCourt({ground});
   origin();flush();
   buildSchoolyard({ground});
   origin();flush();
-  buildHeritage({ground});
+  yield ['schoolyard',.753];
+  yield* buildHeritage({ground});
   buildHeritageNeighbors({ground});
   origin();flush();
+  yield ['houses',.761];
   buildLeftbank({ground});
   buildNeighbor({ground});
   flush();

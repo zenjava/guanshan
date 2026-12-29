@@ -267,7 +267,7 @@ function courtyard(h){
  for(let j=0;j<7;j++)grille((j-3)*(h.w-annex-2.3)/7-shift,2.31,.027,.57,.726);
  place(h);rails(h,p);
 }
-export function buildHeritage({ground}){
+export function* buildHeritage({ground}){
  panels();
  // Spatial batches let the shadow frustum cull distant villages as a unit.
  for(const group of [['H06'],['H01','H02','H10'],['H03','H04','H05','H19'],['H07','H08','H15'],
@@ -285,5 +285,6 @@ export function buildHeritage({ground}){
     origin();markDeck();
   }
   flush();
+  yield ['court-'+group[0]];
  }
 }

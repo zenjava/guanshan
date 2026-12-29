@@ -3,7 +3,8 @@ import { protectRideView } from './rides-view.js';
 import { tiles } from './surfaces.js';
 import { air, gustGLSL, wetnessGLSL } from './weather.js';
 import { scene, V } from './model.js';
-import {leafCoverage,leafRelief} from './plant-optics.js';
+import {leafCoverage,leafRelief,leafWaterGLSL,leafGrainGLSL,filterLeafGloss} from './plant-optics.js';
+import {plantWindGLSL,plantSurfaceGLSL,foliage} from './plant-response.js';
 
 // Tree Small 02 & Island Tree 01, Poly Haven CC0. Keep the scanned trunks and
 // the shape of each crown. Reconstruct a connected shoot system from the canopy
@@ -329,22 +330,28 @@ const bladeCode = `
   float rib=(1.-smoothstep(.004,.009+axial,centre))*min(1.,.016/axial);
   float phase=(y-.263*centre-.183*s*s)*(6.5+1.9*r)+r*.63+.19*sign(s);
   float edge=max(fwidth(phase),.0005);
-  float vein=(1.-smoothstep(.013,.021+edge,abs(fract(phase+.5)-.5)))*min(1.,.03/edge)*(1.-smoothstep(.227,.49,centre));
-  float detail=max(rib*.6,vein*.88);
+  float vein=(1.-smoothstep(.013,.021+edge,abs(fract(phase+.5)-.5)))*min(1.,.03/edge)*
+    (1.-smoothstep(.24,.81,edge))*(1.-smoothstep(.227,.49,centre));
+  float finePhase=phase*3.1+centre*9.6-.46*y+.2*r;
+  float grainPx=max(fwidth(finePhase),.0003);
+  float fork=(1.-smoothstep(.013,.034+grainPx*.42,abs(fract(finePhase+.5)-.5)))*
+    min(1.,.058/grainPx)*(1.-smoothstep(.22,.64,grainPx))*smoothstep(.021,.1,centre);
+  float detail=max(rib*.65,vein*.86)+.19*fork;
   float translucency=gl_FrontFacing?.77:1.;
   vec3 natural=diffuseColor.rgb;
   // The atlas has a black gutter. Compensate lost colour at mip boundaries.
   natural/=max(.49,pow(bladeOpacity,.79));
   // Add fine wax mottling only where the blade projects to enough pixels.
-  float closeView=1.-smoothstep(.015,.065,axial);
+  float bladePixel=max(axial,1.91*fwidth(y));
+  float closeView=1.-smoothstep(.0034,.021,bladePixel);
+  float pores=0.;
   if(closeView>.001){
-    vec2 lattice=floor(vec2(s,y)*vec2(124.,237.))+floor(r*109.)*vec2(8.,2.);
-    vec3 v=fract(lattice.xyx*vec3(.11369,.13787,.17717));
-    v+=dot(v,v.yzx+19.19);
-    float pores=fract((v.x+v.y)*v.z);
-    natural*=1.+(pores-.48)*.135*closeView;
+    vec2 lattice=vec2(s,y)*vec2(124.,237.)+floor(r*109.)*vec2(8.,2.);
+    pores=leafGrain(lattice,124.*bladePixel);
+    float mottle=leafGrain(lattice*.282+vec2(19.,4.),35.*bladePixel);
+    natural*=1.+(.182*pores+.086*mottle)*closeView;
     natural=mix(natural,vec3(.041,.029,.014),
-      (1.-smoothstep(.016,.29,abs(r-.29)))*smoothstep(.966,.998,pores)*.46*closeView);
+      (1.-smoothstep(.016,.29,abs(r-.29)))*smoothstep(.309,.457,pores)*.46*closeView);
   }
   float lum=dot(natural,vec3(.24,.67,.09));
   natural=mix(natural,vec3(lum),.063);
@@ -373,18 +380,22 @@ function barkShader(shader, isTrunk) {
       float grain=clamp(.54+3.27*dot(rind,vec3(.37,.52,.11)),.57,1.45);
       diffuseColor.rgb*=mix(1.,grain,.65*closeup);
       diffuseColor.rgb=mix(diffuseColor.rgb,lichen*vec3(.55,.704,.49),flake*closeup*.36);
+      // Raise the plates and moss, using the already fetched colour tiles.
+      // Model-space coordinates keep the relief fixed under changing wind.
+      barkHeight=closeup*(.0023*(grain-1.)+.0012*flake);
     }
   `
       : '';
   shader.fragmentShader =
-    wetnessGLSL +
+    wetnessGLSL +plantSurfaceGLSL+
     'varying vec4 vTree;uniform float uWet;uniform sampler2D uRind,uLichen;\n' +
     shader.fragmentShader
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-      float film=surfaceWater(vTree.xyz,uWet);
+      float film=plantFilm(surfaceWater(vTree.xyz,uWet),${foliage.bark.retain});
       float wash=1.-smoothstep(.02,1.38,vTree.w);
+      float barkHeight=0.;
       ${detail}
       diffuseColor.rgb*=mix(vec3(1.),vec3(.725,.739,.62),wash)*(1.-film*.325);
     `,
@@ -392,7 +403,8 @@ function barkShader(shader, isTrunk) {
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-      roughnessFactor=clamp(roughnessFactor-.38*film,.49,.998);
+      roughnessFactor=plantRoughness(roughnessFactor,film,${foliage.bark.wetRoughness});
+      roughnessFactor=min(.998,roughnessFactor+clamp(barkHeight*47.,-.04,.1));
     `,
       )
       .replace(
@@ -403,6 +415,7 @@ function barkShader(shader, isTrunk) {
       reflectedLight.directSpecular*=lightLevel*(.69+.23*film);
     `,
       );
+  if(detail)leafRelief(shader,'barkHeight');
 }
 
 function treeMotion(shader, isLeaf, isDepth, isTrunk) {
@@ -421,7 +434,7 @@ function treeMotion(shader, isLeaf, isDepth, isTrunk) {
     mat3 m=mat3(modelMatrix);
     vec3 scaleSq=vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2]));
     vec3 wave=flutter(pTree,.107*heightWeight,${isLeaf ? '.016*blade.y' : '.0'});
-    transformed+=transpose(m)*wave/scaleSq;
+    transformed+=transpose(m)*plantBend(wave,1.,uWet,0.)/scaleSq;
     ${isDepth ? '' : 'vTree=vec4(pTree,pTree.y-modelMatrix[3].y);'}
     ${isLeaf && !isDepth ? 'vBlade=blade;vTone=variation;' : ''}
   `;
@@ -430,7 +443,7 @@ function treeMotion(shader, isLeaf, isDepth, isTrunk) {
     (isDepth ? '' : 'varying vec4 vTree;\n');
   shader.vertexShader =
     prefix +
-    gustGLSL +
+    gustGLSL + plantWindGLSL + 'uniform float uWet;\n' +
     '\n' +
     shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + motion);
   if (isDepth) return;
@@ -440,7 +453,7 @@ function treeMotion(shader, isLeaf, isDepth, isTrunk) {
     return;
   }
   shader.fragmentShader =
-    wetnessGLSL +
+    wetnessGLSL +plantSurfaceGLSL+leafWaterGLSL+leafGrainGLSL+
     'varying vec3 vBlade,vTone;varying vec4 vTree;uniform vec3 uLight;uniform float uSunPower,uWet;\n' +
     shader.fragmentShader
       .replace(
@@ -448,7 +461,8 @@ function treeMotion(shader, isLeaf, isDepth, isTrunk) {
         `float bladeOpacity=diffuseColor.a;\n#include <alphatest_fragment>\n` +
           bladeCode +
           `
-     float moisture=surfaceWater(vTree.xyz,uWet);
+     float moisture=plantFilm(surfaceWater(vTree.xyz,uWet),.95);
+     float dew=leafBeads(vBlade.xy*vec2(14.,29.)+vBlade.z*311.,moisture);
      vec3 cultivar=vec3(.94+.213*vTone.x,.987+.156*vTone.y,.972-.198*vTone.x);
      natural*=cultivar*(1.-.169*moisture);
      diffuseColor.rgb=natural;
@@ -457,7 +471,9 @@ function treeMotion(shader, isLeaf, isDepth, isTrunk) {
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-     roughnessFactor=clamp(.674+.114*r+.071*detail-.226*moisture,.36,.9);
+     float cuticle=(1.-smoothstep(.007,.09,bladePixel))*(.079+.043*y-.105*pores);
+     roughnessFactor=plantRoughness(.515+.128*r+.08*detail+.115*float(!gl_FrontFacing)-cuticle,moisture,.275);
+     roughnessFactor=mix(roughnessFactor,.16,dew);
    `,
       )
       .replace(
@@ -465,17 +481,18 @@ function treeMotion(shader, isLeaf, isDepth, isTrunk) {
         `#include <aomap_fragment>
        vec3 sunDir=(viewMatrix*vec4(uLight,0.)).xyz;
        float glow=pow(max(0.,dot(normalize(vViewPosition),-sunDir)),4.);
-       float through=max(0.,dot(-normal,sunDir));
+       float through=plantTranslucence(normal,sunDir,uSunPower,.36);
        float sunlit=cloudTransmission(vTree.xyz);
-       reflectedLight.directDiffuse+=natural*vec3(1.11,1.,.58)*uSunPower*translucency*
-          (.041+.31*through+.625*glow)*(1.-detail*.52);
+       reflectedLight.directDiffuse+=natural*vec3(1.11,1.,.58)*translucency*
+          (through+uSunPower*(.041+.625*glow))*(1.-detail*.52);
        reflectedLight.directDiffuse*=sunlit;
-       reflectedLight.directSpecular*=(.44+.32*moisture)*sunlit;
-       reflectedLight.indirectSpecular*=.56+.26*moisture;
+       reflectedLight.directSpecular*=(.59+.194*float(gl_FrontFacing)+.16*moisture)*sunlit;
+       reflectedLight.indirectSpecular*=.64+.185*moisture;
     `,
       );
   leafCoverage(shader);
-  leafRelief(shader,'(.00026*rib+.00013*vein)*(gl_FrontFacing?1.:-1.)');
+  leafRelief(shader,'(.00026*rib+.00013*vein+.000064*fork+.000029*pores)*(gl_FrontFacing?1.:-1.)+.00061*dew');
+  filterLeafGloss(shader);
 }
 function library(name) {
   const data = tiles[name],

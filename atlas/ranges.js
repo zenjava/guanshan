@@ -58,7 +58,7 @@ function sampleMount(p,u,v,rock){
 let run;
 export function snowSurvey(){return run??=createSnowRoute()}
 const temp={};
-function snowy(u,v,rock,out,end){
+function snowy(u,v,rock,out,end,spine){
   const survey=snowSurvey();
   const ground=survey.ground(u,v,temp,true);
   const back=max(0,v-21,end-v-57);
@@ -71,7 +71,6 @@ function snowy(u,v,rock,out,end){
   // The centreline is just the head of a valley. Give the upper flanks a
   // much wider spread, with eroded elongated spurs running out to the foot.
   // The old constant-width rim made the entire 4.6 km run a raised slab.
-  const spine=survey.valley(0,min(0,max(end,v)));
   const high=S(spine,0,1350);
   const folded=abs(u)-48+51*sin(v*.0046)+27*cos(v*.0084);
   const across=max(0,folded);
@@ -197,18 +196,24 @@ function snowRows(end){
   }
   return z;
 }
-function buildTile(p,world){
+async function sampleTile(p,step){
   const snow=p===ridge,gate=p===cavern;
   const limit=gate?358:p.kind===3?904:p.kind===1?1190:1034;
   const x=snow?axis(-2190,2190,6.25,0,158):axis(-limit,limit,gate?2:5,0,gate?27:118);
   const end=snow?snowSurvey().at(4650).z:0;
   const z=snow?snowRows(end):x;
   const nx=x.length,N=nx*z.length,xyz=new Float32Array(3*N),bio=new Float32Array(3*N);
-  const id=[],detail={},covered=snow?new Uint8Array(N):null;
+  const Index=N>65535?Uint32Array:Uint16Array;
+  const id=new Index(6*(nx-1)*(z.length-1)),detail={},covered=snow?new Uint8Array(N):null;
+  let count=0,spine=0;
   for(let i=0;i<z.length;i++)for(let j=0;j<nx;j++){
+    if(!j){
+      if(i&&(i&31)===0)await step();
+      if(snow)spine=snowSurvey().valley(0,min(0,max(end,z[i])));
+    }
     const k=i*nx+j,u=x[j],v=z[i],r=hypot(u,v);
     const rock=crag(u,v);
-    const local=snow?snowy(u,v,rock,detail,end):sampleMount(p,u,v,rock);
+    const local=snow?snowy(u,v,rock,detail,end,spine):sampleMount(p,u,v,rock);
     const edge=snow?detail.edge:
       S(r+(37*rock+26*sin(7.3*Math.atan2(v,u)))*S(r,114,300),limit*(gate?.28:.42),limit*.92);
     let h=local;
@@ -222,17 +227,17 @@ function buildTile(p,world){
       bio[3*k]=max(detail.ice*.57,(.105+.092*rock+.647*S(h,331,1580))*(1-S(edge,.58,.95)));
       bio[3*k+1]=detail.ice*(1-S(edge,0,.35));bio[3*k+2]=detail.piste;
     }
-    if(i&&j&&(!snow||!(covered[k]&&covered[k-1]&&covered[k-nx]&&covered[k-nx-1])))
-      id.push(k-nx-1,k-1,k-nx,k-1,k,k-nx);
+    if(i&&j&&(!snow||!(covered[k]&&covered[k-1]&&covered[k-nx]&&covered[k-nx-1]))){
+      id[count++]=k-nx-1;id[count++]=k-1;id[count++]=k-nx;
+      id[count++]=k-1;id[count++]=k;id[count++]=k-nx;
+    }
   }
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.BufferAttribute(xyz,3));
-  g.setAttribute('biome',new T.BufferAttribute(bio,3));g.setIndex(id);g.computeVertexNormals();
+  g.setAttribute('biome',new T.BufferAttribute(bio,3));
+  g.setIndex(new T.BufferAttribute(count===id.length?id:id.slice(0,count),1));g.computeVertexNormals();
   g.computeBoundingSphere();
-  const group=new T.Group();group.position.set(p.x,p.y,p.z);group.rotation.y=p.yaw;
   if(snow)surveySpurs(g,nx,z.length);
-  const mountain=new T.Mesh(g,snow?alpineSurface():hillside());mountain.name=p.name+' · 山体';group.name=p.name;
-  group.add(mountain);world.add(group);
   // Use the visible triangle, including along the adaptive outer lattice.
   function height(u,v){
     if(u<x[0]||u>x[nx-1]||v<z[0]||v>z[z.length-1])return -Infinity;
@@ -246,11 +251,27 @@ function buildTile(p,world){
     return p.y+(a+b<1?xyz[k]*(1-a-b)+lhs*a+rhs*b:
       xyz[k+3+nx*3]*(a+b-1)+lhs*(1-b)+rhs*(1-a));
   }
-  return {group,height,mountain,origin:p,end};
+  return {geometry:g,height,origin:p,end};
 }
-export function buildLand(world,terrain){
+// Geography depends only on the elevation grid. While WebP decoders run,
+// prepare the same vertex/index arrays, with no scene or material mutation.
+export async function sampleLand(step){
+  const samples=[];
+  for(const p of [...sanctuaries,ridge,cavern]){
+    samples.push(await sampleTile(p,step));
+    await step('range-'+p.id);
+  }
+  return samples;
+}
+export async function buildLand(world,terrain,step,samples){
   const base=terrain.ground;
-  const tiles=[...sanctuaries,ridge,cavern].map(p=>buildTile(p,world));
+  const tiles=(samples??await sampleLand(step)).map(({geometry,origin:p,height,end})=>{
+    const group=new T.Group();group.position.set(p.x,p.y,p.z);group.rotation.y=p.yaw;
+    const mountain=new T.Mesh(geometry,p===ridge?alpineSurface():hillside());
+    mountain.name=p.name+' · 山体';group.name=p.name;
+    group.add(mountain);world.add(group);
+    return {group,height,mountain,origin:p,end};
+  });
   terrain.ground=(x,z)=>{
     let y=base(x,z);
     if(Math.max(abs(x),abs(z))<251)return y;

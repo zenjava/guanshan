@@ -5,11 +5,11 @@
 // https://kyotojournal.org/blog-highlights/glimpses-of-wutai-shan/
 // https://blog.udn.com/e0938767770/129282486
 // https://fo.china.com/fonews/20001205/20220427/25608458.html
-import {metal as gold,TAU,PI,cos,sin,span,stroke,petals,move} from './gold-craft.js';
+import {TAU,PI,cos,sin,span,stroke,petals,move} from './gold-craft.js';
+import {gilt as gold,lion} from './wenshu-pigments.js';
 
 const sides=[-1,1];
-const skin=0x3659d4,navy=0x25389d,enamel=0x228563,mint=0x48b891,
-  lapis=0x223580,coral=0xdc361c,ivory=0xffefc9;
+const {blue:skin,deep:navy,enamel,leaf:mint,red:coral,ivory}=lion;
 
 function coat(k,detail){
   const n=detail?17:7;
@@ -30,7 +30,7 @@ function coat(k,detail){
       if(detail){
         for(let j=0;j<4;j++){
           const [a,b]=thigh[j+1];
-          k.oval(a+.12*(j%2),b,z+[1.09,.95,.79,.66][j],.172,.17,.089,0xbccffa,0,7);
+          k.oval(a+.12*(j%2),b,z+[1.09,.95,.79,.66][j],.172,.17,.089,0xb9cadd,0,7);
         }
         for(let i=-1;i<=1;i++){
           flank(x+.78,1.17,z+i*.522,.71,.429,.33,mint,-.21);
@@ -48,7 +48,7 @@ function coat(k,detail){
   for(let j=0;j<=2;j++)for(let i=0;i<=6;i++){
     const a=-.83+.25*i+.068*(j%2),b=.49*(j-1);
     const p=[2.18+3.29*sin(a)*cos(b),5.57+2.67*sin(b),11.13+2.36*cos(a)*cos(b)];
-    k.oval(...p,.19,.19,.15,0xc9e3ff,0,7);
+    k.oval(...p,.19,.19,.15,lion.foam,0,7);
   }
   // Gold bells and the red throat tassel fall in front of the near paw.
   const collar=t=>[-.92+6.08*t,6.39-1.67*sin(PI*t),12.14+1.81*sin(PI*t)];
@@ -73,7 +73,7 @@ function coat(k,detail){
     k.sheet(16,5,(u,v)=>{
       const a=(2*u-1)*PI*.5;
       return [-2.1+r*sin(a),7.32-(r+.36)*v*cos(a),12.08+.12*step+.145*sin(PI*v)];
-    },[coral,gold.raised,lapis][step]);
+    },[coral,gold.raised,navy][step]);
   }
   for(let i=-3;i<=3;i++){
     const a=i*.45,x=-2.1+2.26*sin(a),y=7.31-2.81*cos(a);
@@ -96,12 +96,12 @@ export function snarlingHead(k,detail){
   // A mass of scalloped blue-green curls radiates from the throat.
   box(0,-1.13,-1.93,2.96,3.61,2.7,enamel);
   box(0,.65,-.28,2.29,2.03,2.13,skin);
-  box(0,-.36,1.68,1.69,.71,1.31,lapis);
+  box(0,-.36,1.68,1.69,.71,1.31,navy);
   for(let i=0;i<(detail?26:11);i++){
     const a=i*TAU/(detail?26:11),x=sin(a),y=cos(a);
     const r=2.33+(i%3)*.24;
     const start=[x*2.14,y*2.1-.17,-.08],end=[x*r,y*r-.57,-1.4];
-    const c=[enamel,0x297361,mint][i%3];
+    const c=[enamel,lion.moss,mint][i%3];
     tube([start,end,[x*r,y*r-1.23,-2.8],[x*(r+.48),y*r-1.83,-3.31],
       [x*(r+.71),y*r-1.94,-3.65]],[.46,.62,.58,.28,.014],c);
     if(detail){
@@ -113,7 +113,7 @@ export function snarlingHead(k,detail){
   box(0,-1.08,1.42,1.54,1.28,1.05,0x491c2a);
   box(0,-2.01,1.88,1.54,.59,1.14,skin);
   box(0,-1.58,2.26,1.29,.21,.69,coral);
-  box(0,-1.39,2.35,.74,.23,.59,0xf17964);
+  box(0,-1.39,2.35,.74,.23,.59,lion.tongue);
   for(const s of sides){
     box(s*2.06,1.75,-.61,.77,.91,.35,mint,-s*.76);
     box(s*2.04,1.77,-.28,.48,.62,.16,coral,-s*.76);
@@ -126,7 +126,7 @@ export function snarlingHead(k,detail){
     tube([[s*1.22,-.16,2.64],[s*1.26,-.78,2.73],[s*1.18,-1.2,2.78]], [.206,.16,.011],ivory);
     if(!detail)continue;
     for(const [x,y,z] of [[1.86,.39,1.56],[1.7,-.24,2.32],[1.66,-.83,1.94],[1.44,-1.41,1.86],[1.21,-2.1,2.49],[.53,-2.3,2.75]]){
-      box(s*x,y,z,.187,.177,.171,0xe7eeff,0,8);
+      box(s*x,y,z,.187,.177,.171,lion.foam,0,8);
     }
     for(let i=0;i<3;i++){
       box(s*(.13+i*.294),-.586,2.844,.151,.27,.137,ivory,0,8);

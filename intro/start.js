@@ -3,12 +3,44 @@
 (() => {
   const screen = document.getElementById('loading');
   const message = screen.querySelector('[role=status]');
+  const retry = screen.querySelector('.gs-retry');
+  const mark = id => performance.mark('guanshan:' + id);
+  mark('intro');
   const target = /^#snow(?:-|$)/.test(location.hash) ? '正在前往霁雪岭'
     : location.hash === '#jet' ? '正在准备战机' : '';
   if (target) message.textContent = target;
+  let timer, completed = false, stageName = message.textContent;
+  retry.onclick = () => location.reload();
+  // A truncated document or an interrupted script can fail before the
+  // world's start().catch() even exists. Leave a way back on that path.
+  const onError = event => {
+    if (event.target === window && event.error && screen.isConnected) screen.fail(event.error);
+  };
+  function detach() {
+    clearTimeout(timer);
+    window.removeEventListener('error', onError);
+  }
+  window.addEventListener('error', onError);
+  function watch() {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (!screen.isConnected) return detach();
+      // A slow transfer or shader compile may still finish. Never
+      // auto-refresh a large download or discard work on a timer.
+      screen.classList.add('gs-lag');
+      message.textContent = stageName + '，可继续等待';
+      retry.hidden = false;
+    }, 15000);
+  }
+  watch();
   screen.stage = (fraction, name) => {
+    if (completed) return;
     screen.style.setProperty('--fraction', fraction);
-    if (name && !target) message.textContent = name;
+    if (name && !target) stageName = name;
+    if (stageName !== message.textContent) message.textContent = stageName;
+    screen.classList.remove('gs-lag');
+    retry.hidden = true;
+    watch();
   };
   // Give the compositor a frame before a large synchronous scene-building step.
   // Hidden tabs and minimized windows must be able to finish without an RAF.
@@ -27,7 +59,12 @@
     });
   };
   screen.finish = () => {
+    if (completed) return;
     screen.stage(1);
+    completed = true;
+    detach();
+    mark('ready');
+    window.dispatchEvent(new Event('guanshan:ready'));
     if (document.hidden || matchMedia('(prefers-reduced-motion:reduce)').matches) {
       screen.remove();
       return;
@@ -43,12 +80,17 @@
     screen.classList.add('gs-depart');
   };
   screen.fail = error => {
+    if (completed || !screen.isConnected) return;
+    completed = true;
+    detach();
+    mark('failed');
     screen.classList.add('gs-error');
-    message.textContent = /WebGL|context/i.test(error?.message || '')
+    message.textContent = /context lost/i.test(error?.message || '')
+      ? '图形连接已中断，请关闭闲置的三维页面后重试'
+      : /WebGL|context/i.test(error?.message || '')
       ? '请开启浏览器硬件加速以使用 WebGL 2'
       : '村庄加载失败，请重新载入';
-    const retry = screen.querySelector('.gs-retry');
     retry.hidden = false;
-    retry.onclick = () => location.reload();
+    window.dispatchEvent(new Event('guanshan:failed'));
   };
 })();

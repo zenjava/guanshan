@@ -190,7 +190,8 @@
 #loading.gs-error{cursor:default}
 #loading.gs-error *,#loading.gs-error *:before,#loading.gs-error *:after{animation:none}
 #loading.gs-error .gs-rule,#loading.gs-error .gs-sunbeam{display:none}
-#loading.gs-error .gs-progress{font-size:14px;letter-spacing:.06em;width:min(93%,500px);text-wrap:balance}
+#loading:is(.gs-error,.gs-lag) .gs-progress{font-size:14px;letter-spacing:.06em;width:min(93%,500px);text-wrap:balance}
+#loading.gs-lag .gs-rule{margin:0 auto .78em;width:min(77%,320px)}
 #loading [hidden]{display:none!important}
 #loading .gs-retry{display:inline-block;margin:.5em auto 0;padding:.32em 1.4em;border:1px solid #ffe3a8;background:#193a34;color:#ffebbc;cursor:pointer;font:inherit;border-radius:2em;pointer-events:auto}
 #loading .gs-retry:hover,#loading .gs-retry:focus-visible{background:#f4dca1;color:#143834}
@@ -225,7 +226,8 @@
   #loading .gs-progress{font-size:clamp(11px,3.25vh,14px);width:min(45%,255px);top:89%}
   #loading .gs-rule{margin-bottom:.68em}
   #loading .gs-retry{margin:0 0 0 10px;padding:.2em .65em}
-  #loading.gs-error .gs-progress{display:flex;align-items:center;justify-content:center;font-size:12px}
+  #loading:is(.gs-error,.gs-lag) .gs-progress{display:flex;align-items:center;justify-content:center;font-size:12px}
+  #loading.gs-lag .gs-rule{display:none}
 }
 @media(prefers-reduced-motion:reduce) {
   #loading,#loading *,#loading *:before,#loading *:after{animation:none!important;transition:none!important}

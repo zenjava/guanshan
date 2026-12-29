@@ -1,3 +1,4 @@
+import {recordPlant} from './flora/catalogue.js';
 import * as T from 'three';
 import { quad, patch, rod, tint, pick, V, range, pi, tau, rnd, sides, mats } from './model.js';
 import { tiles, surface } from './surfaces.js';
@@ -171,6 +172,7 @@ function shoots(base, r, col, count, canopy) {
   }
 }
 export function spray(x, y, z, r, col, flower = false, count = 32) {
+  recordPlant('spray');
   shoots(V(x, y - r * 0.51, z), r, col, count, false);
 }
 
@@ -215,6 +217,7 @@ function trunk(points, radii, color, n) {
   }
 }
 export function tree(x, y, z, h) {
+  recordPlant('tree');
   const base = V(x, y - 0.17, z),
     tip = V(x + range(-0.115, 0.115) * h, y + h * 0.775, z + range(-0.146, 0.127) * h);
   const bend = V(range(-0.067, 0.067), 0, range(-0.056, 0.056)).multiplyScalar(h);
@@ -307,6 +310,7 @@ const grasses = [
   ],
 ];
 export function turf(x, y, z, size, n = 12, golden = false) {
+  recordPlant('turf');
   const tone = range(0.76, 1.15);
   for (let j = 0; j < n; j++) {
     const h = size * range(0.54, 1.46),

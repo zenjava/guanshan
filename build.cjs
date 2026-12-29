@@ -20,20 +20,29 @@ const font = 'node_modules/@fontsource/ma-shan-zheng';
 // The viewer serves each immutable document under its SHA-256 prefix.
 const chickVersion = require('node:crypto').createHash('sha256')
   .update(fs.readFileSync('chick/index.html')).digest('hex').slice(0,12);
-const code = require('esbuild').buildSync({
+const web = process.argv.includes('--web');
+const config = {
   entryPoints: ['village-entry.js'],
   loader: {'.html':'text','.css':'text'},
   bundle: true,
   minify: true,
   write: false,
   target: 'es2020',
-}).outputFiles[0].text;
+};
+const code = require('esbuild').buildSync(config).outputFiles[0].text;
+const intro = require('./intro/build.cjs')();
+const template = read('page.html')
+  .replace('<!-- VILLAGE_INTRO -->',()=>intro)
+  .replace('__CHICK_VERSION__',chickVersion);
+const notices=
+  '\n<!--\n' +
+  'Moon albedo — NASA Goddard Scientific Visualization Studio / Ernie Wright · NASA/GSFC/Arizona State University · https://science.nasa.gov/svs/cgi-moon-kit/\n'+
+  'Poly Haven — CC0 1.0 · https://polyhaven.com/license\n'+fs.readdirSync('assets').filter(n=>n.endsWith('.json')).map(n=>read('assets/'+n)).join('\n')+'\n'+read('LICENSE')+'\n'+read('node_modules/cannon-es/LICENSE')+'\n'+read('node_modules/three/LICENSE') +
+  read(font + '/LICENSE') +
+  '\n-->';
 fs.writeFileSync(
-  process.argv[2]||'index.html',
-  read('page.html')
-    .replace('<!-- VILLAGE_INTRO -->', () => require('./intro/build.cjs')())
-    .replace('__CHICK_VERSION__',chickVersion)
-    .replace(
+  process.argv.slice(2).find(s=>!s.startsWith('--'))||'index.html',
+  template.replace(
       'FONTDATA',
       fs.readFileSync(font + '/files/ma-shan-zheng-chinese-simplified-400-normal.woff2').toString('base64'),
     )
@@ -45,9 +54,6 @@ fs.writeFileSync(
     .replace('__COURT_PHOTOS__',()=>photos('photos/courts'))
     .replace('__REFS__',()=>photos('photos'))
     .replace('/*SCRIPT*/', () => code.replace('__LUNAR_MAP__',()=>fs.readFileSync('assets/lroc_color_2k.jpg').toString('base64')).replaceAll('</script', '<\\/script')) +
-    '\n<!--\n' +
-    'Moon albedo — NASA Goddard Scientific Visualization Studio / Ernie Wright · NASA/GSFC/Arizona State University · https://science.nasa.gov/svs/cgi-moon-kit/\n'+
-    'Poly Haven — CC0 1.0 · https://polyhaven.com/license\n'+fs.readdirSync('assets').filter(n=>n.endsWith('.json')).map(n=>read('assets/'+n)).join('\n')+'\n'+read('LICENSE')+'\n'+read('node_modules/cannon-es/LICENSE')+'\n'+read('node_modules/three/LICENSE') +
-    read(font + '/LICENSE') +
-    '\n-->',
+    notices,
 );
+if(web)require('./tools/web-pack.cjs')({config,font,template,notices,noPhotos:process.argv.includes('--no-photos')});

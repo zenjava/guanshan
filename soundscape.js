@@ -1,5 +1,6 @@
 // Web Audio uses the listener's actual camera position. Original source
 // recordings are decoded on the first gesture. Only one copy of each loop runs.
+import {binary} from './scene-resources.js';
 import {climate} from './weather.js';
 import {isBrook} from './valley.js';
 import {falls,inlet,waterway,spring,springStart,springLip} from './watershed.js';
@@ -142,8 +143,7 @@ export function soundWorld({camera,walker,flight,terrain,creek}){
    const packed=JSON.parse($('sounds').textContent);
    samples={};
    await Promise.all(Object.entries(packed).map(async([key,base64])=>{
-     const raw=typeof Uint8Array.fromBase64==='function'?Uint8Array.fromBase64(base64):
-       Uint8Array.from(atob(base64),v=>v.charCodeAt(0));
+     const raw=await binary(base64);
      const b=await ctx.decodeAudioData(raw.buffer);
      samples[key]=['rain','water','wind'].includes(key)?seam(b):b;
    }));

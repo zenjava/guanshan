@@ -33,9 +33,15 @@ export function paint(w, h, draw, grain = 0) {
   if (grain) {
     const im = ctx.getImageData(0, 0, w, h),
       a = im.data;
+    // Keep the three original LCG draws per pixel without repeated
+    // conversions to [0,1). Their sum fits exactly in a double.
+    let s=seed;
     for (let i = 0; i < a.length; i += 4) {
-      const d = grain * (rnd() + rnd() + rnd() - 1.5);
-      for (let j = 0; j < 3; j++) a[i + j] += d;
+      const r1=(Math.imul(1664525,s)+1013904223)>>>0;
+      const r2=(Math.imul(1664525,r1)+1013904223)>>>0;
+      s=(Math.imul(1664525,r2)+1013904223)>>>0;
+      const d = grain * ((r1+r2+s)/4294967296 - 1.5);
+      a[i]+=d;a[i+1]+=d;a[i+2]+=d;
     }
     ctx.putImageData(im, 0, 0);
   }
@@ -48,7 +54,7 @@ export function paint(w, h, draw, grain = 0) {
 }
 export const mats = {};
 import {loadMaps,surface,attachShadow} from './surfaces.js';
-export const textures=()=>loadMaps(scene,mats);
+export const textures=onRelief=>loadMaps(scene,mats,onRelief);
 let ox = 0,
   oy = 0,
   oz = 0,
@@ -60,12 +66,13 @@ export function origin(x = 0, y = 0, z = 0, rot = 0) {
   oz = z;
   cs = Math.cos(rot);
   sn = Math.sin(rot);
+  roofName='';
 }
 const batches=new Map();
 function buffer(mat){
   let g=batches.get(mat);
   if(!g){
-    g={count:0,p:new Float32Array(384),c:new Float32Array(384),uv:new Float32Array(256),i:[]};
+    g={count:0,p:new Float32Array(384),c:new Float32Array(384),uv:new Float32Array(256),i:new Uint32Array(192),end:0};
     batches.set(mat,g);
   }
   return g;
@@ -73,6 +80,23 @@ function buffer(mat){
 function grow(a){
   const b=new Float32Array(a.length*2);
   b.set(a);return b;
+}
+// Indices are appended in face order, including CAD and moving roof spans.
+// Grow a packed backing store instead of first building an unbounded JS
+// array and asking Three to scan and copy every element a second time.
+function reserve(g,n){
+  const at=g.end;
+  g.end+=n;
+  if(g.end>g.i.length){
+    const next=new Uint32Array(Math.max(g.end,g.i.length*2));
+    next.set(g.i);g.i=next;
+  }
+  return at;
+}
+function quadIndex(g,k){
+  const at=reserve(g,6),i=g.i;
+  i[at]=k;i[at+1]=k+1;i[at+2]=k+2;
+  i[at+3]=k;i[at+4]=k+2;i[at+5]=k+3;
 }
 // Keep a moving part in its original draw batch. The caller only owns the
 // vertices appended by its builder, never the shared geometry or material.
@@ -119,12 +143,12 @@ function normals(g){
  g.setAttribute('normal',new T.BufferAttribute(n,3));
 }
 // Mark only load-bearing roof triangles while creating the render batches.
-let deckName='';
+let deckName='',roofName='';
 export function markDeck(id=''){deckName=id;}
 function recordDeck(g,mat,n){
  if(!deckName&&mat!=='slateTile'&&mat!=='fanTile'&&mat!=='valley-flat')return;
- const id=deckName||('roof '+ox.toFixed(2)+' '+oz.toFixed(2));
- const end=g.i.length,start=end-n;
+ const id=deckName||(roofName||=('roof '+ox.toFixed(2)+' '+oz.toFixed(2)));
+ const end=g.end,start=end-n;
  const spans=g.roofs||(g.roofs=[]),last=spans[spans.length-1];
  if(last&&last[0]===id&&last[2]===start)last[2]=end;
  else spans.push([id,start,end]);
@@ -136,7 +160,7 @@ export function quad(a, b, c, d, col, mat = '', w = 1, h = 1, u = 0, v = 0, top 
   push(g, b, col, u + w, v);
   push(g, c, top, u + w, v + h);
   push(g, d, top, u, v + h);
-  g.i.push(k, k + 1, k + 2, k, k + 2, k + 3);
+  quadIndex(g,k);
   recordDeck(g,mat,6);
 }
 export function tri(a, b, c, col, mat = '', top = col) {
@@ -145,7 +169,8 @@ export function tri(a, b, c, col, mat = '', top = col) {
   push(g, a, col, 0, 0);
   push(g, b, col, 1, 0);
   push(g, c, top, 0.5, 1);
-  g.i.push(k, k + 1, k + 2);
+  const at=reserve(g,3);
+  g.i[at]=k;g.i[at+1]=k+1;g.i[at+2]=k+2;
 }
 const units = {
   brick: [3.04, 2.89], smoked:[3.04,2.89], timber:[3.9,3.9],rockblock:[1.26,1.9],road:[2.42,2.42],slab:[1.1,.62],step:[1.52,1.83],arch:[1.7,1.7],plaster:[2.73,2.96],stone:[3.15,2.66],moss:[1.4,1.1],
@@ -155,6 +180,12 @@ const units = {
   frieze: [2.4, 0.3],
   clay: [3, 3],
 };
+// The procedural builders submit a face immediately. These corner buffers
+// never escape the synchronous writer, so a long roof or colonnade can
+// reuse them for every tile without creating pools of short-lived objects.
+const corners=n=>Array.from({length:n},()=>[0,0,0]);
+const blocks=corners(8);
+function corner(p,x,y,z){p[0]=x;p[1]=y;p[2]=z;return p}
 export function box(x, y, z, w, h, d, col, mat = '') {
   const l = x - w / 2,
     r = x + w / 2,
@@ -162,18 +193,19 @@ export function box(x, y, z, w, h, d, col, mat = '') {
     b = y - h / 2,
     f = z + d / 2,
     k = z - d / 2,
-    [U, H] = units[mat] || [w, h],
+    size = units[mat], U = size?size[0]:w, H = size?size[1]:h,
     u = w / U,
     v = h / H,
     j = d / U;
-  const A = [l, b, f],
-    B = [r, b, f],
-    C = [r, t, f],
-    D = [l, t, f],
-    E = [l, b, k],
-    F = [r, b, k],
-    G = [r, t, k],
-    I = [l, t, k];
+  const A = corner(blocks[0],l,b,f),
+    B = corner(blocks[1],r,b,f),
+    C = corner(blocks[2],r,t,f),
+    D = corner(blocks[3],l,t,f),
+    E = corner(blocks[4],l,b,k),
+    F = corner(blocks[5],r,b,k),
+    G = corner(blocks[6],r,t,k),
+    I = corner(blocks[7],l,t,k);
+  col=paintColor(col);
   const shift = mat==='brick'||mat==='smoked'||mat==='slab'||mat==='pillar'||!mat?0:y*3.75+x*4.02+z*5.72;
   const row = mat==='brick'?b/H:shift;
   quad(A, B, C, D, col, mat, u, v,shift,row);
@@ -183,24 +215,31 @@ export function box(x, y, z, w, h, d, col, mat = '') {
   quad(D, C, G, I, col, mat, u, d/H,shift,shift);
   quad(E, F, B, A, col, mat, u, d/H,shift,shift);
 }
+const dir=V(),uAxis=V(),vAxis=V(),radial=V(),joint=corners(4),circles=new Map();
+function circle(n){
+  let table=circles.get(n);
+  if(!table){
+    table=new Float64Array(2*(n+1));
+    for(let i=0;i<=n;i++){
+      const t=(i*tau)/n;
+      table[2*i]=Math.cos(t);table[2*i+1]=Math.sin(t);
+    }
+    if(circles.size<64)circles.set(n,table);
+  }
+  return table;
+}
 export function rod(a, b, r, col, R = r, n = 8, cap = true) {
-  const dir = V(...b)
-      .sub(V(...a))
-      .normalize(),
-    u = V(...(Math.abs(dir.x) < 0.8 ? [1, 0, 0] : [0, 1, 0]))
-      .cross(dir)
-      .normalize(),
-    v = dir.clone().cross(u);
+  dir.set(b[0]-a[0],b[1]-a[1],b[2]-a[2]).normalize();
+  const vertical=Math.abs(dir.x)<.8;
+  uAxis.set(vertical?1:0,vertical?0:1,0).cross(dir).normalize();
+  vAxis.crossVectors(dir,uAxis);
+  const table=circle(n);
+  col=paintColor(col);
   let p, q;
   for (let i = 0; i <= n; i++) {
-    const t = (i * tau) / n,
-      w = u.clone().multiplyScalar(Math.cos(t)).addScaledVector(v, Math.sin(t));
-    const m = V(...a)
-        .addScaledVector(w, r)
-        .toArray(),
-      l = V(...b)
-        .addScaledVector(w, R)
-        .toArray();
+    const w=radial.copy(uAxis).multiplyScalar(table[i*2]).addScaledVector(vAxis,table[i*2+1]);
+    const m=corner(joint[i&1],a[0]+w.x*r,a[1]+w.y*r,a[2]+w.z*r);
+    const l=corner(joint[2+(i&1)],b[0]+w.x*R,b[1]+w.y*R,b[2]+w.z*R);
     if (i) {
       quad(p, m, l, q, col);
       if (cap) {
@@ -229,7 +268,9 @@ export function flush() {
     if(g.sections)for(const section of g.sections)section.position=geom.attributes.position;
     geom.setAttribute('color', attribute(g.c,g.count,3));
     geom.setAttribute('uv', attribute(g.uv,g.count,2));
-    geom.setIndex(g.i);
+    geom.setIndex(g.count<=65535
+      ?new T.BufferAttribute(new Uint16Array(g.i.subarray(0,g.end)),1)
+      :attribute(g.i,g.end,1));
     normals(geom);
     const material=surface(mat,mats);
     const m = new T.Mesh(geom, material);
@@ -245,28 +286,16 @@ export function brickFace(points, shade = 0xffffff) {
   const g = buffer('brick'),
     i = g.count;
   for (const p of points) push(g, p, shade, p[0] / 3.04, p[1] / 2.89);
-  g.i.push(i, i + 1, i + 2, i, i + 2, i + 3);
+  quadIndex(g,i);
 }
 
-// A small, real chamfer catches skylight on caps, jambs and worn granite edges.
-// All texture coordinates use the block dimensions, including the narrow bevels.
-export function cut(x,y,z,w,h,d,col,mat='grain',r=.011){
- const size=[w,h,d],center=[x,y,z];
- r=Math.min(r,Math.min(...size)*.3);
- if(r<.001)return box(x,y,z,w,h,d,col,mat);
- const inner=size.map(a=>a*.5-r);
- const p=(a,k)=>center.map((c,i)=>c+a[i]*(inner[i]+(k===i?r:0)));
- const [U,H]=units[mat]||[w,h], seed=(x*1.716+y*8.38+z*13.421);
- function face(a,b,c,d,k){
-   const g=buffer(mat),t=g.count;
-   const u=k===0?2:0,v=k===1?2:1;
-   for(let pt of [a,b,c,d]){
-    let m=mat==='pillar';
-    push(g,pt,col,m?(pt[u]-center[u])/size[u]+.5:(pt[u]+seed)/U,m?(pt[v]-center[v])/size[v]+.5:(pt[v]-seed)/H);
-   }
-   g.i.push(t,t+1,t+2,t,t+2,t+3);
-   recordDeck(g,mat,6);
- }
+// A bevel always has the same 24 positions and winding. Describe them once,
+// retaining separate UV and normal seams for each of the 26 faces.
+const bevelPoints=corners(24);
+const bevelFaces=(()=>{
+ const faces=[];
+ const p=(a,k)=>bevelPoints[k*8+(a[0]>0?4:0)+(a[1]>0?2:0)+(a[2]>0?1:0)];
+ const face=(a,b,c,d,k)=>faces.push({pts:[a,b,c,d],u:k===0?2:0,v:k===1?2:1});
  for(let k=0;k<3;k++){
   const i=(k+1)%3,j=(k+2)%3;
   const a=(s,t,u)=>{const b=[];b[k]=s;b[i]=t;b[j]=u;return b};
@@ -277,10 +306,33 @@ export function cut(x,y,z,w,h,d,col,mat='grain',r=.011){
     face(p(A,k),p(A,i),p(B,i),p(B,k),k);
     if(k===0)for(let u of sides){
      const f=a(s,t,u),m=s*t*u>0;
-     tri(p(f,0),p(f,m?1:2),p(f,m?2:1),col,mat)
+     faces.push({pts:[p(f,0),p(f,m?1:2),p(f,m?2:1)]});
     }
    }
   }
+ }
+ return faces;
+})();
+// Texture coordinates use the actual block dimensions, including the bevels.
+export function cut(x,y,z,w,h,d,col,mat='grain',r=.011){
+ r=Math.min(r,Math.min(w,h,d)*.3);
+ if(r<.001)return box(x,y,z,w,h,d,col,mat);
+ const size=[w,h,d],center=[x,y,z];
+ const [U,H]=units[mat]||size,offset=x*1.716+y*8.38+z*13.421;
+ const g=buffer(mat),pillar=mat==='pillar';
+ col=paintColor(col);
+ for(let k=0;k<3;k++){
+   const X=w*.5-r+(k===0?r:0),Y=h*.5-r+(k===1?r:0),Z=d*.5-r+(k===2?r:0);
+   for(let i=0;i<8;i++)corner(bevelPoints[k*8+i],x+((i&4)?X:-X),y+((i&2)?Y:-Y),z+((i&1)?Z:-Z));
+ }
+ for(const {pts,u,v} of bevelFaces){
+   if(pts.length===3){tri(pts[0],pts[1],pts[2],col,mat);continue}
+   const t=g.count;
+   for(const pt of pts)push(g,pt,col,
+     pillar?(pt[u]-center[u])/size[u]+.5:(pt[u]+offset)/U,
+     pillar?(pt[v]-center[v])/size[v]+.5:(pt[v]-offset)/H);
+   quadIndex(g,t);
+   recordDeck(g,mat,6);
  }
 }
 
@@ -288,7 +340,7 @@ export function cut(x,y,z,w,h,d,col,mat='grain',r=.011){
 export function patch(points,coords,col,mat){
  const g=buffer(mat),t=g.count;
  points.forEach((q,k)=>push(g,q,col,coords[k][0],coords[k][1]));
- g.i.push(t,t+1,t+2,t,t+2,t+3);
+ quadIndex(g,t);
  recordDeck(g,mat,6);
 }
 
@@ -316,7 +368,8 @@ export function appendCad(meshes){
        else {u=u/1.49+offset;v=v/1.54-offset}
        push(g,[p[j],p[j+1],p[j+2]],c,u,v);
      }
-     for(let j=0;j<i.length;j++)g.i.push(k+i[j]);
+     const at=reserve(g,i.length);
+     for(let j=0;j<i.length;j++)g.i[at+j]=k+i[j];
    }
  }
  origin();

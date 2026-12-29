@@ -1,6 +1,8 @@
 import * as T from 'three';
 import {air,gustGLSL} from './weather.js';
 import {tiles} from './surfaces.js';
+import {plantWindGLSL,plantSurfaceGLSL,foliage} from './plant-response.js';
+import {woodlandDetailGLSL} from './woodland-crown.js';
 
 // Keep selected boughs of the real 3D tree beyond its full-detail radius.
 // Each shoot in woodland.prototype consists of three vertex pairs. Choose
@@ -36,19 +38,19 @@ function selectBranches(source,pine){
   return g;
 }
 
-export function woodlandBoughs(scene,source,family,range){
+export function woodlandBoughs(scene,source,family,detail){
   const pine=family>=2,capacity=416;
   const g=selectBranches(source,pine);
   const phase=new T.InstancedBufferAttribute(new Float32Array(capacity),1).setUsage(T.DynamicDrawUsage);
   g.setAttribute('twigPhase',phase);
   const mat=new T.ShaderMaterial({
     uniforms:{...air,tracer:{value:pine?tiles.pine_tree_01:tiles['plant-shoots']},
-              silhouette:{value:pine?tiles['pine_tree_01-alpha']:null},nearLimit:{value:range}},
+              silhouette:{value:pine?tiles['pine_tree_01-alpha']:null},uWoodDetail:detail},
     side:T.DoubleSide,alphaToCoverage:true,vertexColors:true,
-    vertexShader:gustGLSL+`
+    vertexShader:gustGLSL+plantWindGLSL+plantSurfaceGLSL+woodlandDetailGLSL+`
       attribute float twigPhase;
       uniform vec3 uLight,uMoonDir,uSunColor,uHorizon;
-      uniform float uSunPower,uWet,uNight,uTwilight,uMoonPower,uFlash,uHazeDensity,nearLimit;
+      uniform float uSunPower,uWet,uNight,uTwilight,uMoonPower,uFlash,uHazeDensity;
       varying vec4 shade;
       varying vec2 tc;
       varying vec3 mist;
@@ -57,14 +59,15 @@ export function woodlandBoughs(scene,source,family,range){
         float h=length(basis[1]);
         vec3 p=instanceMatrix[3].xyz+basis*position;
         float range=length(cameraPosition-instanceMatrix[3].xyz-vec3(0.,.5*h,0.));
-        float limit=nearLimit+3.*twigPhase;
+        float limit=woodLimit(h,twigPhase);
         float weight=smoothstep(.02,1.,position.y);
-        p+=flutter(p,h*.0108*weight,.013*weight);
+        p+=plantBend(flutter(p,h*.0108*weight,.013*weight),${pine?foliage.needle.flex:'1.'},uWet,0.);
         tc=uv;
-        float cover=smoothstep(limit-8.,limit,range)*(1.-smoothstep(52.+9.*twigPhase,90.,range));
+        float cover=smoothstep(limit-8.,limit,range)*(1.-smoothstep(52.+9.*twigPhase+16.*uWoodDetail.y,90.,range));
         gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
         vec3 N=normalize(basis*normal);
         vec3 light=vec3(.36,.44,.47)*(1.-.25*uTwilight)+uSunColor*uSunPower*(.38+.74*abs(dot(N,uLight)));
+        light+=uSunColor*plantTranslucence(N,uLight,uSunPower,${pine?foliage.needle.scatter:'.14'});
         light=mix(light,vec3(.032,.053,.093)+abs(dot(N,uMoonDir))*vec3(.061,.098,.162)*uMoonPower+uFlash*vec3(.43,.61,.95),uNight);
         float trans=exp(-uHazeDensity*max(0.,range-53.));
         shade=vec4(color*instanceColor*light*trans*(.68+.27*weight)*(1.-.21*uWet),cover);
@@ -78,8 +81,8 @@ export function woodlandBoughs(scene,source,family,range){
       void main(){
         vec4 base=texture2D(tracer,tc);
         float value=${pine?'texture2D(silhouette,tc).g':'base.a'};
-        float radius=clamp(.48*fwidth(value),.037,.19);
-        float opacity=shade.w*smoothstep(.216-radius,.216+radius,value);
+        float radius=clamp(.54*fwidth(value),.052,.28);
+        float opacity=shade.w*smoothstep(.226-radius,.226+radius,value);
         if(opacity<.045)discard;
         gl_FragColor=vec4(mist+shade.rgb*base.rgb,opacity);
       }`

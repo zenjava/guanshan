@@ -2,7 +2,8 @@
 import {falls,springLip,springStart,mouth,outlet,lake,inlet} from '../watershed.js';
 import {sourceX,cascadeRows,flights} from '../hydro/highland.js';
 import {cascadeAt,channelAt,lateralSpeed} from '../hydro/channel.js';
-import {BASE_Q,G,flightTime} from '../hydro/mechanics.js';
+import {BASE_Q,G} from '../hydro/mechanics.js';
+import {landingTime} from '../hydro/plunge.js';
 import {jetAt} from '../hydro/jet.js';
 import {waveAt,hydroUniforms} from '../hydro/basin.js';
 import {sheetDrift} from '../hydro/fall-profile.js';
@@ -90,7 +91,7 @@ export function newRun(route,profile){
     const boost=limit((r.speed-vx)*.26,.24,1.04);
     const y=r.waterY,base=lip.y-drop,wind=hydroUniforms.flowWind.value;
     r.air={x:lip.x,y,z:lip.z+r.n/lip.tx,drop,vx:vx+boost,vz:(main?.vz||0)+limit(r.side*.09,-.17,.17),
-      down,age:0,duration:flightTime(y-base,down),base,windX:wind.x,windZ:wind.y};
+      down,age:0,duration:landingTime(y-base,down,vx+boost,wind.x,main?.grade,main?.lipX),base,windX:wind.x,windZ:wind.y};
     r.x=lip.x;r.z=r.air.z;r.y=y;
     r.waterY=null;r.flow=vx;r.edge=0;r.side=0;
     r.upcoming++;if(r.upcoming===lipX.length)r.upcoming=-1;

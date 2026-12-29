@@ -7,7 +7,10 @@ import { forestShade } from './snow-forest-shade.js';
 import { glacierApron } from './snow-forest-glacier.js';
 import { boughAtlas } from './snow-forest-textures.js';
 import { treeModels } from './snow-forest-trees.js';
+import { macroSprigs } from './snow-forest-sprigs.js';
 import { projectCrown } from './snow-forest-profiles.js';
+import { foliage, plantWindGLSL } from './plant-response.js';
+import { distantCrown, spruceFinish } from './snow-forest-light.js';
 
 // The ground itself stays continuous. A rim of intercepted powder with a
 // cool occluded inner lip forms the tree well on the local tangent plane.
@@ -31,19 +34,33 @@ function treeWell() {
   return mesh.finish();
 }
 
-// Match the two levels with complementary screen-door coverage. All parts
-// use the same *root* distance, so snow and its supporting branch move and
-// hand off together. Distant crowns have three pre-lit depth slices.
+// All parts use the same *root* distance, so snow and its supporting
+// branch move and hand off together. Prefer filtered coverage over a
+// screen-door pattern that crawls across the snow during fast descents.
 function canopyProgram(material, uniforms, far = false, depth = false, detail = '') {
-  material.customProgramCacheKey = () => 'ridge-tree-4-' + far + '-' + depth + detail;
+  const ridge=detail==='ridge', close=detail.startsWith('close');
+  const bough=detail==='pine'||detail==='limb'||detail==='tip';
+  const bud=detail==='close-bud';
+  const powder=detail==='snow'||detail==='tip', fiber=detail==='close'||bud;
+  material.customProgramCacheKey = () => 'ridge-tree-5-' + far + '-' + depth + detail;
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = `
-      uniform float pineTime;
-      uniform vec2 pineWind, pineRange;
-      varying float pineBlend;
-      varying float pineMacro;
-      ${far?'varying vec3 pineNext;':''}
+    if(bud)shader.vertexShader=shader.vertexShader.replace('#include <beginnormal_vertex>',`
+      #include <beginnormal_vertex>
+      vec3 twigSize=vec3(length(instanceMatrix[0].xyz),instanceMatrix[1].y,length(instanceMatrix[2].xyz));
+      vec3 along=normalize(sprigDelta.xyz*twigSize);
+      vec3 across=normalize(cross(abs(along.y)>.94?vec3(0.,0.,1.):vec3(0.,1.,0.),along));
+      mat3 twigAxes=mat3(across,along,cross(across,along));
+      objectNormal=(twigAxes*normal)*twigSize;
+    `);
+    shader.vertexShader = plantWindGLSL+`
+      uniform float pineTime,pineLoad;
+      uniform vec2 pineWind;
+      uniform vec4 pineRange;
+      varying float pineBlend,pineMacro,pineDetail;
+      ${far?'varying vec3 pineNext; varying vec2 pineLayers;':''}
+      ${fiber||powder?'varying vec3 pineSite;':''}
+      ${bud?'attribute vec4 sprigStart,sprigDelta; attribute vec2 sprigGrowth;':''}
     ` + shader.vertexShader.replace('#include <begin_vertex>', `
       #include <begin_vertex>
       vec3 rootPos = instanceMatrix[3].xyz;
@@ -52,9 +69,25 @@ function canopyProgram(material, uniforms, far = false, depth = false, detail = 
       float spread2 = dot(east,east);
       vec3 pivot = rootPos + vec3(0.,.45*stemHeight,0.);
       float limit = pineRange.x + pineRange.y * stemHeight;
-      pineBlend = smoothstep(limit-8.,limit,distance(pivot,cameraPosition));
-      pineMacro=1.-smoothstep(1.8+.27*stemHeight,4.4+.37*stemHeight,distance(pivot,cameraPosition));
+      float dPine=distance(pivot,cameraPosition);
+      pineBlend = smoothstep(limit-9.,limit,dPine);
+      float dLens=dPine/pineRange.w;
+      pineMacro=1.-smoothstep(1.8+.27*stemHeight,4.4+.37*stemHeight,dLens);
+      ${bough?`
+        float closeLimit=min(pineRange.z,11.+1.86*stemHeight);
+        pineDetail=1.-smoothstep(closeLimit-5.5,closeLimit-.82,dPine);
+      `:''}
+      ${powder?'pineSite=position*vec3(sqrt(spread2),stemHeight,sqrt(spread2));':''}
+      ${fiber?'pineSite=vec3(uv,0.);':''}
+      ${bud?`
+        transformed=sprigStart.xyz+sprigDelta.xyz*position.y+
+          twigAxes*vec3(position.x,sprigGrowth.x,position.z)/twigSize;
+        float snowChance=.22*sprigStart.w+.125*pineLoad;
+        float frost=1.-smoothstep(snowChance-.05,snowChance+.05,sprigGrowth.y);
+        vColor.rgb=mix(vColor.rgb,vec3(.42,.544,.626),frost)*clamp(sprigDelta.w,.46,1.43);
+      `:''}
       ${far ? `
+        pineLayers=vec2(smoothstep(172.,239.,dPine),position.z);
         vec2 rel=cameraPosition.xz-rootPos.xz;
         vec2 axis=vec2(rel.y,-rel.x);
         vec2 cardX=normalize(vec2(dot(axis,east),dot(axis,south))+vec2(.0001));
@@ -64,58 +97,58 @@ function canopyProgram(material, uniforms, far = false, depth = false, detail = 
         vec2 uvA=vec2(mix(.003,.997,vMapUv.x),mix(.002,.998,vMapUv.y));
         vec2 uvB=uvA;
         float flipA=step(4.,mod(a,8.)),flipB=step(4.,mod(b,8.));
-        float rowA=${detail==='ridge'?'3.':'1.+position.z*(1.-2.*flipA)'};
-        float rowB=${detail==='ridge'?'3.':'1.+position.z*(1.-2.*flipB)'};
+        float rowA=${ridge?'3.':'1.+position.z*(1.-2.*flipA)'};
+        float rowB=${ridge?'3.':'1.+position.z*(1.-2.*flipB)'};
         vMapUv=vec2(.25*(mod(a,4.)+mix(uvA.x,1.-uvA.x,flipA)),(rowA+uvA.y)*.25);
         pineNext=vec3(.25*(mod(b,4.)+mix(uvB.x,1.-uvB.x,flipB)),(rowB+uvB.y)*.25,smoothstep(.18,.82,fract(aspect)));
       ` : ''}
       float phase = dot(rootPos.xz,vec2(.071,.043));
       float gust = .64 + .22*sin(1.79*pineTime+phase) + .14*sin(.83*pineTime-1.9*phase);
-      float h = max(0.,position.y);
+      float h = max(0.,transformed.y);
       transformed.xz += vec2(.18*sin(phase*2.86),.12*cos(phase*3.1))*h;
       // The same individual deformation survives across all detail levels.
-      float growth = sin(phase*5.4+position.y*18.+transformed.z*1.8);
+      float growth = sin(phase*5.4+transformed.y*18.+transformed.z*1.8);
       transformed.xz *= 1.+.128*growth;
       transformed.y += h*(1.-h)*(.23*sin(phase*2.4)+.066*growth);
-      vec2 shift = pineWind*(.0011*stemHeight*h*h*gust);
-      transformed.xz += vec2(dot(east,shift),dot(south,shift))/spread2;
-      ${far?'if(pineBlend<=0.) transformed=vec3(0.);':''}
+      // Feed free displacement in world metres to the same compliance
+      // response used by the village; then undo this instance's scale.
+      float reach=clamp(dot(transformed.xz,transformed.xz),0.,1.);
+      float pulse=.00132*stemHeight*h*h*gust*(1.+.32*reach);
+      vec3 bend=plantBend(vec3(pineWind.x,0.,pineWind.y)*pulse,${foliage.needle.flex},0.,pineLoad);
+      transformed.xz += vec2(dot(east,bend.xz),dot(south,bend.xz))/spread2;
+      transformed.y+=bend.y/stemHeight;
+      ${far?'if(pineBlend<=0.||(abs(position.z)>.5&&pineLayers.x>=1.))transformed=vec3(0.);':''}
     `);
     if (depth) return;
-    shader.fragmentShader = 'varying float pineBlend,pineMacro;uniform float pineLoad;\n' +
-      shader.fragmentShader.replace('#include <clipping_planes_fragment>', `
-        #include <clipping_planes_fragment>
-        float screenNoise = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711056,.00583715))));
-        if (screenNoise ${far ? '>=' : '<'} pineBlend) discard;
-        ${detail.startsWith('close')?'if (screenNoise>=pineMacro) discard;':''}
+    shader.fragmentShader='varying float pineBlend,pineMacro,pineDetail;uniform float pineLoad;\n'+
+      shader.fragmentShader.replace('#include <opaque_fragment>',`
+        #ifdef ALPHA_TO_COVERAGE
+          // The real crown and the projected slices overlap briefly. Never
+          // leave an empty sample between their slightly different outlines.
+          diffuseColor.a*=${far?'smoothstep(0.,.69,pineBlend)':'1.-smoothstep(.31,1.,pineBlend)'};
+          if(diffuseColor.a<.012)discard;
+        #else
+          if(pineBlend${far?'<':'>='}.5)discard;
+        #endif
+        #include <opaque_fragment>
       `);
-    if(detail==='spray') shader.fragmentShader=shader.fragmentShader.replace('#include <alphatest_fragment>',`
-      diffuseColor.a*=mix(1.,smoothstep(2.65,6.7,length(vViewPosition)),pineMacro);
-      #include <alphatest_fragment>
-    `);
-    if(detail==='spray'||detail.endsWith('pine')){
-      shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`
-        #include <normal_fragment_maps>
-        float topLight=inverseTransformDirection(normal,viewMatrix).y;
-        float scatter=.17*sin(dot(vMapUv,vec2(142.,62.)))+.12*sin(dot(vMapUv,vec2(-297.,711.)));
-        float cover=smoothstep(.65,1.29,topLight*.69+scatter+pineLoad*.47+.18);
-        diffuseColor.rgb=mix(diffuseColor.rgb*vec3(1.14,1.17,1.15),vec3(.55,.682,.821),cover*.8);
+    if(far)distantCrown(shader,ridge);
+    else {
+      // Keep broad cutouts out of the macro closer than the solid needles.
+      // Fade over the existing multisample coverage rather than dropping
+      // one entire set of branches as the skier crosses a range boundary.
+      const fade=detail==='spray'?'mix(1.,smoothstep(2.2,6.4,length(vViewPosition)),pineMacro)':
+        detail==='close-pine'?'pineMacro*smoothstep(1.22,2.14,length(vViewPosition))':
+        detail==='pine'?'pineDetail*mix(1.,smoothstep(1.18,2.67,length(vViewPosition)),pineMacro)':
+        bud?'pineMacro*(1.-smoothstep(1.55,2.25,length(vViewPosition)))':
+        close?'pineMacro':bough?'pineDetail':'';
+      if(fade)shader.fragmentShader=shader.fragmentShader.replace('#include <alphatest_fragment>',`
+        diffuseColor.a*=${fade};
+        #include <alphatest_fragment>
+        if(diffuseColor.a<.016)discard;
       `);
+      spruceFinish(shader,detail);
     }
-    if (far) shader.fragmentShader = 'varying vec3 pineNext;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
-      vec4 treeA=texture2D(map,vMapUv),treeB=texture2D(map,pineNext.xy);
-      vec4 pine=mix(treeA,treeB,pineNext.z);
-      pine.rgb/=max(.32,pine.a);
-      float rim=smoothstep(.038,.24,dot(pine.rgb,vec3(.26,.56,.18)));
-      pine.rgb=mix(pine.rgb,vec3(.33,.45,.57),pineLoad*(.059+.34*rim));
-      diffuseColor*=pine;
-    `).replace('#include <opaque_fragment>', `
-      #ifdef USE_FOG
-        float aerial = .24*smoothstep(68.,465.,vFogDepth);
-        outgoingLight = mix(outgoingLight,.76*fogColor,aerial);
-      #endif
-      #include <opaque_fragment>
-    `);
   };
   return material;
 }
@@ -220,21 +253,27 @@ export function createSnowForest({ scene, camera, route, lift, env,renderer,tile
   const uniforms = {
     pineTime:{ value:0 },
     pineWind:{ value:new T.Vector2() },
-    pineRange:{ value:new T.Vector2() },
+    pineRange:{ value:new T.Vector4() },
     pineLoad:{value:0},
+    pineSun:{value:env.sun},
   };
   const canopy = (mat, far, depth, detail) => canopyProgram(mat, uniforms, far, depth, detail);
   const attributes = { vertexColors:true };
   const wood = canopy(new T.MeshStandardMaterial({ ...attributes, name:'鳞片树皮',
     map:tiles.bark || null, normalMap:tiles['bark-n'] || null, normalScale:new T.Vector2(.89,.89),
-    color:tiles.bark ? 0xc7c9cd : 0x46362b, roughness:.96 }));
+    color:tiles.bark ? 0xc7c9cd : 0x46362b, roughness:.96,alphaToCoverage:true }));
+  const limb=canopy(wood.clone(),false,false,'limb');
   const rock=stoneFinish(tiles), rockClose=stoneFinish(tiles,true);
   const cap=stoneFinish(tiles,false,true), capClose=stoneFinish(tiles,true,true), rockDepth=stoneDepth();
   const snow = new T.MeshLambertMaterial({ ...attributes, name:'积雪' });
-  const crown = canopy(new T.MeshLambertMaterial({ ...attributes, name:'枝头雪' }));
+  const crown = canopy(new T.MeshStandardMaterial({ ...attributes, name:'枝头雪',
+    roughness:.82,alphaToCoverage:true }),false,false,'snow');
+  const tip=canopy(crown.clone(),false,false,'tip');
   const green = canopy(new T.MeshLambertMaterial({ ...attributes, name:'冬青垂枝',
     side:T.DoubleSide, map:atlas, alphaTest:.21, alphaToCoverage:true }),false,false,'spray');
-  const fibers = canopy(new T.MeshLambertMaterial({ ...attributes, name:'针叶、球果', side:T.DoubleSide }),false,false,'close');
+  const fibers = canopy(new T.MeshStandardMaterial({ ...attributes, name:'针叶、球果',
+    side:T.DoubleSide, alphaToCoverage:true }),false,false,'close');
+  const macro=macroSprigs(group,canopy(fibers.clone(),false,false,'close-bud'));
   const needles = canopy(new T.MeshStandardMaterial({ ...attributes, name:'松针束',
     normalMap:tiles['pine_tree_01-n']||null, normalScale:new T.Vector2(.36,.36), roughness:.82,
     map:tiles.pine_tree_01 || null, alphaMap:tiles['pine_tree_01-alpha'] || null,
@@ -278,12 +317,12 @@ export function createSnowForest({ scene, camera, route, lift, env,renderer,tile
     const ridge=canopy(far.clone(),true,false,'ridge');
     distant.push(far,ridge);
     m.far = instances(group, name, m.count, [[m.card, far]]);
-    const profile=new T.PlaneGeometry(2*m.extent,1.12,1,2);
+    const profile=new T.PlaneGeometry(2*m.extent,1.12,1,4);
     profile.translate(0,.495,0);
     m.ridge=instances(group,name,m.count,[[profile,ridge]]);
     m.batch = batch(name, m.count, [[m.wood, wood, true, depth],
       [m.green, green, true, branchDepth], [m.snow, crown]]);
-    const parts = [[m.limbs, wood], [m.tips, crown]];
+    const parts = [[m.limbs, limb], [m.tips, tip]];
     if (tiles.pine_tree_01 && tiles['pine_tree_01-alpha']) parts.push([m.shoots, needles]);
     else m.shoots.dispose();
     m.near = batch(name, m.count, parts);
@@ -331,8 +370,11 @@ export function createSnowForest({ scene, camera, route, lift, env,renderer,tile
     last.copy(eye);
     previous.copy(camera.quaternion);
     const range = uniforms.pineRange.value;
-    if (compact) range.set(24, 1.32);
-    else range.set(33, 1.81);
+    // A close-up resolves smaller needles at a greater camera distance.
+    // Keep the regular riding distances unchanged and cap the telephoto gain.
+    const zoom=T.MathUtils.clamp(.405/Math.tan(fov*Math.PI/360),1,1.24);
+    if (compact) range.set(24, 1.32,23,zoom);
+    else range.set(33, 1.81,35,zoom);
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     projectRegions(eye,frustum,visibility);
@@ -360,15 +402,19 @@ export function createSnowForest({ scene, camera, route, lift, env,renderer,tile
         bucket.add(transform(site), site.shade, site.warmth);
         if (!tree&&d2<72*72) addScree(site);
         if (tree) {
-          if (d2 < Math.min(compact ? 23 : 35, 11 + 1.86*height) ** 2) {
+          if (d2 < Math.min(range.z, 11 + 1.86*height) ** 2) {
             model.near.add(matrix, site.shade, site.warmth);
-            if (d2 < (5.2+.37*height)**2) model.fine.add(matrix,site.shade,site.warmth);
+            if (d2 < ((4.4+.37*height)*zoom+.8)**2) {
+              model.fine.add(matrix,site.shade,site.warmth);
+              macro.collect(site,eye,frustum);
+            }
           }
           if (d2 < (compact ? 36 : 54) ** 2) addWell(site);
         }
       }
     }
     for (const b of batches) b.finish();
+    macro.finish(transform);
   }
   function dispose() {
     scene.remove(group);
@@ -396,5 +442,5 @@ export function createSnowForest({ scene, camera, route, lift, env,renderer,tile
     }
     return choice;
   }
-  return { update, sweep:layout.sweep, subject, dispose };
+  return { update, sweep:layout.sweep, subject, sun:env.sun, dispose };
 }

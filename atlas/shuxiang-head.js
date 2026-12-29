@@ -1,9 +1,9 @@
 // A turned, painted clay head. The forms are modelled in the lion's
 // own sagittal plane: lid, pupil, upper gum, open throat and lower jaw
 // continue on the side hidden in the front elevation.
-import {PI,TAU,span,stroke,cos,sin,move,metal as g,sides} from './gold-craft.js';
-const blue=0x2546ac,deep=0x172b78,sky=0x4872dd,foam=0xddefff,enamel=0x167052,
-  moss=0x1f896b,red=0xb62e22,tongue=0xe7472d,ink=0x2e171b,ivory=0xffedc8;
+import {PI,TAU,span,stroke,cos,sin,sides} from './gold-craft.js';
+import {gilt as g,lion} from './wenshu-pigments.js';
+const {blue,deep,sky,foam,enamel,moss,red,tongue,ivory}=lion,ink=0x2e171b;
 export function lionHead(k,detail){
   const n=detail?28:12;
   const mass=(x,y,z,w,h,d,c,rot=0,seg=n)=>k.oval(x,y,z,w,h,d,c,rot,seg);
@@ -103,7 +103,7 @@ export function mane(k,detail){
     };
     stroke(k,span(19,t=>path(t)),[.576,1.227,1.723,1.459,1.184,.17],j%3?enamel:moss,detail?11:6,detail?26:12);
     if(detail)for(const b of [-.059,.036,.101]){
-      stroke(k,span(20,t=>path(t,b,1.36*sin(PI*t)**.68)),[.013,.144,.219,.117,.024],j%2?moss:0x15634d,6,26);
+      stroke(k,span(20,t=>path(t,b,1.36*sin(PI*t)**.68)),[.013,.144,.219,.117,.024],j%2?moss:lion.pine,6,26);
     }
   }
   if(detail)for(let i=0;i<35;i++){

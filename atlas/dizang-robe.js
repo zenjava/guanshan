@@ -48,38 +48,55 @@ function core(k,detail){
   });
 }
 
-// Half-ellipses drape lower near the centre. Deform the surface itself at
-// each fold, so relief, lower returns and cast shadow move together.
+// H052 and H058: bundled loops at the waist, smooth cloth over the knees,
+// then a deep double swag. Map whole rows onto the hanging cloth so that
+// the lip and its shadow follow the same curve all the way to each hip.
+// Centre height, rise at the edges, lateral pull, shift of the low point.
+const fall=profile([
+  [1.55,2.23,.07,.02],[5.83,3.61,-.17,.31],[12.63,3.94,-.44,.23],
+  [17.43,5.01,-.15,.13],[20.44,7.47,.35,.12],[24.69,10.18,.69,.27],
+  [26.41,10.53,.74,.26],[31.91,7.91,.31,.01],[36.71,6.47,-.81,-.36],
+  [40.14,7.48,-.96,-.44],[44.47,6.12,-1.09,-.25],[50.26,4.42,-1.46,-.03],
+  [54.87,3.46,-.47,.15],[58.39,4.18,.77,.23],[63.28,4.47,.45,.17]
+]);
 function apron(k,detail){
   const seams=[
-    [3.27,3.43,.58,.82],[5.93,2.13,.81,.91],[9.88,3.73,.46,1.32],
-    [13.41,3.92,.76,.91],[15.172,4.29,.46,.767],[17.91,4.43,.52,.917],
-    [22.26,6.19,1.03,1.077],[25.51,6.7,.79,1.22],[28.56,6.43,.42,1.19],
-    [35.75,5.63,.81,1.13],[37.97,5.13,.61,1.08],[39.87,4.74,.64,1.22],
-    [45.88,1.66,.67,.95],[48.97,2.82,.69,1.19],[52.29,3.24,.73,1.05],
-    [56.6,3.43,.6,1.12],[59.63,3.27,.71,.89],[61.56,2.19,.48,.58],
-    [62.96,2.02,.74,.69]
+    // Height, roll depth, thickness, bias towards the raised hand.
+    [3.72,.43,.81,-.37],[5.83,.68,1.02,.18],
+    [12.69,.98,1.17,-.14],[14.42,.38,.86,-.22],[17.43,.68,1.14,.19],
+    [20.42,.76,1.39,.34],[24.69,1.07,1.19,-.03],[26.41,.57,.87,-.23],
+    [36.71,.96,1.09,.18],[38.41,.69,.92,-.21],[40.14,.41,.93,-.39],
+    [45.73,.49,1.36,.39],[48.71,.61,1.08,.46],[53.41,.46,1.28,.41],
+    [57.67,.39,1.02,-.34],[59.84,.55,.91,.21],[61.56,.81,.82,.07],[63.28,.66,.74,-.23]
   ];
+  const rows=detail?144:41;
+  const bands=Array.from({length:rows+1},(_,i)=>{
+    const level=L(1.55,63.28,i/rows);
+    let relief=0,bias=0,shadow=0;
+    for(const [centre,depth,width,pull] of seams){
+      const d=(level-centre)/width;
+      if(abs(d)>4)continue;
+      const trough=G(d,-.83,.49),roll=G(d,0,d>0?1.08:.79);
+      const fold=depth*(roll-.59*trough);
+      relief+=fold;bias+=pull*fold;shadow+=depth*(.344*trough-.058*roll);
+    }
+    return [...fall(level),relief,bias,shadow];
+  });
   let tone;
   const panel=(u,v)=>{
-    const r=2*u-1,l=abs(r),sag=r*r*(.61+.39*l*l);
-    const y=L(1.55+1.61*l+.88*sin(6*r),63.28+4.47*sag+.453*r,v);
-    const s=(y-2)/62;
-    const x=r*(10.26-1.66*S(s,0,.31)-1.47*S(s,.71,1)+.29*cos(8*s))+.29*sin(5*s);
-    let f=0,shadow=0;
-    for(let i=0;i<seams.length;i++){
-      const [center,h,peak,width]=seams[i];
-      const delta=y-center-h*sag-r*(.71*cos(i*.88)+.37*sin(9*s))-.49*sin(3.74*r+.42*i);
-      if(abs(delta)>width*4)continue;
-      const trough=G(delta,-width*.79,width*.57),roll=G(delta,0,width);
-      f+=peak*(roll-.54*trough);shadow+=.23*trough-.043*roll;
-    }
-    const pleats=(.47*cos(12.37*r+3.9*s)+.24*sin(16*r+6*s))*(1-S(s,.08,.27)+.67*l**6);
-    const pad=1.03+f+pleats+.42*l**4+.49*sin(2.87*r+8.9*s);
-    tone=1-shadow-.23*l**7-.197*G(y,53,3.55);
+    const [level,rise,skew,centre,relief,bias,shadow]=bands[Math.round(v*rows)];
+    const r=2*u-1,l=abs(r),sag=.31*r*r+.69*(1-sqrt(1-.96*r*r))/.8;
+    const y=level+rise*sag+r*skew+.58*G(l,.425,.168)*G(level,1.55,3.36);
+    const x=r*(10.26-1.66*S(v,0,.31)-1.47*S(v,.71,1)+.29*cos(8*v))+centre;
+    const hem=1-S(level,6.2,15.6),edge=.365+.322*S(level,3.2,15.4);
+    const tuck=G(l,edge,.085)-.58*G(l,edge+.119,.071);
+    const pleats=hem*(.77*tuck+.184*cos(13.4*r+2*v))+
+      .48*G(l,.755+.06*r,.074)*G(level,16.34,4.21);
+    const pad=1.145+(relief+bias*r)*(1-.33*l**4)+pleats+.32*l**4+.273*sin(2.87*r+8.9*v);
+    tone=1-shadow-.23*l**7-.197*G(y,53,3.55)+.094*hem*tuck;
     return front(x,y,pad);
   };
-  cloth(k,detail?48:16,detail?144:41,panel,([x,y,z],u,v)=>[x*.89,y+.16,z-2.59-.53*abs(2*u-1)],
+  cloth(k,detail?48:16,rows,panel,([x,y,z],u,v)=>[x*.89,y+.16,z-2.59-.53*abs(2*u-1)],
     ()=>tint(dye,tone),false,.195);
 
   // Fold drawn from the wearer's right shoulder under the left arm.
@@ -87,52 +104,84 @@ function apron(k,detail){
     const r=2*u-1;
     const y=L(50.7-3.93*r+1.49*r*r,59.36+1.7*r*r-.41*r,v);
     const x=r*(8.76-.52*v)-.27;
-    const pleat=.51*cos(13.1*v+2.94*r)+.23*sin(21*v+4.8*r);
-    const tuck=1.32*G(x,-4.3,1.97)*G(v,.82,.28);
-    return front(x,y,1.95+pleat+tuck+.65*r*r);
+    const diagonal=v+.151*r-.068*r*r;
+    const pleat=.613*G(diagonal,.328,.17)-.34*G(diagonal,.139,.102)+.37*G(diagonal,.763,.233);
+    const tuck=1.28*G(x,-4.12,1.87)*G(v,.794,.276);
+    return front(x,y,1.864+pleat+tuck+.65*r*r);
   };
   cloth(k,detail?38:12,detail?25:8,wrap,([x,y,z])=>[x*.84,y+.26,z-2.76],(u,v)=>tint(silk,.92-.21*G(v,.14,.08)+.18*G(v,0,.045)),false,.18);
 
-  // The separate turned-back tongue tucked into the crossing fold.
+  // The tongue seen immediately behind the fingertips in H051 and H054
+  // folds back over the cinch and narrows beside the pearl.
   const tongue=(u,v)=>{
-    const x=-7.96+4.11*u+1.04*v+.64*v*v;
-    const y=45.51+12.18*v+(.59*cos(PI*u)+1.84*u**5)*(1-v);
-    return front(x,y,2.05+1.49*sin(PI*v)+.97*cos(6.14*u+1.81*v)+.39*sin(3*v)-2.09*S(v,.77,1));
+    const x=L(-7.56+4.69*u,-4.83+2.37*u,v)-.514*sin(PI*v);
+    const y=44.78+15.97*v+(.81*cos(PI*u)+1.91*u**5)*(1-v)-.91*v**4*u;
+    const edge=G(u,.918,.108),gather=G(u,.341+.11*v,.208)-.68*G(u,.719,.113);
+    const relief=.71*edge+.91*gather+.439*G(v,.73,.19);
+    tone=.957+.117*edge+.124*gather-.221*G(v,.935,.052);
+    return front(x,y,2.53+1.201*sin(PI*v)+relief-2.31*S(v,.817,1));
   };
-  cloth(k,detail?18:7,detail?23:7,tongue,([x,y,z])=>[x*.88,y+.18,z-2.16],silk,false,.21);
+  cloth(k,detail?18:7,detail?23:7,tongue,([x,y,z])=>[x*.88,y+.18,z-2.16],()=>tint(silk,tone),false,.21);
+}
+
+// The small fastening on the staff side is visible in H051. Anchor both
+// the hanging ends and the ring to the same point on the turned lapel.
+function fastening(k,detail,surface){
+  const [cx,cy,cz]=surface(.983,72.37);
+  const ribbon=(u,v)=>{
+    const y=L(66.32+.42*u+.093*sin(PI*u),71.82,v);
+    const [x,h,z]=surface(.983+(u-.5)*(.024-.007*v)-.005*(1-v),y);
+    const depth=.168+.262*G(u,.219,.207)+.193*G(u,.822,.221)-.141*G(u,.537,.106);
+    return [x-.36*depth,h,z+depth-.24*v**6];
+  };
+  cloth(k,detail?10:4,detail?15:5,ribbon,([x,y,z])=>[x+.27,y+.106,z-.51],
+    (u,v)=>tint(dye,1-.274*G(u,.537,.13)-.113*v),false,.056);
+  cast(k,detail?10:5,detail?28:10,(a,t)=>{
+    const radius=.895+.142*cos(a),dx=radius*cos(TAU*t),dy=1.115*radius*sin(TAU*t);
+    const z=.173-.142*sin(a);
+    return [cx+.841*dx-.541*z,cy+dy,cz+.541*dx+.841*z-.089*dy];
+  },(a,t)=>tint(0xffd171,.923+.126*cos(a)-.14*sin(a)),false,null);
 }
 
 function mantle(k,detail){
   // One uninterrupted sheet: left lapel -> outer arm -> centre back ->
   // other arm -> right lapel. No separate neck cap or centre-back seam.
+  const meridian=u=>{
+    const t=1-2*u;
+    return t*(1.212-.212*t*t);
+  };
+  const edge=(u,lip)=>.38+.38*(1+sin(21*u))+.23*(1+cos(57*u))+2.67*lip;
+  let tone;
   const cape=(u,v)=>{
-    const s=1-2*u,side=abs(s),lip=side**12;
-    const heel=.38+.38*(1+sin(21*u))+.23*(1+cos(57*u))+2.67*lip;
-    const y=L(heel,81.59-.37*lip,v);
+    const s=meridian(u),side=abs(s),lip=side**12;
+    const y=L(edge(u,lip),81.59-.37*lip,v);
     // The edges seen in H054 rise almost vertically beside the chest.
     // Tuck the same sheet into the throat instead of floating a trim above it.
     const neck=S(y,76.93,81.29),waist=G(y,57.52,7.82);
     const collar=S(y,60.82,69.76)*(1-S(y,76.73,81.1));
-    const a0=.663+.118*cos(5.86*v)+.049*s*sin(TAU*v)-.164*waist+.157*neck-.159*collar;
+    const a0=.684+.092*cos(5.86*v)+.036*s*sin(TAU*v)-.119*waist+.157*neck-.146*collar;
     const a=PI-s*(PI-a0);
-    const pleat=.51*cos(63*u+.65*sin(v*9))+.27*sin(86*u+6*v);
-    const back=.61*cos(32*v+.99*sin(TAU*u))+.29*cos(55*v+1.09*sin(14*u));
-    const border=1.13*G(side,1,.036)+.39*G(side,.923,.021)-.46*G(side,.957,.015);
-    const fall=(1-neck)*(1.11+pleat+.72*back+border*(1-.438*collar)+.53*G(y,6.8,3.2));
-    const p=bust(a,y,fall+.18-.47*neck**4);
+    const pleat=(.388*cos(48*u+.69*sin(v*6))+.194*sin(79*u+4.3*v))*(1-.7*lip);
+    const back=.473*G(y,43.7+12.6*s*s-4*s,5.6)-.287*G(y,38.4+11.7*s*s-3*s,3.8)
+      +.441*G(y,13.7+16.3*s*s+3*s,3.8);
+    const border=.773*G(side,1,.04)+.28*G(side,.919,.024)-.327*G(side,.956,.016);
+    const drape=(1-neck)*(1.21+pleat+back+border*(1-.438*collar)+.53*G(y,6.8,3.2));
+    const p=bust(a,y,drape+.18-.47*neck**4);
     const wrap=side**6*(1-neck);
-    p[2]+=wrap*(2.44+1.48*waist+.26*sin(24*v)-1.18*collar);
-    p[0]-=s*lip*(1-neck)*(1.71*waist+.45*S(y,67,79));
+    p[2]+=wrap*(2.31+1.29*waist+.17*sin(17*v)-1.15*collar);
+    p[0]-=s*lip*(1-neck)*(.98*waist+.45*S(y,67,79));
     p[1]+=.68*sin(neck*PI)+.27*sin(TAU*u)*S(y,72,79);
+    tone=.918+.127*pleat+.146*G(side,1,.033)-.162*G(side,.953,.023)+.069*back;
     return p;
   };
   cloth(k,detail?92:32,detail?95:32,cape,([x,y,z],u,v)=>{
-    const edge=abs(2*u-1),shrink=.77+.056*edge;
-    return [x*shrink,y+.17-.18*v,z*(.76-.18*edge**7)];
-  },(u,v)=>{
-    const r=abs(2*u-1);
-    return tint(silk,.884+.076*cos(63*u+.65*sin(9*v))+.172*G(r,1,.03)-.156*G(r,.953,.024)+.052*sin(v*32));
-  },false,.175);
+    const side=abs(meridian(u)),shrink=.77+.056*side;
+    return [x*shrink,y+.17-.18*v,z*(.76-.18*side**7)];
+  },()=>tint(silk,tone),false,.175);
+  fastening(k,detail,(u,y)=>{
+    const lip=meridian(u)**12,heel=edge(u,lip);
+    return cape(u,(y-heel)/(81.59-.37*lip-heel));
+  });
 }
 export function garment(k,detail){
   k.part('地藏 · 内衣与颈胸',()=>core(k,detail));

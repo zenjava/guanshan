@@ -1,16 +1,13 @@
 import * as T from 'three';
-import {unpack} from './surfaces.js';
+import {decodeImage,inflate,unpack,loadAlpine} from './scene-resources.js';
 import {mountainMaterial} from './snow-massif-material.js';
 import {apronBounds} from './snow-terrain-ground.js';
 
 // The single-file viewer includes these two data blocks, but the village
 // doesn't have to inflate or upload them. Decode only upon visiting the snow.
 export async function openMassif(tiles){
-  const source=tiles.alpine;
-  const body=new Blob([unpack(source.mesh)]).stream().pipeThrough(new DecompressionStream('gzip'));
-  const image=new Image();
-  image.src='data:image/webp;base64,'+source.field;
-  const [buffer]=await Promise.all([new Response(body).arrayBuffer(),image.decode()]);
+  const source=await loadAlpine(tiles.alpine);
+  const [buffer,image]=await Promise.all([inflate(unpack(source.mesh)),decodeImage(source.field,false)]);
   const [id,count,size,left,top,step]=new Int32Array(buffer,0,6);
   if(id!==0x534d4131||image.width!==size||image.height!==size)throw Error('远山地形与光照图版本不一致');
   const field=new T.Texture(image);

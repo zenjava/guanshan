@@ -24,6 +24,7 @@ export function canolaPlant(level) {
   const tri = (a, b, c) => indices.push(a, b, c);
   const quad = (a, b, c, d) => indices.push(a, b, c, a, c, d);
   const detail = level === 0;
+  let specimen;
   function tube(a, b, r, top, base, tip = base, count = detail ? 5 : 3) {
     const axis = b.clone().sub(a).normalize();
     const x = axis.clone().cross(Math.abs(axis.x) > 0.87 ? V(0, 0, 1) : V(1, 0, 0)).normalize();
@@ -66,22 +67,43 @@ export function canolaPlant(level) {
 
   // Clavate folded petals, tightly waisted at the claw with a broader,
   // rounded blade. Each flower has its own normal and rotation on the stem.
-  function flower(o, a, scale, tilt, spin, light) {
+  function flower(o, a, scale, tilt, spin, light, top) {
     const normal = radial(a, sin(tilt), cos(tilt));
+    if (top) specimen = { origin:o, normal, scale };
     const side = radial(a + PI / 2, 1);
     const along = side.clone().cross(normal);
     const offset = (angle, r, h) => o.clone().addScaledVector(side, cos(angle) * r)
       .addScaledVector(along, sin(angle) * r).addScaledVector(normal, h);
     const centre = point(o, 0xf2ad06, light, 2);
     for (let k = 0; k < 4; k++) {
-      const angle = spin + k * PI / 2 + 0.06 * sin(k * 3.85 + a);
-      const length = scale * (1 + 0.084 * sin(k * 2 + a));
+      const angle = spin + k * PI / 2 + 0.073 * sin(k * 3.85 + a);
+      const length = scale * (1 + 0.088 * sin(k * 2 + a));
+      const tiltBias = .082 * sin(a + k);
+      const width = 1 + .083 * cos(3.17 * a + k);
       const axis = offset(angle, 1, 0).sub(o);
       const across = normal.clone().cross(axis);
       const petal = (t, w, h, c) => point(o.clone()
-        .addScaledVector(axis, length * t).addScaledVector(across, length * w)
-        .addScaledVector(normal, length * (h + 0.048 * sin(a + k) * t)), c, light, 2, 2 * w, t);
-      if (detail) {
+        .addScaledVector(axis, length * t).addScaledVector(across, length * w * width)
+        .addScaledVector(normal, length * (h + tiltBias * t)), c, light, 2, 2 * w, t);
+      if (top) {
+        // Keep the four lobes of the terminal flower curved even in profile.
+        // Only this floret of the closest LOD needs a continuous claw and lip.
+        const rows = [
+          [0,.044,0,0xd98b05],[.18,.13,.105,0xefa403],[.36,.32,.154,0xffbd04],
+          [.58,.46,.182,0xffd60b],[.77,.471,.162,0xffde1c],
+          [.935,.39,.149,0xffe433],[1.06,.256,.19,0xffee62]
+        ];
+        for(let row=0;row<rows.length;row++){
+          const [t,span,h,color]=rows[row];
+          for(let j=0;j<5;j++){
+            const u=.5*j-1;
+            const cup=.47*span*span*u*u+.045*sin(2*k+5*t)*u*t;
+            const fold=.025*cos(8*u+a+1.4*k)*t*t;
+            const vertex=petal(t,u*span,h+cup+fold,color);
+            if(row&&j)quad(vertex-6,vertex-1,vertex,vertex-5);
+          }
+        }
+      } else if (detail) {
         const mid = petal(0.655, 0, 0.178, 0xffd405);
         const rim = [
           centre, petal(0.33, -0.239, 0.175, 0xffbe08),
@@ -105,19 +127,42 @@ export function canolaPlant(level) {
     }
     // Four taller filaments and two shorter ones surround the pistil.
     for (let k = 0; k < 6; k++) {
-      const angle = spin + tau * k / 6;
-      const h = (k % 3 === 0 ? 0.307 : 0.393) * scale;
-      const r = (k % 3 === 0 ? 0.232 : 0.156) * scale;
+      const angle = spin + tau * k / 6 + .084*sin(a+5*k);
+      const h = ((k % 3 === 0 ? 0.298 : 0.402)+.032*cos(k*2.1+a)) * scale;
+      const r = ((k % 3 === 0 ? 0.223 : 0.162)+.015*sin(k*5-a)) * scale;
       const tip = offset(angle, r, h);
       const base = offset(angle, 0.094 * scale, 0.039 * scale);
       tube(base, tip, 0.00046, 0.00037, 0xffdb47, 0xfff28a, 3);
+      if(top){
+        // Paired, longitudinal pollen sacs touch the tip of the filament.
+        for(const sign of [-1,1]){
+          const az=angle+sign*.084, d=r+sign*.00013;
+          const low=point(offset(az,d,h-.00082),0xc77a06,light);
+          point(offset(az-.082,d,h+.00053),0xe59602,light);
+          point(offset(az,d+.00046,h+.00074),0xffba0a,light);
+          point(offset(az+.082,d,h+.00059),0xdd9201,light);
+          point(offset(az,d-.00039,h+.00054),0xffcb18,light);
+          point(offset(az,d+.0003,h+.00183),0xffd728,light);
+          for(let j=0;j<4;j++){
+            const u=low+1+j,v=low+1+(j+1)%4;
+            tri(low,u,v);tri(low+5,v,u);
+          }
+        }
+        continue;
+      }
       const v = point(offset(angle, r, h + 0.00235), 0xffbc0c, light);
       const p = point(offset(angle - 0.23, r, h + 0.0005), 0xec8c02, light);
       const q = point(offset(angle + 0.23, r, h + 0.0007), 0xffca13, light);
       const low = point(offset(angle, r, h - 0.00081), 0xd48703, light);
       quad(low, p, v, q);
     }
-    tube(o, offset(spin, 0, scale * 0.352), 0.00129, 0.00093, 0xbda709, 0xeccd1e, 4);
+    const stigma=offset(spin,.017*scale,scale*.352);
+    tube(o, stigma, 0.00129, 0.00077, 0x94a623, 0xced054, 4);
+    if(top){
+      const lip=offset(spin,.017*scale,scale*.384);
+      tube(stigma,lip,.00075,.00104,0xcec542,0xf4da54,6);
+      tube(lip,offset(spin,.017*scale,scale*.403),.00104,.00001,0xf4da54,0xfcea86,6);
+    }
   }
   function bud(o, angle, size, age) {
     const joint = o.clone().add(radial(angle, 0.009 + 0.011 * age, 0.005 + 0.011 * age));
@@ -140,8 +185,9 @@ export function canolaPlant(level) {
       const r = (0.054 - 0.022 * t) * (1 + 0.129 * sin(4.97 * i + angle));
       const p = joint.clone().add(radial(a, r, 0.032 + 0.014 * t + 0.007 * cos(3 * angle + 1.74 * i)));
       if (level < 2) tube(joint, p, 0.00132, 0.00105, 0x93b536, 0xb9ba1f, 3);
-      const radius = [0.0264, 0.0281, 0.0318][level] * (1 + 0.117 * sin(1.4 * i + angle) - 0.09 * t);
-      flower(p, a, radius, 1.14 - 0.84 * t + 0.23 * cos(angle + i), angle + i * 5.4, 0.87 + t * 0.16);
+      const radius = [0.0254, 0.0271, 0.0308][level] * (1 + 0.142 * sin(1.4 * i + angle) - 0.09 * t);
+      flower(p,a,radius,1.14-.84*t+.23*cos(angle+i),angle+i*5.4,.81+t*.21,
+        detail && number===0 && i===count-1);
     }
     if (detail) {
       for (let i = 0; i < 9; i++) {
@@ -244,6 +290,7 @@ export function canolaPlant(level) {
   geo.setIndex(indices);
   geo.computeVertexNormals();
   geo.computeBoundingSphere();
+  if(specimen) geo.userData.specimen=specimen;
   return geo;
 }
 
@@ -253,12 +300,14 @@ export function canolaMaterial() {
   });
   const depth = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, side: T.DoubleSide });
   const atlas = floretAtlas();
+  const study = {value:new T.Vector4(0,0,0,0)};
   material.name = '油菜花 · 花瓣与蜡质叶';
   for (const m of [material, depth]) {
-    m.customProgramCacheKey = () => 'canola-v3-' + (m === depth);
+    m.customProgramCacheKey = () => 'canola-v4-' + (m === depth);
     m.onBeforeCompile = shader => {
-      Object.assign(shader.uniforms, air);
+      Object.assign(shader.uniforms,air,{uCanolaStudy:study});
       shader.vertexShader = gustGLSL + `
+        uniform vec4 uCanolaStudy;
         attribute vec4 plantRoot, plantForm;
         attribute vec3 organ;
         varying vec3 tissue, flowerSite;
@@ -287,6 +336,11 @@ export function canolaMaterial() {
             float slots = column == 3. ? 4. : column == 5. ? 2. : 1.;
             float slot = floor(plantForm.w * 17.) + floor(organ.z * 16. + .5);
             tissue.x = (.026 + .948 * organ.x + mod(slot, slots)) / slots;
+          } else if(uCanolaStudy.w>0.) {
+            // The inspecting lens follows most of one flowering stem's
+            // sway. Its cast shadow uses exactly the same displacement.
+            vec2 delta=origin.xz-uCanolaStudy.xz;
+            flex*=1.-uCanolaStudy.w*(1.-smoothstep(.012,.186,dot(delta,delta)));
           }
           vec3 bend = flutter(rest, flex * .034, flex * .006);
           transformed = rest + bend;
@@ -297,8 +351,8 @@ export function canolaMaterial() {
       const petalEdge = `
         float petalShape(vec2 uv) {
           float x = abs(uv.x) * .5, t = uv.y;
-          float width = .034 + .386 * smoothstep(.048, .674, t);
-          float tip = max(.0, (t - .669) / .356);
+          float width = .034 + .375 * smoothstep(.028, .662, t);
+          float tip = max(.0, (t - .658) / .369);
           float edge = 1. - (x*x / (width*width) + tip*tip);
           float aa = clamp(.45 * fwidth(edge), .025, .58);
           return smoothstep(-aa, aa, edge);
@@ -343,11 +397,15 @@ export function canolaMaterial() {
             float opacity = petalShape(tissue.xy);
             if (opacity < .035) discard;
             diffuseColor.a *= opacity;
-            float pleat = sin(18. * tissue.x + 3.3 * age) + .46 * sin(34. * tissue.x - 1.1 * age);
-            float rib=abs(fract(4.1*tissue.x/(.32+age)+.19*sin(12.*age)+.5)-.5);
-            float thread=(1.-smoothstep(.01,.087,rib))*(1.-smoothstep(.017,.148,fwidth(tissue.x)));
-            diffuseColor.rgb *= 1. + (.061 * pleat-.11*thread) * smoothstep(.17, .76, age);
-            relief=.000126*pleat+.000058*thread;
+            float pleat = sin(12. * tissue.x + 2.2 * age) + .42 * sin(27. * tissue.x - 1.1 * age);
+            float fan=4.3*tissue.x/(.21+age)+.094*sin(11.*age+5.*tissue.x);
+            float rib=abs(fract(fan+.5)-.5);
+            float resolved=1.-smoothstep(.056,.56,fwidth(fan));
+            float thread=(1.-smoothstep(.018,.099,rib))*resolved;
+            float shoulder=smoothstep(.079,.52,age)*(1.-smoothstep(.79,1.047,age));
+            diffuseColor.rgb *= 1. + (.035 * pleat-vec3(.039,.109,.13)*thread) * shoulder;
+            diffuseColor.rgb *= mix(vec3(.916,.775,.639),vec3(1.,1.,1.1),smoothstep(.079,.53,age));
+            relief=shoulder*(.000064*pleat+.000023*thread);
           } else if (tissue.z > .5) {
             float veinWidth = max(.022, .097 * (1. - age));
             float midrib = 1. - smoothstep(veinWidth * .4, veinWidth + min(.12, fwidth(blade)), blade);
@@ -389,5 +447,5 @@ export function canolaMaterial() {
       leafRelief(shader,'relief');
     };
   }
-  return { material, depth };
+  return { material, depth, study };
 }

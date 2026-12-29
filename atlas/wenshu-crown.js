@@ -10,15 +10,18 @@
 // W. Chou, Imperial Apparitions, figs. 10 (modern shrine) and 19–20
 // (historical painted variants of the crown, not modern photographs).
 // The small chased patterns and unphotographed rear are interpretations.
-import {metal as g,TAU,PI,span,stroke,move,cos,sin,L,abs,mix,profile,S} from './gold-craft.js';
+import {TAU,PI,span,stroke,move,cos,sin,L,abs,mix,profile,S} from './gold-craft.js';
+import {gilt as g} from './wenshu-pigments.js';
 import {tint} from './mesh.js';
-const lapis=0x2a456a,malachite=0x309977,vermilion=0xad3721;
+const lapis=0x334966,malachite=0x45816b,vermilion=0x9e3e2b;
 const sides=[-1,1];
 
 // Angle from forehead, hairline height, half-width, sagittal radius.
 // Behind the ears the locks join the nape instead of stopping at a band.
 const hairEdge=profile([
-  [0,9.86,5.22,5.82],[.34,10.015,5.22,5.81],[.67,9.746,5.28,5.85],
+  // H026: shallow scallops in the indigo band above the temples.
+  [0,9.83,5.22,5.82],[.171,9.966,5.22,5.81],[.324,9.885,5.22,5.81],
+  [.487,9.982,5.24,5.82],[.67,9.76,5.28,5.85],
   [.997,9.24,5.37,5.97],[1.186,8.78,5.42,6.04],[1.288,7.82,5.454,6.11],
   [1.388,7.11,5.451,6.11],[1.536,7.17,5.42,6.11],[1.689,6.38,5.45,6.12],
   [1.878,3.96,5.41,5.83],[2.155,2.64,4.94,5.52],[2.57,1.74,4.39,4.94],
@@ -43,7 +46,7 @@ function hair(k,{pose,face},detail){
   };
   k.sheet(n,detail?12:5,(u,v)=>loc((u-.5)*TAU,v),(u,v)=>{
     const a=(u-.5)*TAU;
-    return tint(0x273551,.52+.28*sin(PI*v)+.135*sin(46*a+2.13*sin(PI*v)*sin(a))+.053*cos(77*a));
+    return tint(0x314570,.52+.28*sin(PI*v)+.135*sin(46*a+2.13*sin(PI*v)*sin(a))+.053*cos(77*a));
   });
   if(!detail)return;
   for(const s of sides){
@@ -53,8 +56,8 @@ function hair(k,{pose,face},detail){
     };
     for(let i=1;i<14;i++){
       const p=i*.097+.012*cos(i*5.7);
-      lock(p,.056+.093*sin(i*.215),.054,0x495573);
-      lock(p+.034,.054+.094*sin(i*.215),.025,0x2b3958);
+      lock(p,.056+.093*sin(i*.215),.054,0x50628c);
+      lock(p+.034,.054+.094*sin(i*.215),.025,0x2e405f);
     }
     for(let i=0;i<10;i++)lock(1.587+i*.151,.196,.11,0x333955);
     // The outer lock rolls in front of the top of the helix.

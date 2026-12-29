@@ -76,12 +76,13 @@ export function projectCrown(model,renderer,tiles,branches,compact){
 
 export function crownSlices(extent){
   const p=[],index=[],uv=[];
-  // A few horizontal bands let each specimen bend independently in wind.
+  // The central slice and the farthest single layer have the same four
+  // bands, keeping their silhouettes aligned at the transition.
   for(let depth=-1;depth<=1;depth++){
-    for(let j=0;j<=5;j++)for(let i=0;i<=1;i++){
+    for(let j=0;j<=4;j++)for(let i=0;i<=1;i++){
       const k=p.length/3;
-      p.push((2*i-1)*extent,j*1.12/5-.065,depth);
-      uv.push(i,j/5);
+      p.push((2*i-1)*extent,j*1.12/4-.065,depth);
+      uv.push(i,j/4);
       if(j&&i)index.push(k-3,k-2,k,k-3,k,k-1);
     }
   }

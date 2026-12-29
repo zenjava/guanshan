@@ -12,9 +12,9 @@ export function peachPetalMap(){
   const c=canvas.getContext('2d',{willReadFrequently:true}),r=randomStream(1510847);
   c.fillStyle='#fff';c.fillRect(0,0,canvas.width,canvas.height);
   const tones=[
-    ['#a32d52','#df5875','#f69aae','#ffc7cb','#ffe3dc'],
-    ['#b73959','#e66c84','#fbaeba','#ffd7d6','#ffebe3'],
-    ['#991f48','#c63d66','#ee7399','#ffa7ba','#ffc4cb']
+    ['#a32d50','#df607a','#f69eaf','#ffcace','#ffe5de'],
+    ['#b73959','#e66c84','#fbaeba','#ffd7d6','#fff0e9'],
+    ['#921d46','#c63d65','#e87897','#f9a9bf','#ffd0d5']
   ];
   for(let j=0;j<3;j++){
     const left=j===1?0:size,top=j===0?size:0;
@@ -27,9 +27,20 @@ export function peachPetalMap(){
     for(let i=0;i<36;i++){
       const x=r(.08,.92),y=r(.07,.95),w=r(.066,.27);
       const stain=c.createRadialGradient(x,y,0,x,y,w);
-      stain.addColorStop(0,r()<.5?'rgba(244,89,123,.105)':'rgba(255,248,229,.175)');
+      stain.addColorStop(0,r()<.5?'rgba(232,86,125,.14)':'rgba(255,248,229,.19)');
       stain.addColorStop(1,'rgba(251,163,179,0)');
       c.fillStyle=stain;c.fillRect(x-w,y-w,w*2,w*2);
+    }
+    // Sparse, shorter lines between vascular strands. Keep this stream
+    // independent of the cultivar colour and long-vein pattern.
+    const cells=randomStream(50913+j*1787);
+    for(let i=0;i<341;i++){
+      const f=cells(.12,.97),s=cells(-.5,.5),h=cells(.018,.107);
+      const x=.5+s*(1.25*f-.25*f*f),bend=s*h*(1.-.45*f);
+      c.lineWidth=cells(.0008,.0036);
+      c.strokeStyle=cells()<.55?'rgba(123,45,64,.102)':'rgba(255,246,221,.202)';
+      c.beginPath();c.moveTo(x,f);
+      c.quadraticCurveTo(x+.6*bend+cells(-.004,.004),f+.45*h,x+bend,f+h);c.stroke();
     }
     c.lineCap='round';
     // Primary veins separate at the claw. Secondary veins branch and

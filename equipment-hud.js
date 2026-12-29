@@ -259,7 +259,7 @@ export function makeHud() {
       <button id="gear-stock" aria-keyshortcuts="T">${reload}<span>补给</span><kbd>T</kbd></button>
     </div>
     <p class="gear-hint"><span class="desktop-tip">右键瞄准 · 左键使用 · 0 收起</span><span class="touch-tip">点按瞄准，再拖动画面调整方向</span></p>
-    <div id="gear-destinations"><button id="gear-hunt" title="前往林间猎场，未选装备时自动带上弓箭">${track}林间猎场</button><button id="gear-birds" title="前往飞鸟停栖点，自动开镜"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6q6 1 10 6 5-3 9-1l-4 2Q16 18 9 16l-6 4 3-5-5-3 6 .4Q4 10 3 6Z"/></svg>飞鸟</button><button id="gear-arena" title="前往山地真人 CS 演武场">${ring}真人 CS</button></div>
+    <div id="gear-destinations"><button id="gear-hunt" title="前往 40 亩猎场，按 J 切换动物栖息地。未选装备时自动带上弓箭">${track}林间猎场</button><button id="gear-birds" title="前往飞鸟停栖点，自动开镜"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6q6 1 10 6 5-3 9-1l-4 2Q16 18 9 16l-6 4 3-5-5-3 6 .4Q4 10 3 6Z"/></svg>飞鸟</button><button id="gear-arena" title="前往山地真人 CS 演武场">${ring}真人 CS</button></div>
   </section>`;
   document.querySelector('main').append(root);
   const $ = (s) => root.querySelector(s);

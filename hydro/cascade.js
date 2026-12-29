@@ -3,31 +3,28 @@ import {air} from '../weather.js';
 import {tiles} from '../surfaces.js';
 import {springLip,falls} from '../watershed.js';
 import {hydroUniforms} from './basin.js';
-import {BASE_Q,cascadeAt} from './channel.js';
-import {G,angularFrequency} from './mechanics.js';
-import {mountainSheet,villageSheet,sheetGLSL,fallClock,sheetScale,
+import {cascadeAt} from './channel.js';
+import {G} from './mechanics.js';
+import {mountainPoolDepth} from './highland.js';
+import {drivePlunge,poolGLSL,sprayVertex,sprayFragment} from './plunge-render.js';
+import {mountainSheet,villageSheet,sheetGLSL,sheetScale,
   sheetDrag,mistDrag,windLimit,peakFactor} from './fall-profile.js';
 
 const mainFall=cascadeAt();
 const shared=`
   uniform vec2 flowWind;
-  uniform float flowTime,riverSpeed,sprayClock,flightPhase;
-  const float g=${G},Q=${BASE_Q};
-  uniform float lipX,drop,down,width,initialSpeed,tailGrade;
+  uniform float flowTime,riverSpeed,flightPhase;
+  const float g=${G};
+  uniform float lipX,drop,down,width,tailGrade;
   uniform vec2 velocity;
   ${sheetGLSL}
-  float duration(){
-    float dy=down*riverSpeed;
-    return 2.*drop/(sqrt(dy*dy+2.*drop*g)+dy);
-  }
+  ${poolGLSL}
+  float duration(){return collision.x;}
   vec2 gust(){
     return clamp(flowWind,vec2(-${windLimit}.),vec2(${windLimit}.));
   }
   vec2 trajectory(float t){
     return vec2(lipX,0.)+t*velocity*riverSpeed+${sheetDrag}*t*t*gust();
-  }
-  float impactSpeed(){
-    return length(vec3(velocity*riverSpeed,down*riverSpeed+g*duration()));
   }
 `;
 
@@ -59,8 +56,7 @@ const strands=`
 export function fallWater(parent,rand,fall=mainFall){
   const head=fall!==mainFall,x0=head?0:springLip-falls.x;
   const profile=head?mountainSheet:villageSheet;
-  const clock=fallClock(fall,hydroUniforms.flowTime.value);
-  const tick=()=>clock.update(hydroUniforms.flowTime.value,hydroUniforms.riverSpeed.value);
+  const driver=drivePlunge(fall,profile,head?mountainPoolDepth:falls.poolDepth,hydroUniforms);
   // The GPU moves the droplets far beyond the random unit cube in the
   // position buffer. Include rain, wind and the full vertical rebound in
   // the bounds so close lateral views do not cull the spray prematurely.
@@ -94,8 +90,7 @@ export function fallWater(parent,rand,fall=mainFall){
   const uniforms={...hydroUniforms,...air,noiseMap:{value:tiles['valley-river-n']},
     lipX:{value:x0},drop:{value:fall.drop},down:{value:fall.down},width:{value:fall.width},
     sheetProfile:{value:new T.Vector4(...profile)},
-    flightPhase:clock.flight,sprayClock:head?clock.spray:hydroUniforms.sprayClock,
-    initialSpeed:{value:fall.speed},tailGrade:{value:head?0:.01475},
+    ...driver.uniforms,tailGrade:{value:fall.grade||0},
     velocity:{value:new T.Vector2(fall.vx,fall.vz)}};
   const mat=new T.ShaderMaterial({
     uniforms,side:T.DoubleSide,depthWrite:false,transparent:true,forceSinglePass:true,
@@ -109,9 +104,9 @@ export function fallWater(parent,rand,fall=mainFall){
         float f=flow.y,t=duration()*f;
         float released=t-flowTime;
         float s=position.z;
-        float speed=length(vec3(velocity*riverSpeed,down*riverSpeed+g*t));
+        float speed=length(vec3(velocity*riverSpeed+2.*${sheetDrag}*t*gust(),down*riverSpeed+g*t));
         float spread=sheetScale(f);
-        float thickness=Q*pow(riverSpeed,2.5)/(width*speed*spread);
+        float thickness=roller.w/(width*speed*spread);
         V=vec4(flow.x,f,flow.z,released);
         sheet=vec2(s,thickness);
         vec2 path=strand(s,flow.x,flow.z,f,t,released);
@@ -174,7 +169,7 @@ export function fallWater(parent,rand,fall=mainFall){
   const curtain=new T.Mesh(geo,mat);
   curtain.name='泉幕 · 九股落水';curtain.renderOrder=3;parent.add(curtain);
 
-  const foam=new T.Mesh(new T.PlaneGeometry(31,22),new T.ShaderMaterial({
+  const foam=new T.Mesh(new T.PlaneGeometry(31,22,66,50),new T.ShaderMaterial({
     uniforms,transparent:true,depthWrite:false,
     vertexShader:`
       ${shared}
@@ -182,7 +177,7 @@ export function fallWater(parent,rand,fall=mainFall){
       void main(){
         p=vec2(position.x+1.5,-position.y);
         vec2 impact=trajectory(duration())+p;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(impact.x,.046-tailGrade*impact.x,impact.y,1.);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(impact.x,.027+churn(p)-tailGrade*impact.x,impact.y,1.);
       }`,
     fragmentShader:`
       ${shared}
@@ -190,14 +185,11 @@ export function fallWater(parent,rand,fall=mainFall){
       uniform sampler2D noiseMap;
       uniform float uNight,uTwilight;
       void main(){
-        float core=.34*width*sheetScale(1.);
-        vec2 rad=vec2(p.x,p.y-clamp(p.y,-core,core));
-        float r=length(rad*vec2(.74,1.));
-        // Turbulent spreading jet: speed decreases with radius. At the end
-        // of the scour pool the returning current rejoins the main channel.
-        float travel=(r+.21*r*r)/(.152*impactSpeed());
-        vec2 drift=rad/max(.15,r);
-        drift.x+=.14+.31*smoothstep(.1,3.7,p.x);
+        vec2 rad=fromSheet(p);
+        float r=poolRadius(p);
+        float travel=timeAcross(r);
+        vec2 drift=rad/max(.19,length(rad));
+        drift+=skimming*(.065+.069*smoothstep(.12,4.,p.x));
         vec2 coord=vec2(travel-flowTime,p.y*.14+dot(drift,vec2(.061,.24)));
         vec2 grain=texture2D(noiseMap,p*.28+vec2(.07,-.04)*flowTime).xy-.5;
         float froth=texture2D(noiseMap,coord*vec2(.27,.8)+grain*.22).x;
@@ -207,11 +199,18 @@ export function fallWater(parent,rand,fall=mainFall){
         float left=texture2D(noiseMap,tc-drift*(cycle-.5)*.116).y;
         float right=texture2D(noiseMap,tc+.319-drift*(fract(cycle+.5)-.5)*.116).y;
         froth+=mix(left,right,abs(cycle*2.-1.))-.91;
-        float ring=sin(6.74*r-${angularFrequency(6.74,.51)}*flowTime+froth*2.2);
-        float life=exp(-travel*.94);
-        float weight=life*(.72+.68*froth+.074*ring)*smoothstep(-6.5,-1.46,p.x);
-        weight*=(1.-smoothstep(3.1,8.9,r))*(1.-smoothstep(5.6,9.42,abs(p.y)));
-        gl_FragColor=vec4(vec3(.68,.847,.85)*(1.-.89*uNight)*(1.-.53*uTwilight),clamp(weight,0.,.88));
+        float phi=breakers(r)+froth*1.84;
+        float ring=sin(phi);
+        float front=1.-smoothstep(.0,.31+fwidth(phi)*.18,abs(ring-.73*grain.x));
+        float scale=max(.14,collision.w);
+        float life=exp(-travel*.85);
+        float swarm=froth+.49*grain.y+.24*ring;
+        float bubbles=smoothstep(-.23,.46,swarm+.23*life);
+        float crest=smoothstep(.05,.4,r/scale)*front;
+        float weight=life*(.34+.68*bubbles+.16*crest+.14*grain.x);
+        weight*=smoothstep(-5.,-.6,p.x)*(1.-smoothstep(2.25,4.6,r/scale))*(1.-smoothstep(5.6,9.42,abs(p.y)));
+        vec3 light=vec3(.7,.863,.88)*(.86+.16*ring+.18*bubbles);
+        gl_FragColor=vec4(light*(1.-.89*uNight)*(1.-.53*uTwilight),clamp(weight,0.,.91));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -222,41 +221,11 @@ export function fallWater(parent,rand,fall=mainFall){
   const sprayGeo=new T.BufferGeometry();
   sprayGeo.setAttribute('position',new T.Float32BufferAttribute(points,3));
   landing.y=.5*apex;
-  const spraySpread=rim+1+.222*impact/1.39+.29*drift*2*lift/G;
+  const spraySpread=rim+1+.29*impact/.76+.54*drift*2*lift/G;
   sprayGeo.boundingSphere=new T.Sphere(landing,Math.hypot(landing.y,spraySpread));
   const spray=new T.Points(sprayGeo,new T.ShaderMaterial({
     transparent:true,depthWrite:false,uniforms,
-    vertexShader:`
-      ${shared}
-      varying float amount;
-      void main(){
-        vec3 v=position;
-        float speed=impactSpeed();
-        float lift=speed*(.053+.315*v.z*v.z);
-        float life=2.*lift/g;
-        float reference=2.*initialSpeed*(.053+.315*v.z*v.z)/g;
-        float age=fract(v.y+sprayClock/reference)*life;
-        float angle=(v.y+v.z*.37)*6.283185;
-        vec2 start=trajectory(duration())+vec2(.37*v.z,(v.x-.5)*width*sheetScale(1.));
-        vec2 launch=vec2(.093+.129*cos(angle),.117*sin(angle))*speed;
-        float decay=(1.-exp(-1.39*age))/1.39;
-        vec2 path=start+launch*decay+gust()*(age-decay)*.29;
-        vec3 p=vec3(path.x,(lift-.5*g*age)*age,path.y);
-        amount=(1.-age/life)*mix(.54,.021+.026*v.y,step(.39,v.z));
-        vec4 mv=modelViewMatrix*vec4(p,1.);
-        gl_PointSize=clamp((v.z>.39?1380.+v.z*2160.:24.+41.*v.x)/max(.3,-mv.z),1.,166.);
-        gl_Position=projectionMatrix*mv;
-      }`,
-    fragmentShader:`uniform float uNight,uTwilight;varying float amount;
-      uniform sampler2D noiseMap;
-      void main(){
-        vec2 tc=gl_PointCoord-.5;
-        float air=texture2D(noiseMap,tc*.72).y;
-        float edge=(1.-smoothstep(.02,.49,length(tc)+.22*(air-.5)))*(.18+air);
-        gl_FragColor=vec4(vec3(.72,.93,.97)*(1.-uNight*.94)*(1.-.63*uTwilight),amount*edge);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`,
+    vertexShader:shared+sprayVertex,fragmentShader:sprayFragment,
   }));
   spray.renderOrder=4;parent.add(spray);
 
@@ -328,6 +297,6 @@ export function fallWater(parent,rand,fall=mainFall){
       }`,
   }));
   filaments.renderOrder=4;filaments.name='泉幕 · 离散水珠';parent.add(filaments);
-  curtain.onBeforeRender=spray.onBeforeRender=filaments.onBeforeRender=tick;
+  curtain.onBeforeRender=foam.onBeforeRender=spray.onBeforeRender=filaments.onBeforeRender=driver.tick;
   return {curtain,spray,foam,filaments};
 }

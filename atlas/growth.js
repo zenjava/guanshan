@@ -1,6 +1,10 @@
+import {recordPlant} from '../flora/catalogue.js';
+import {inRange} from '../wildlife-range.js';
 import * as T from 'three';
 import {air} from '../weather.js';
 import {tiles} from '../surfaces.js';
+import {plantWindGLSL} from '../plant-response.js';
+import {crownGLSL,woodlandDetailGLSL} from '../woodland-crown.js';
 import {randFor} from './mesh.js';
 import {ridge,cavern,torrent} from './sites.js';
 import {snowSurvey,noise} from './ranges.js';
@@ -9,60 +13,78 @@ import {reliefHeight} from '../relief.js';
 import {stationSites,reserveLift} from '../snow-lift-path.js';
 export {skiCrossing} from './ski-crossing.js';
 
-let crowns;
-function canopy(){
-  return crowns??=new T.ShaderMaterial({
-    side:T.DoubleSide,
-    uniforms:{...air,forestAtlas:{value:tiles['forest-crowns']}},
-    vertexShader:`
+const crowns=new WeakMap(),distantOnly={value:new T.Vector2()};
+function canopy(detail=distantOnly){
+  if(crowns.has(detail))return crowns.get(detail);
+  const material=new T.ShaderMaterial({
+    side:T.DoubleSide,alphaToCoverage:true,
+    uniforms:{...air,forestAtlas:{value:tiles['forest-crowns']},uWoodDetail:detail},
+    vertexShader:plantWindGLSL+woodlandDetailGLSL+`
       attribute vec4 root;
       attribute vec3 kind;
-      varying vec2 tc;
-      varying float shade,haze,frost,altitudeMix;
+      varying vec4 card;
+      varying float shade,haze,frost,cover,profile;
       uniform vec2 uVelocity;
-      uniform float uWindClock,uHazeDensity;
+      uniform float uWindClock,uHazeDensity,uWet;
       void main(){
         vec3 p=(modelMatrix*vec4(root.xyz,1.)).xyz;
         float d=length(cameraPosition-p);
         // The original ski-world spruce layout replaces the broad forest
         // belt on approach. Stagger the hand-off by individual tree.
-        if(kind.y>1.5&&d<710.+85.*sin(.9*p.x+p.z)&&projectionMatrix[3][3]<.5){
-          gl_Position=vec4(2.,2.,2.,1.);return;
+        cover=1.;
+        if(kind.y>1.5&&projectionMatrix[3][3]<.5){
+          float border=710.+85.*sin(.9*p.x+p.z);
+          // The ski map's own trees already cover the last 842 metres.
+          cover=smoothstep(border-42.,border+42.,d);
+          if(cover<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
         }
         vec3 right=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);
         vec3 up=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
-        float a=projectionMatrix[3][3]>.5?1.:(cameraPosition.y-p.y)/max(.05,d);
+        vec3 centre=p+vec3(0.,.47*root.w,0.);
+        float distanceToCrown=distance(cameraPosition,centre);
+        profile=1.;
+        if(uWoodDetail.x>0.&&distanceToCrown<45.){
+          float limit=woodLimit(root.w,.5*mod(kind.x,4.)-.75);
+          profile=smoothstep(limit-8.,limit,distanceToCrown);
+          if(profile<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
+        }
+        float a=projectionMatrix[3][3]>.5?1.:(cameraPosition.y-centre.y)/max(.05,distanceToCrown);
+        frost=mod(kind.y,2.);
         vec3 sway=vec3(0.);
-        if(d<466.&&projectionMatrix[3][3]<.5)sway.xz=.005*uVelocity*sin(uWindClock*2.3+.43*p.x+.21*p.z)*uv.y;
-        p+=root.w*(vec3(0.,.47,0.)+1.38*(position.x*right+position.y*normalize(mix(vec3(0.,1.,0.),up,smoothstep(.1,.74,a)))+sway));
+        if(d<466.&&projectionMatrix[3][3]<.5){
+          sway.xz=.005*uVelocity*sin(uWindClock*2.3+.43*p.x+.21*p.z)*uv.y*(1.-smoothstep(310.,466.,d));
+          sway=plantBend(sway,kind.x<8.?1.:.92,uWet,frost);
+        }
+        p=centre+1.38*root.w*(position.x*right+position.y*normalize(mix(vec3(0.,1.,0.),up,smoothstep(.1,.74,a)))+sway);
         float tilt=a+.041*sin(dot(root.xz,vec2(.87,.47)));
         float pitch=smoothstep(.25,.49,tilt)+smoothstep(.78,.96,tilt);
-        altitudeMix=fract(pitch);
-        vec2 cell=vec2(mod(kind.x,8.),floor(kind.x*.125)+2.*floor(pitch));
-        tc=(cell+vec2(uv.x,1.-uv.y))/vec2(8.,6.);tc.y=1.-tc.y;
-        shade=(.64+.44*uv.y)*kind.z;
-        frost=mod(kind.y,2.);
+        card=vec4(uv,kind.x,pitch);
+        shade=mix(.64+.44*uv.y,.91,smoothstep(1.,2.,pitch))*kind.z;
         haze=1.-exp(-d*uHazeDensity*.39);
         gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
       }`,
-    fragmentShader:`
-      varying vec2 tc;
-      varying float shade,haze,frost,altitudeMix;
+    fragmentShader:crownGLSL+`
+      varying vec4 card;
+      varying float shade,haze,frost,cover,profile;
       uniform sampler2D forestAtlas;
-      uniform float uNight,uTwilight;
+      uniform float uNight,uTwilight,uFlash,uMoonPower;
       uniform vec3 uHorizon;
       void main(){
-        vec2 dx=dFdx(tc),dy=dFdy(tc);
-        vec4 leaf=textureGrad(forestAtlas,tc,dx,dy);
-        if(altitudeMix>.002)leaf=mix(leaf,textureGrad(forestAtlas,tc-vec2(0.,1./3.),dx,dy),altitudeMix);
-        if(leaf.a<.255)discard;
+        float pixel;
+        vec4 leaf=sampleCrown(forestAtlas,card,pixel);
+        leaf.a*=cover;
+        if(leaf.a<.065)discard;
+        if(profile<.999&&fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))<1.-profile)discard;
         vec3 color=mix(leaf.rgb,vec3(.57,.71,.82),frost*smoothstep(.017,.186,leaf.g)*shade*.84);
-        color*=shade*(1.-.915*uNight)*(1.-.57*uTwilight);
-        gl_FragColor=vec4(mix(color,uHorizon,haze),1.);
+        float sky=mix(1.-.57*uTwilight,.046+.069*uMoonPower,uNight);
+        color*=shade*(crownLight(card,pixel,1.)*sky*(1.-.16*uWet)+.7*uFlash);
+        gl_FragColor=vec4(mix(color,uHorizon,haze),leaf.a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
   });
+  crowns.set(detail,material);
+  return material;
 }
 export function treeBelts(tile){
   const {origin:p,height,end}=tile,snow=p===ridge,gate=p===cavern;
@@ -90,16 +112,20 @@ export function treeBelts(tile){
     const frost=snow?.24+.55*T.MathUtils.smoothstep(y,74,429):0;
     kind.push(snow?12+(seed()*4|0):(seed()*15|0),frost+(stands?2:0),1);
   }
-  return grove(tile,points,kind,p.name);
+  return grove(tile,points,kind,p);
 }
-function grove(tile,points,kind,name){
+function grove(tile,points,kind,{id,name}){
   const base=new T.PlaneGeometry(),g=new T.InstancedBufferGeometry();
   g.attributes=base.attributes;g.index=base.index;
   g.setAttribute('root',new T.InstancedBufferAttribute(new Float32Array(points),4));
   g.setAttribute('kind',new T.InstancedBufferAttribute(new Float32Array(kind),3));
   g.instanceCount=points.length/4;
+  recordPlant('atlas-'+id,g.instanceCount);
   g.boundingSphere=tile.mountain.geometry.boundingSphere.clone();g.boundingSphere.radius+=40;
-  const m=new T.Mesh(g,canopy());m.name='坡林 · '+name;
+  let scene=tile.group;
+  while(scene.parent&&!scene.isScene)scene=scene.parent;
+  const detail=tile.origin===ridge?undefined:scene.userData.addWoodlandBelt?.(tile,g);
+  const m=new T.Mesh(g,canopy(detail));m.name='坡林 · '+name;
   m.raycast=()=>{};
   tile.group.add(m);return m;
 }
@@ -110,6 +136,7 @@ export function uplandTrees(tile){
   const {smoothstep:S}=T.MathUtils;
   const seed=randFor(120038),points=[],kind=[],foot={};
   function plant(x,z,near){
+    if(inRange(x,z,-12))return;
     const y=tile.height(x,z,foot);
     if(!(y>20))return;
     const slope=Math.hypot(foot.dx,foot.dz);
@@ -142,6 +169,6 @@ export function uplandTrees(tile){
       plant(x+seed()*5.1,q.z+sign*(q.w+d+seed()*5.1),true);
     }
   }
-  return grove(tile,points,kind,torrent.name);
+  return grove(tile,points,kind,torrent);
 }
 

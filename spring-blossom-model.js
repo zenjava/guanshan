@@ -7,6 +7,7 @@ import {barkMap,flowerMap} from './spring-blossom-paint.js';
 import {peachPetalMap,peachPetalShader} from './spring-peach-flower.js';
 import {peachShootAtlas} from './spring-peach-branch.js';
 import {peachTree} from './spring-peach-tree.js';
+import {cherryUV} from './spring-cherry-branch.js';
 import {leafCoverage,leafRelief} from './plant-optics.js';
 
 const {sin,cos,PI}=Math, tau=2*PI;
@@ -57,9 +58,9 @@ function wood(buf,points,radii,n,tone=1) {
     radii=profile;
   }
   const phase=points[0].y*13+points[0].x*7;
-  const width=buf.peach?T.MathUtils.clamp(radii[0]*8.4,.07,1):1;
-  const vertical=buf.peach?1.42:.44;
-  const age=buf.peach?T.MathUtils.smoothstep(radii[0],.008,.10):1;
+  const width=buf.peach?T.MathUtils.clamp(radii[0]*8.4,.07,1):T.MathUtils.clamp(radii[0]*6,.05,1);
+  const vertical=buf.peach?1.42:.71;
+  const age=T.MathUtils.smoothstep(radii[0],.008,.10);
   let normal,arc=0;
   for(let j=0;j<points.length;j++){
     const p=points[j], next=points[Math.min(j+1,points.length-1)],last=points[Math.max(0,j-1)];
@@ -77,12 +78,16 @@ function wood(buf,points,radii,n,tone=1) {
         tint.r*=1.22-.36*age;
         tint.g*=.68+.17*age;
         tint.b*=.73+.21*age;
+      }else {
+        tint.r*=1.33-.36*age;
+        tint.g*=.86+.08*age;
+        tint.b*=.78+.24*age;
       }
       const k=buf.put(q,tint,i/n*width+.33*phase,vertical*arc+.18*phase);
-      if(buf.peach&&i===n){
+      if(i===n){
         buf.seams.push(k-n,k);
         // Seal the tapered ends and roots visible at an open branch crotch.
-        if(n>=4&&j===points.length-1){
+        if(buf.peach&&n>=4&&j===points.length-1){
           for(let s=k-n+1;s<k-1;s++){
             buf.index.push(k-n,s,s+1);
           }
@@ -103,14 +108,16 @@ function spray(buf,base,tip,width,roll,row,tone,r){
   const normal=across.clone().cross(axis).normalize();
   const tile=(r()*3)|0, twist=r(-.83,.81), hook=r(-.35,.32);
   const rows=row===0?3:2;
+  const blush=sin(3.11*base.x+.87*base.z+roll*2.2);
+  const wash=blush<-.5?0xffedf0:blush>.57?0xfff8ed:0xfffaf9;
   for(let j=0;j<=rows;j++){
     const s=j/rows, bend=across.clone().applyAxisAngle(axis,twist*s);
     for(let i=-1;i<=1;i++){
-      const h=i*.5*(.66+.51*sin(PI*s)+.072*s+.061*i*cos(roll+5.*s));
-      const q=base.clone().addScaledVector(d,s+.26*i*hook).addScaledVector(bend,width*(h+hook*s*(1-s)))
-        .addScaledVector(normal,width*((.48+.23*hook)*s*(1-s)-.66*h*h+.085*i*s))
-        .addScaledVector(up,-width*.117*h*h*s);
-      const k=buf.put(q,paint(0xfffaf9,tone*(.64+.41*s-.05*i*i)),(tile+.5+.487*i)/3,(2-row+.012+.976*s)/3);
+      const h=i*.5*(.59+.56*sin(PI*s)+.093*s+.089*i*cos(roll+5.*s));
+      const q=base.clone().addScaledVector(d,s*(1.+.31*i*hook-.117*i*i)).addScaledVector(bend,width*(h+hook*s*(1-s)))
+        .addScaledVector(normal,width*((.61+.29*hook)*s*(1-s)-.58*h*h+.1*i*s))
+        .addScaledVector(up,-width*(.15*h*h+.08+.047*blush)*s*s);
+      const k=buf.put(q,paint(wash,tone*(.58+.46*s-.053*i*i+.061*blush*i)),(tile+.5+.487*i)/3,(2-row+.012+.976*s)/3);
       if(j&&i!==-1)buf.index.push(k-4,k-3,k,k-4,k,k-1);
     }
   }
@@ -129,7 +136,7 @@ function flower(buf,centre,axis,rad,cherry,r) {
   for(let j=0;j<5;j++){
     const t=phase+j*tau/5+r(-.06,.06), curl=r(.21,.52);
     // The shallow notch is an actual break in the rim, also in silhouette.
-    const petal=(u,w,z,col)=>buf.put(point(t,u,w,z),col,w,u);
+    const petal=(u,w,z,col)=>buf.put(point(t,u,w,z),col,...cherryUV(u,2.23*w,j));
     const mid=petal(.53,.022*sin(t),.136,blush);
     const rim=[petal(0,0,0,core),petal(.32,-.229,.12,blush),petal(.613,-.396,.243,tip),
       petal(.876,-.304,curl,tip),petal(.98,-.089,curl-.037,tip),
@@ -230,15 +237,18 @@ export function treeModel(cherry,variant,level) {
     for(const {fork,angle} of forks){
       const end=fork[3];
       const trace=far?null:wood(branch,fork,[.043*s,.031*s,.016*s,.006*s],near?5:3);
-      const tone=r(.79,1.11);
+      // Give the same part of the crown the same maturity and hue at
+      // every distance. Advance the old stream to keep its branch layout.
+      r();
+      const tone=.946+.083*sin(angle*3.1+end.y*1.59)+.06*cos(end.z*.94+end.x*1.9);
       if(far){
         const tip=offset(end,angle,.78*s,.48*s);
         spray(flowers,fork[0],tip,2.04*s,r(-1.14,1.14),2,tone,r);
-        // A shorter lateral spray fills the shoulder of the crown in aerial
-        // views. The two shoots grow from different points and never cross.
+        // Both fans must start on a retained limb. The higher fork itself
+        // has no timber at this distance, so a shoot there would float.
         if(r()<.78){
           const side=angle+(r()<.5?1:-1)*r(.58,1.42);
-          spray(flowers,fork[1],offset(end,side,1.03*s,r(-.18,.66)*s),1.72*s,r(-.77,.77),2,tone*.94,r);
+          spray(flowers,fork[0],offset(end,side,1.03*s,r(-.18,.66)*s),1.72*s,r(-.77,.77),2,tone*.94,r);
         }
         continue;
       }
@@ -355,22 +365,21 @@ function movingMaterial(air,kind,map,height,observer,cherry){
       }
       if(!cherry&&kind===2)peachPetalShader(shader);
       if(cherry&&kind===2){
-        shader.vertexShader='varying vec2 corolla;\n'+shader.vertexShader.replace(
-          'springFade=springMix;','springFade=springMix;corolla=uv;');
-        shader.fragmentShader='varying vec2 corolla;\n'+shader.fragmentShader.replace(
-          '#include <color_fragment>',`#include <color_fragment>
-          float radialLines=corolla.x/(.13+corolla.y)*6.2+.21*sin(9.*corolla.y);
-          float thread=abs(fract(radialLines+.5)-.5);
-          float imprint=(1.-smoothstep(.01,.112,thread))*(1.-smoothstep(.1,.57,fwidth(radialLines)));
-          imprint*=smoothstep(.04,.31,corolla.y)*(1.-smoothstep(.8,1.,corolla.y));
-          diffuseColor.rgb*=1.-vec3(.051,.269,.171)*imprint;`);
-        leafRelief(shader,'.000123*imprint');
+        // A pale wash of vascular pigment with only a few microns of
+        // relief. Mipmaps filter the fine branches as the eye pulls back.
+        shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+          vec3 petalFan = texture2D(map, vMapUv).rgb;
+          float tissue=step(.5,max(vMapUv.x,vMapUv.y));
+          vec3 ink=vec3(1.)-petalFan;
+          diffuseColor.rgb*=1.-ink*vec3(.17,.286,.213)*tissue;
+          float veinLift=.000021*ink.g*tissue;`);
+        leafRelief(shader,'veinLift');
       }
     };
   }
   return {mat,depth};
 }
 export function treeMaterials(air,cherry,observer){
-  const maps=[barkMap(cherry),flowerMap(cherry),cherry?null:peachShootAtlas(peachPetalMap())];
+  const maps=[barkMap(cherry),flowerMap(cherry),cherry?peachPetalMap():peachShootAtlas(peachPetalMap())];
   return maps.map((map,kind)=>movingMaterial(air,kind,map,cherry?6.1:4.21,observer,cherry));
 }

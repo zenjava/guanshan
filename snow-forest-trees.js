@@ -79,6 +79,10 @@ function tube(mesh, path, radius, tip, sides, spread, phase) {
       const k = mesh.vertex(p.x + side.x*c + binormal.x*s, p.y + spread * (side.y*c + binormal.y*s),
         p.z + side.z*c + binormal.z*s, 1.08*q, 1.06*q, 1.18*q,
         phase + i / sides * (sides > 5 ? 1 : .16), v);
+      // A UV cut down the back of the stem is not a break in the bark.
+      // Share radial directions across it, correcting the normalized height.
+      mesh.normal.push((side.x*c + binormal.x*s)/f,
+        (side.y*c + binormal.y*s)/(spread*f), (side.z*c + binormal.z*s)/f);
       if (i && j) mesh.quad(k - sides - 2, k - sides - 1, k, k - 1);
     }
   }
@@ -111,9 +115,10 @@ function sprays(mesh, limb, spread, hanging) {
 
 function drift(mesh, limb, spread, random, offset = 0) {
   const { length, c, s, start, stop } = limb;
-  const n = 5, rings = offset ? 4 : 8;
+  const rings = offset ? 4 : 8;
   const beginning = mesh.p.length / 3;
   const width = length * limb.snow * (offset ? .62 : 1);
+  const n=width>.049?10:5;
   const bulge = .5 + random();
   for (let i = 0; i < rings; i++) {
     const t = i / (rings - 1);
@@ -123,13 +128,26 @@ function drift(mesh, limb, spread, random, offset = 0) {
     const r = width * (.013 + lobe * (.49 + .76 * random()));
     const side = width * (.34 * Math.sin(8 * t + bulge) + offset * (.45 + t));
     const lift = width * (offset ? .01 : .26);
-    for (let j = 0; j < n; j++) {
-      const theta = (j + .25) * tau / n;
+    const ring=[];
+    for (let j = 0; j < 5; j++) {
+      const theta = (j + .25) * tau / 5;
       const lateral = r * Math.cos(theta) * (.79 + .46 * random()) + side;
       const rise = r * Math.sin(theta) * (.29 + .29 * random()) + lift;
       const value = (.69 + .22 * Math.sin(theta)) * (.53 + .54 * u);
-      mesh.vertex(p.x - s * lateral, p.y + rise * spread, p.z + c * lateral,
-        value * .815, value * .909, value * .998);
+      const x=p.x-s*lateral,z=p.z+c*lateral;
+      // Layout and lift clearance still refer to the five measured support
+      // points. Smoothing the deposited snow must never reseed the forest.
+      mesh.support=Math.max(mesh.support||0,Math.hypot(x,z));
+      ring.push([x,p.y+rise*spread,z,value]);
+    }
+    function place([x,y,z,value]) {
+      mesh.vertex(x,y,z,value*.815,value*.909,value*.998);
+    }
+    for(let j=0;j<5;j++) {
+      const A=ring[(j+4)%5],B=ring[j],C=ring[(j+1)%5],D=ring[(j+2)%5];
+      place(B);
+      // Smooth only the wide load-bearing pads, not every tiny frost flake.
+      if(n===10) place(B.map((b,k)=>(9*(b+C[k])-A[k]-D[k])*.0625));
     }
     if (i) for (let j = 0; j < n; j++) {
       const a = beginning + n * (i - 1) + j, b = beginning + n * (i - 1) + (j + 1) % n;
@@ -142,13 +160,15 @@ function drift(mesh, limb, spread, random, offset = 0) {
 // first spray's narrowing UV island (as in conifers.js), keeping terminal
 // needles around the flanks visible against bright snow even from below.
 const needleUV = [[139, 448, 29], [130, 221, 94], [122, 33, 78]];
-function shoot(mesh, root, dx, dy, dz, spread, roll, shade) {
+const tipUV = [needleUV[0],[137,330,73],needleUV[1],[124,99,96],needleUV[2]];
+function shoot(mesh, root, dx, dy, dz, spread, roll, shade, fine=false) {
   const axis = point(dx, dy, dz);
   const len = axis.length();
   const side = axis.clone().cross(Math.abs(dy) > .92 * len ? point(1,0,0) : point(0,1,0)).normalize();
   side.applyAxisAngle(axis.clone().normalize(), roll);
-  for (let j = 0; j < needleUV.length; j++) {
-    const [x, y, w] = needleUV[j], t = (448 - y) / 415;
+  const rows=fine&&len>.145?tipUV:needleUV;
+  for (let j = 0; j < rows.length; j++) {
+    const [x, y, w] = rows[j], t = (448 - y) / 415;
     const tone = shade * (.7 + .41 * t);
     for (const sign of [-1, 1]) {
       const r = sign * w * len / 415;
@@ -179,7 +199,9 @@ function buildTree(model) {
       drift(snow, limb, spread, random);
       if (length > .38 && random() < .72) drift(tips, limb, spread, random, random() < .5 ? -1 : 1);
     }
-    tube(limbsNear, limb.path, .007 + length * .015, .0016, 4, spread, random());
+    const bough=length>.54 ? [limb.path[0],limb.at(.175),limb.path[1],
+      limb.path[2],limb.at(.87),limb.path[3]] : limb.path;
+    tube(limbsNear, bough, .007 + length * .015, .0016, length>.54 ? 5 : 4, spread, random());
     for (let i = 1; i <= 7; i++) {
       const t = i / 8 + .054 * random(), root = limb.at(t);
       const sign = i % 2 ? -1 : 1;
@@ -199,15 +221,14 @@ function buildTree(model) {
     shoot(shoots, model.leader(.924 + .005 * i), .071 * Math.cos(a), .043/spread,
       .071 * Math.sin(a), spread, i*.57, 1.18);
   }
-  let extent = 0;
-  for (const { p } of [wood, green, snow, shoots]) {
+  let extent = snow.support||0;
+  for (const { p } of [wood, green, shoots]) {
     for (let i = 0; i < p.length; i += 3) extent = Math.max(extent, Math.hypot(p[i], p[i + 2]));
   }
   model.extent = extent * 1.13;
   return { spread, trunk, extent:model.extent, top:model.top, count:0, id, card:crownSlices(model.extent),
     wood:wood.finish(), green:green.finish(), snow:snow.finish(), limbs:limbsNear.finish(),
-    shoots:shoots.finish(), tips:tips.finish(), ...crownTips(model,shoot),
-    anchors:limbs.filter(l=>l.length>.45).map(l=>({end:l.at(.79),load:l.tile})) };
+    shoots:shoots.finish(), tips:tips.finish(), ...crownTips(model,shoot) };
 }
 
 export function treeModels() {

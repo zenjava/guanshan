@@ -1,3 +1,4 @@
+import {recordPlant} from './flora/catalogue.js';
 import * as T from 'three';
 import {scene, V,rod} from './model.js';
 import {tiles} from './surfaces.js';
@@ -42,6 +43,7 @@ export function wallGarden(){
   }
  }
  function runner(x,y,z,length,slope,color,deep){
+  recordPlant('ivy');
   const phase=vary(0,6.28),dx=vary(-.57,.59);
   const steps=Math.max(5,Math.floor(length/vary(.067,.115)));
   let prev=V(x,y,z);

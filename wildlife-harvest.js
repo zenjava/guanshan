@@ -217,7 +217,7 @@ export function createHarvest({ scene, terrain, walker }) {
       amount,
       point: position.toArray(),
       landed: false,
-      remaining: ttl,
+      remaining: amount>0?ttl:11,
     };
     const d = {
       data,
@@ -255,6 +255,7 @@ export function createHarvest({ scene, terrain, walker }) {
         near = n.endsWith('-1') ? side < 0 : side > 0;
       const fore = n.includes('1:') && !n.includes('-1:');
       if (n === 'head') target(bone, 0, -side * (large ? 0.151 : 0.116), large ? -0.109 : -0.32);
+      if (n.startsWith('wing') || n.startsWith('wrist')) target(bone,0,0,0);
       if (n === 'tail') target(bone, side * 0.13, side * 0.38, -0.61);
       if (n.startsWith('ear')) target(bone, -side * 0.214, 0, large ? 0.49 : 0.92);
       if (n.startsWith('leg'))
@@ -388,7 +389,7 @@ export function createHarvest({ scene, terrain, walker }) {
     const p = mount ? mount.position : walker.position;
     let found = null;
     for (const data of drops) {
-      if (!data.landed || (id != null && data.id !== id)) continue;
+      if (!data.landed || data.amount<=0 || (id != null && data.id !== id)) continue;
       const [x, y, z] = data.point;
       const distance = hypot(x - p.x, y - p.y, z - p.z);
       if (distance <= (mount ? 3.6 : reach) && abs(y - p.y) < 1.45 && (!found || distance < found.distance))

@@ -1,3 +1,4 @@
+import {recordPlant} from './flora/catalogue.js';
 import * as T from 'three';
 import {box,origin,rod,flush,patch,tint} from './model.js';
 import {tiles} from './surfaces.js';
@@ -171,6 +172,7 @@ function shoreline(scene,ground,rocks){
   };
   batch(stones,new T.IcosahedronGeometry(1,2),'水岸 · 卵石',tiles.rock||null);
   batch(reeds,reedShape(),'水岸 · 蒲苇',null);
+  recordPlant('reeds',reeds.length);recordPlant('pads',leaves.length);recordPlant('lily',flowers.length);
   batch(leaves,pads(),'水岸 · 浮叶',null);
   batch(flowers,blossoms(),'水岸 · 睡莲',null);
   group.name='青潭 · 岸线';scene.add(group);

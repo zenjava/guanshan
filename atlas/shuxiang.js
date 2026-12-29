@@ -1,5 +1,6 @@
-import {sculptFace} from './gold-head.js';
-import {metal as g,PI,TAU,span,stroke,cos,sin,sides,petals} from './gold-craft.js';
+import {wenshuPortrait} from './wenshu-portrait.js';
+import {gilt as g,lion} from './wenshu-pigments.js';
+import {PI,TAU,span,stroke,cos,sin,sides,petals} from './gold-craft.js';
 import {tint} from './mesh.js';
 import {regalia,aureole} from './wenshu-crown.js';
 import {hands} from './wenshu-ruyi.js';
@@ -16,7 +17,7 @@ function riding(k,detail){
     [-9.31,55.13,2.32,2.26,3.27],[-6.18,54.93,2.95,2.54,4.31],
     [-3.81,54.23,3.68,2.17,4.19],[-.24,54.23,4.46,1.84,3.34],
     [2.74,54.65,4.37,1.58,2.73],[4.5,54.93,4.18,.24,.31]
-  ]);
+  ],g.silk);
   foldedKnee(k,detail,[
     [-.1,54.73,1.2,1.31,1.7],[2.11,54,1.94,2.75,3.65],
     [6.41,53.68,2.78,3.24,3.92],[9.92,52.91,3.61,2.63,3.19],[11.27,52.7,3.48,.25,.21]
@@ -25,14 +26,14 @@ function riding(k,detail){
     [42.94,2.11,2.26,8.85,5.93],[44.24,2.39,2.51,8.59,5.67],
     [47.68,2.183,2.428,8.72,5.38],[51.41,2.824,3.169,8.43,4.49],
     [53.56,2.496,3.06,8.26,3.95],[54.86,1.29,1.63,8.24,3.66]
-  ]);
+  ],g.silk);
   openFoot(k,detail,8.79,41.39,6.13);
   // Silk descending from the two bound shoulders and the sash on the hip.
   for(const s of sides){
     const r=s===1?1:.924;
     stroke(k,[[5.76*s,64,.25],[8.35*s,60.94,.31],[9.56*s,55.4,-1.6],
       [10.44*s,51.31,-1.26],[11.16*s,45.53,-.74],[10.31*s,42.45,.13]],
-      [.58,.732,.733,.892,.688,.06],0xac3819,detail?10:5,detail?34:12);
+      [.58,.732,.733,.892,.688,.06],lion.lacquer,detail?10:5,detail?34:12);
     if(detail){
       const shape=span(37,t=>[s*(5.29+5.94*sin(t*PI*.65)),64.13-22.06*t,.38+.77*sin(PI*t*3.1)*r]);
       stroke(k,shape,[.089,.18,.213,.033],g.raised,6,36);
@@ -52,7 +53,7 @@ function step(k,detail){
 function cloud(k,detail,s){
   // H027 shows the cloud fans as broad, outlined enamel scrolls. Each
   // branch is tangent to the outside of its spiral where it curls back.
-  const pine=0x178161,lapis=0x264598,red=0xdf3926;
+  const {moss:pine,blue:lapis,red}=lion;
   const tips=[[14.28,46.03,2.05,pine],[17.54,45.69,1.88,lapis],[19.96,43.37,1.96,pine],
     [15.58,42.99,2.63,red],[12.91,42.32,1.41,lapis],[17.92,41.23,1.82,red],
     [13.81,39.33,1.57,pine],[15.87,37.23,1.37,lapis]];
@@ -79,7 +80,7 @@ function cloud(k,detail,s){
     k.sheet(detail?12:6,n,(u,v,m,i)=>{
       const [x,y,z,a,b]=ribs[i],c=cos(TAU*u);
       return [x+c*a,y+c*b,z+.285*sin(TAU*u)];
-    },u=>tint(detail&&Math.abs(cos(TAU*u))>.856?0xffedca:color,.931+.112*sin(TAU*u)));
+    },u=>tint(detail&&Math.abs(cos(TAU*u))>.856?lion.ivory:color,.931+.112*sin(TAU*u)));
     const [tx,ty,tz,f]=points[n];
     k.oval(tx,ty,tz,f*1.33,f*1.33,.297,color,0,detail?9:6);
   }
@@ -88,7 +89,7 @@ function cloud(k,detail,s){
 export function shuxiang(body,base,p,detail){
   let face;
   body.place([0,29.53,.16],[.584,.548,.573],()=>{
-    face=body.part('文殊 · 头面',()=>sculptFace(body,p.kind,detail,{x:0,y:79.72,z:.66,scale:1,bow:.048,yaw:0,roll:0,reference:true}));
+    face=body.part('文殊 · 头面',()=>wenshuPortrait(body,detail,true));
     robe(body,detail,true);
     body.part('五佛冠与垂饰',()=>regalia(body,face,detail));
   });

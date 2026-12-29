@@ -6,13 +6,16 @@ import {eastX,eastZ,northX,northZ} from './site.js';
 import {air} from './weather.js';
 import {lake,isLake,falls} from './watershed.js';
 import {updateUnderstory} from './understory.js';
+import {huntMap} from './hunt-map.js';
+import {meadow,inRange,huntMu} from './wildlife-range.js';
 const clamp=T.MathUtils.clamp;
+const huntingLandmark=[meadow.x,meadow.z,'猎场 · '+huntMu+' 亩'];
 const landmarks=[
  ...districts.map(p=>[p.x,p.z,p.name]),
  [lake.x,lake.z,'青潭 · 100 亩'],[falls.x,falls.z,'溪源瀑布'],
- [424,-226,'真人 CS · 演武场'],[-84,16,'原小学线索区'],[-412,-38,'山林营地'],[-30.5,43,'石桥'],[21,19,'上山石阶'],[13,82,'梯田'],[-23,123,'对岸村屋'],[-12,32,'茶垄'],[81,31,'村道路口'],[-175.62,-5.47,'山间球场']
+ [424,-226,'真人 CS · 演武场'],[-84,16,'原小学线索区'],huntingLandmark,[-30.5,43,'石桥'],[21,19,'上山石阶'],[13,82,'梯田'],[-23,123,'对岸村屋'],[-12,32,'茶垄'],[81,31,'村道路口'],[-175.62,-5.47,'山间球场']
 ];
-export function dropMap({scene,walker,renderer,render,terrain,onDrop,onOpen,onVisit,onWater}){
+export function dropMap({scene,walker,renderer,render,terrain,onDrop,onOpen,onVisit,onWater,onHunt}){
  const $=q=>document.querySelector(q);
  const layout=$('#jump-map'),surface=$('#jump-surface'),go=$('#jump-go'),pointer=$('#jump-point');
  const ortho=new T.OrthographicCamera(-10,10,10,-10,1,7250);
@@ -21,13 +24,14 @@ export function dropMap({scene,walker,renderer,render,terrain,onDrop,onOpen,onVi
  const fingers=new Map();
  let extent=100,dirty=false,chosen=false,open=false,dragged=false,first,formerFocus;
  const getScale=()=>extent/Math.min(innerHeight,innerWidth);
- const labels=landmarks.map(([x,z,label])=>{
+ const labels=landmarks.map(row=>{
+  const [x,z,label]=row;
   const el=document.createElement('span');
   el.textContent=label;
   $('#jump-labels').append(el);
-  return {x,z,el};
+  return {x,z,el,hunting:row===huntingLandmark};
  });
- let selected=null;
+ let selected=null,outpost=null,huntFramed=false;
  const marks=sites.map(row=>{
    const el=document.createElement('button');
    el.dataset.plot=row.id;
@@ -44,10 +48,20 @@ export function dropMap({scene,walker,renderer,render,terrain,onDrop,onOpen,onVi
  });
  const changed=()=>{dirty=true;};
  const view=(x,z,e)=>{
+  huntFramed=false;
   const dist=Math.hypot(x,z);
   if(dist>terrain.radius){x*=terrain.radius/dist;z*=terrain.radius/dist}
   centre.set(x,z);extent=clamp(e,17,terrain.radius*2.25);changed();
  };
+ const hunt=huntMap({
+   layout,screen,focus:focusHunt,
+   view:(x,z,e)=>{view(x,z,e);huntFramed=true},
+   collapse(){if(!chosen)resetPoint();overlay()},
+   select(h){
+     hunt.reveal(h);
+     setPoint(new T.Vector2(h.landing.x,h.landing.z),null,h);
+   }
+ });
  function local(x,y){
   const scale=getScale(),e=(x-innerWidth*.5)*scale,n=(innerHeight*.5-y)*scale;
   return new T.Vector2(centre.x+e*eastX+n*northX,centre.y+e*eastZ+n*northZ);
@@ -76,6 +90,7 @@ export function dropMap({scene,walker,renderer,render,terrain,onDrop,onOpen,onVi
     if(visible)overlap.push([pixels.x,pixels.y-19]);
   }
   for(const l of labels){
+    if(l.hunting&&hunt.active){l.el.hidden=true;continue}
     const ok=move(l.el,l.x,l.z);
     const shown=ok&&pixels.y>90&&pixels.y<innerHeight-80&& !overlap.some(([u,v])=>Math.abs(pixels.x-u)<76&&Math.abs(pixels.y-v)<34);
     l.el.hidden=!shown;
@@ -84,6 +99,7 @@ export function dropMap({scene,walker,renderer,render,terrain,onDrop,onOpen,onVi
   move($('#jump-here'),walker.position.x,walker.position.z);
   if(chosen)move(pointer,pin.x,pin.y);
   pointer.hidden=!chosen;
+  hunt.draw(getScale(),outpost,walker.position,chosen?pin:null);
   const bound=screen(0,0);
   const edge=terrain.radius/getScale();
   layout.style.setProperty('--range',edge+'px');
@@ -95,7 +111,10 @@ export function dropMap({scene,walker,renderer,render,terrain,onDrop,onOpen,onVi
  }
  function redraw(){
   if(!open)return;
-  if(mapSize.x!==innerWidth||mapSize.y!==innerHeight){mapSize.set(innerWidth,innerHeight);dirty=true;}
+  if(mapSize.x!==innerWidth||mapSize.y!==innerHeight){
+    mapSize.set(innerWidth,innerHeight);dirty=true;
+    if(hunt.active){hunt.fit();if(huntFramed)hunt.frame()}
+  }
   if(!dirty)return;
   dirty=false;
   const w=getScale()*innerWidth*.5,h=getScale()*innerHeight*.5;
@@ -127,14 +146,16 @@ export function dropMap({scene,walker,renderer,render,terrain,onDrop,onOpen,onVi
   const after=local(x,y);
   view(centre.x+before.x-after.x,centre.y+before.y-after.y,extent);
  }
- function setPoint(p,site){
-   const found=heritageLot(p.x,p.y,1.35);
-   selected=site||sites.find(h=>found?h.id===found.h.id:!h.at&&Math.hypot(p.x-h.x,p.y-h.z)<(h.id==='fanzai'?11.15:14.24))||null;
+ function setPoint(p,site,habitat=null){
+   outpost=habitat;
+   const found=!habitat&&heritageLot(p.x,p.y,1.35);
+   selected=habitat?null:site||sites.find(h=>found?h.id===found.h.id:!h.at&&Math.hypot(p.x-h.x,p.y-h.z)<(h.id==='fanzai'?11.15:14.24))||null;
    $('#jump-view').hidden=!selected;
    const outside=terrain.outside(p.x,p.y);
    chosen=!outside;pin.copy(p);
    let message;
    if(outside) message='超出地形范围，请在亮色区域内选择。';
+   else if(habitat)message=habitat.name+' · '+habitat.animal;
    else {
      const d=Math.round(Math.hypot(...pin.toArray()));
      const bearing=(Math.atan2(p.x*eastX+p.y*eastZ,p.x*northX+p.y*northZ)*180/Math.PI+360)%360;
@@ -149,20 +170,37 @@ export function dropMap({scene,walker,renderer,render,terrain,onDrop,onOpen,onVi
    $('#jump-readout').textContent=message;
    overlay();
  }
+ function resetPoint(text='点选落点 · 拖动平移 · 滚轮或双指缩放'){
+   selected=outpost=null;$('#jump-view').hidden=true;pointer.hidden=true;chosen=false;
+   go.disabled=true;go.title='先点地图选择落点';
+   $('#jump-readout').textContent=text;
+ }
+ function focusHunt(){
+   if(!open)return false;
+   resetPoint('选择栖息地，或点地图选择落点');
+   hunt.show();
+   surface.focus({preventScroll:true});
+   return true;
+ }
+ function leaveHunt(){
+   if(outpost||hunt.active&&!chosen)resetPoint();
+   hunt.hide();
+ }
  function begin(x=walker.position.x,z=walker.position.z){
   if(open)return;
   formerFocus=document.activeElement;
   onOpen();
   view(x,z,innerWidth>720?126:95);
-  selected=null;$('#jump-view').hidden=true;chosen=false;go.disabled=true;go.title='先点地图选择落点';
-  $('#jump-readout').textContent='点选落点 · 拖动平移 · 滚轮或双指缩放';
+  resetPoint();
   document.body.classList.add('jumping');
   layout.hidden=false;open=true;
   $('main').inert=true;surface.focus({preventScroll:true});
+  if(inRange(x,z))focusHunt();
   redraw();
  }
  function close(placed=false){
    if(!open)return;
+   hunt.hide();
    fingers.clear();open=false;layout.hidden=true;
    $('main').inert=false;document.body.classList.remove('jumping');
    renderer.shadowMap.needsUpdate=true;
@@ -170,6 +208,10 @@ export function dropMap({scene,walker,renderer,render,terrain,onDrop,onOpen,onVi
  }
  function land(){
    if(!open||!chosen)return;
+   if(outpost&&onHunt){
+     const {kind}=outpost;
+     close(true);onHunt(kind);return;
+   }
    const {x,y:z}=pin;
    if(isLake(x,z)&&onWater){close(true);onWater({x,z});return}
    const roof=terrain.roofAt(x,z);
@@ -201,7 +243,10 @@ export function dropMap({scene,walker,renderer,render,terrain,onDrop,onOpen,onVi
    view(centre.x+start.x-end.x,centre.y+start.y-end.y,extent);
  };
  surface.onpointerup=e=>{
-   if(!dragged&&fingers.has(e.pointerId))setPoint(local(e.x,e.y));
+   if(!dragged&&fingers.has(e.pointerId)){
+     const mark=first.target.closest('[data-track]');
+     if(mark)mark.click();else setPoint(local(e.x,e.y));
+   }
    fingers.delete(e.pointerId);
  };
  surface.onpointercancel=surface.onlostpointercapture=e=>fingers.delete(e.pointerId);
@@ -209,10 +254,17 @@ export function dropMap({scene,walker,renderer,render,terrain,onDrop,onOpen,onVi
    e.preventDefault();
    resizeAt(e.clientX,e.clientY,Math.exp(clamp(e.deltaY*(e.ctrlKey?.009:.00162)*(e.deltaMode===1?18:1),-1,1)));
  };
+ // A drag or pinch can begin on a habitat marker too. Capture on the same
+ // surface, and only treat an unmoved tap as a habitat choice.
+ hunt.layer.onpointerdown=surface.onpointerdown;
+ hunt.layer.onwheel=surface.onwheel;
  surface.oncontextmenu=e=>e.preventDefault();
  go.onclick=land;
  $('#jump-close').onclick=()=>close();
  $('#jump-view').onclick=()=>{if(selected){const id=selected.id;close(true);onVisit?.(id)}};
+ for(const id of ['jump-houses','jump-origin','jump-lake','jump-all','jump-locate']){
+   $('#'+id).addEventListener('click',leaveHunt);
+ }
  $('#jump-houses').onclick=()=>{
    const east=sites.map(h=>h.x*eastX+h.z*eastZ),north=sites.map(h=>h.x*northX+h.z*northZ);
    const centreX=(Math.min(...east)+Math.max(...east))*.5,centreZ=(Math.min(...north)+Math.max(...north))*.5;
@@ -248,5 +300,5 @@ export function dropMap({scene,walker,renderer,render,terrain,onDrop,onOpen,onVi
     setPoint(new T.Vector2(p.x+getScale()*(dx*eastX+dy*northX)*8,p.y+getScale()*(dx*eastZ+dy*northZ)*8));
   }
  },true);
- return {begin,close,redraw,get active(){return open}};
+ return {begin,close,redraw,focusHunt,get active(){return open}};
 }

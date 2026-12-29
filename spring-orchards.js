@@ -1,3 +1,4 @@
+import {recordPlant} from './flora/catalogue.js';
 import * as T from 'three';
 import {orchards,randomStream} from './spring-blossom-plots.js';
 import {planGarden} from './spring-blossom-path.js';
@@ -13,7 +14,8 @@ const v=(...args)=>new T.Vector3(...args);
 // one draw per material and level, independent of its actual stem count.
 function treeBatches(scene,air,garden,compact,observer){
   const {route,trees,plot}=garden,{cherry}=route;
-  const materials=treeMaterials(air,cherry,observer),origins=[];
+  const origins=[];
+  let materials;
   const buckets=[],levels=[];
   function batch(parts,count,variant,level,first=0){
     const mix=new T.InstancedBufferAttribute(new Float32Array(count),1).setUsage(T.DynamicDrawUsage);
@@ -33,23 +35,40 @@ function treeBatches(scene,air,garden,compact,observer){
     buckets.push(bucket);
     return bucket;
   }
-  for(let variant=0;variant<3;variant++){
-    const count=trees.filter(t=>t.variant===variant).length;
-    for(let level=0;level<3;level++){
-      const {parts,lowSpurs,joint}=treeModel(cherry,variant,level);
-      if(joint)origins[variant]=joint;
-      const group=batch(parts,count,variant,level);
-      if(lowSpurs){
-        origins[variant]=lowSpurs.joint;
-        group.buds=lowSpurs.buds;
-        group.regular=batch([lowSpurs.regular],count,variant,level,2);
-        group.fine=batch([lowSpurs.fine],count,variant,level,2);
-      }
-      levels.push(group);
+  // Each variant has its own random stream. Build the exact batch on its
+  // first use instead of generating all 18 LODs and both macro shoots when
+  // the player is still on the other side of the hill.
+  const counts=[0,0,0];
+  for(const t of trees)counts[t.variant]++;
+  function levelFor(variant,level){
+    const index=variant*3+level;
+    if(levels[index])return levels[index];
+    materials??=treeMaterials(air,cherry,observer);
+    const count=counts[variant],{parts,lowSpurs,joint}=treeModel(cherry,variant,level);
+    if(joint)origins[variant]=joint;
+    const group=batch(parts,count,variant,level);
+    if(lowSpurs){
+      origins[variant]=lowSpurs.joint;
+      group.buds=lowSpurs.buds;
+      group.regular=batch([lowSpurs.regular],count,variant,level,2);
+      group.fine=batch([lowSpurs.fine],count,variant,level,2);
     }
+    return levels[index]=group;
   }
-  const portrait=blossomPortrait(scene,garden,origins,materials[2],blossomBuffer,cherry?cherrySpecimen:undefined);
-  if(portrait)garden.portrait=portrait.place;
+  // The original registration is made before scaling older peach trees.
+  // Preserve just those transforms so the same branch still fills the lens.
+  const atEntry=v(...garden.place.eye);
+  let portrait,anchors=trees.map(t=>({variant:t.variant,avenue:t.avenue,
+    matrix:!cherry&&!t.avenue?t.matrix.clone():t.matrix}));
+  function macro(){
+    if(anchors){
+      for(let variant=0;variant<3;variant++)levelFor(variant,0);
+      portrait=blossomPortrait(scene,{...garden,trees:anchors},origins,materials[2],blossomBuffer,cherry?cherrySpecimen:undefined);
+      anchors=null;
+    }
+    return portrait?.place||garden.place;
+  }
+  garden.portrait={...garden.place,id:plot.id+'-flower',macro};
   function write(bucket,tree,opacity){
     const i=bucket.n++;
     // A camera turn often leaves all distant instances intact, especially
@@ -65,7 +84,7 @@ function treeBatches(scene,air,garden,compact,observer){
   }
   const frustum=new T.Frustum(),projection=new T.Matrix4(),sphere=new T.Sphere();
   function add(tree,level,opacity){
-    const group=levels[tree.variant*3+level];
+    const group=levelFor(tree.variant,level);
     write(group,tree,opacity);
     if(!group.buds)return;
     // Upgrade only the blossoms of a tree being inspected at arm's length.
@@ -107,6 +126,7 @@ function treeBatches(scene,air,garden,compact,observer){
   const last=v(Infinity,Infinity,Infinity),orientation=new T.Quaternion();
   let lastFov=0,active=false,allowMacro=true;
   return function select(camera,dist,inspect) {
+    if(anchors&&camera.position.distanceToSquared(atEntry)<38*38)macro();
     portrait?.update(camera,inspect);
     const eye=camera.position, fov=camera.fov||55;
     if(dist>735){
@@ -226,6 +246,7 @@ export function createOrchards({scene,camera,terrain,air}){
   const gardens=orchards.map(plot=>planGarden(plot,terrain)).filter(Boolean);
   const ticks=gardens.map(garden=>{
     const {plot}=garden, centre=v(plot.x,terrain.ground(plot.x,plot.z),plot.z);
+    recordPlant(plot.id,garden.trees.length);
     const select=treeBatches(scene,air,garden,compact,camera.position);
     const floor=gardenFloor(scene,terrain,garden,air,compact);
     const drift=driftingPetals(scene,terrain,air,garden,compact);

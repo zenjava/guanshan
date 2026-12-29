@@ -564,7 +564,7 @@ export function createEquipment({
         aiming &&
         !ui.root.contains(e.target) &&
         e.target !== canvas &&
-        !e.target.closest?.('#walker-controls,#stance-keys,#arena-controls,#arena-result')
+        !e.target.closest?.('#walker-controls,#stance-keys,#arena-controls,#arena-result,#hunt-guide')
       ) {
         aim(false);
       }

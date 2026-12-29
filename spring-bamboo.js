@@ -1,3 +1,5 @@
+import {openGlade} from './wildlife-range.js';
+import {recordPlant} from './flora/catalogue.js';
 import * as T from 'three';
 import { landType, footprintRings } from './relief.js';
 import { roadOccupied } from './village-roads.js';
@@ -107,7 +109,7 @@ function population(terrain, route) {
     const sx = .25*(y-terrain.ground(x+4,z)), sz = .25*(y-terrain.ground(x,z+4));
     const stem = {x,y,z,h,dx,dz,radius,age,sx,sz,spin:roll()*Math.PI*2, light:.85+.19*patch+.26*roll()};
     neighbours.set(key,stem);
-    stems.push(stem);
+    if(!openGlade(x,z))stems.push(stem);
   }
   // Place the two irregular lines along the walk first. No row spacing
   // survives beyond the shoulders.
@@ -131,6 +133,7 @@ function population(terrain, route) {
 export function createBamboo({scene,camera,terrain,air}) {
   const route = ridge(terrain.ground);
   const stems = population(terrain,route);
+  recordPlant('bamboo',stems.length);
   const stand = bambooStand(scene,stems,air);
   // Build the detailed floor on first approach only.
   const centre = new T.Vector3(-392,45,-168);

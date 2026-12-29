@@ -27,11 +27,17 @@ export function peachShootAtlas(map){
     c.fillRect(x,y,width,r(.44,1.44));
   }
   for(let i=0;i<56;i++){
-    const x=r(0,w),y=r(0,h),width=r(3,11),height=r(.6,2.2),roll=r(-.14,.14);
-    for(const [tone,dy,k] of [['#542724b5',1.2,1.33],['#dfbd89d0',0,1],['#fff0cb79',-.7,.48]]){
-      c.fillStyle=tone;c.beginPath();
-      c.ellipse(x,y+dy,width*k,height*k,roll,0,2*PI);c.fill();
+    const x=r(0,w),y=r(0,h),width=r(3,12),height=r(.71,2.5),roll=r(-.17,.17);
+    // Recessed, broken horizontal slits, with a pale raised lower lip.
+    // The dimensions are in the original stem swatch, before projection.
+    c.save();c.translate(x,y);c.rotate(roll);
+    for(const [tone,dy,k] of [['#4a281fa6',-.32,1.24],['#c59c6cce',.68,1],['#f2d6a875',1.05,.67],['#602e23c2',-.24,.61]]){
+      const a=k*width,b=k*height,u=.12*a*sin(i*8.4);
+      c.fillStyle=tone;c.beginPath();c.moveTo(-a,dy);
+      c.bezierCurveTo(-a*.74,dy-b,u,dy-1.52*b,a,dy-.05*b);
+      c.quadraticCurveTo(-u,dy+.94*b,-a,dy);c.fill();
     }
+    c.restore();
   }
   c.restore();
   // A narrow area beside the bark holds a folded peach leaf. Continue the
@@ -97,10 +103,11 @@ function specimen(buf,close){
     const rad=(.00383-.00257*t)*(.98+.22*joint*joint);
     for(let i=0;i<sides;i++){
       const a=i/sides*2*PI;
-      const p=point.clone().addScaledVector(normal,cos(a)*rad).addScaledVector(across,sin(a)*rad);
+      const nodalRidge=rad*(1.+.037*sin(a*5+6*t)+.065*joint*cos(2*a+7*t));
+      const p=point.clone().addScaledVector(normal,cos(a)*nodalRidge).addScaledVector(across,sin(a)*nodalRidge);
       const tint=paint(0xb6f4bd).lerp(paint(0xffe6ed),.67+.32*cos(a));
       const light=(1.06+.072*sin(7*a+t))*(1-.25*joint);
-      const k=buf.put(p,tint.multiplyScalar(light),shootU(a+.14*t),.023+.43*Math.abs((j/steps)%2-1));
+      const k=buf.put(p,tint.multiplyScalar(light),shootU(a+.51*t+.12*sin(17*t)),.023+.43*Math.abs((j/steps)%2-1));
       const prev=i?k-1:k+sides-1;
       if(j)buf.index.push(prev-sides,k-sides,k,prev-sides,k,prev);
     }

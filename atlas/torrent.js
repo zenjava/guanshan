@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {tickerCascade} from '../hydro/high-falls.js';
-import {sourceX,joinX,flights,highWater,cutHighland} from '../hydro/highland.js';
+import {sourceX,joinX,flights,highWater,cutHighland,mountainPoolDepth} from '../hydro/highland.js';
+import {meadow,huntRadius,meadowHeight} from '../wildlife-range.js';
 import {reliefHeight} from '../relief.js';
 import {basinTerrain} from '../watershed.js';
 import {noise} from './ranges.js';
@@ -72,7 +73,7 @@ function terrainHeight(x,lateral,q){
   h=L(h,remnant,1-S(r,15,58));
   h=L(h,-merge(-summit+min(57,crest*.26),-h,32),S(r,12,47));
   const wet=S(x,sourceX-6,sourceX)*S(joinX+5-x,0,4);
-  const cut=-1.07+(2.92+rough*.85)*S(offset,-1.11,1.76);
+  const cut=-mountainPoolDepth+(2.92+rough*.85)*S(offset,-1.11,1.76);
   h=L(h,q.cliff+cut,(1-S(offset,.85,7))*wet);
   h=min(summit,h);
   const warped=abs(dz+32*sin(x*.009)+27*rough)-min(52,59*rough);
@@ -85,6 +86,14 @@ function terrainHeight(x,lateral,q){
     // Continue the graded bed into the original headwater before burying
     // the overlay, never the curtain mesh, beneath the surveyed mountain.
     h=L(h,level-3.2,full);
+  }
+  // The coarser gorge grid can span 18 metres across a single triangle.
+  // Bury its inner edge under the fine meadow mesh, including the pond bed.
+  // Preserve the bed and banks around every hydraulic section.
+  if (x>meadow.x-218&&x<meadow.x+218&&z<99) {
+    const r=hypot(x-meadow.x,z-meadow.z);
+    const weight=(1-S(r,huntRadius+21,huntRadius+124))*S(offset,13,52);
+    if(weight>0)h=L(h,min(h,meadowHeight(x,z)-7),weight);
   }
   return h;
 }

@@ -1,4 +1,6 @@
 import * as T from 'three';
+import {recordPlant} from './flora/catalogue.js';
+import {huntRadius,waterDistance,meadowHeight} from './wildlife-range.js';
 import { tiles } from './surfaces.js';
 import { air, gustGLSL, wetnessGLSL } from './weather.js';
 
@@ -17,7 +19,7 @@ function floorLayer(parent, source, x, z) {
     lookup = new Map();
   for (let i = 0; i < ix.length; i += 3) {
     const a = ix[i] * 3;
-    if (abs(src[a] - x) > 45 || abs(src[a + 2] - z) > 45) continue;
+    if (abs(src[a] - x) > huntRadius+26 || abs(src[a + 2] - z) > huntRadius+26) continue;
     for (let j = 0; j < 3; j++) {
       const k = ix[i + j];
       if (!lookup.has(k)) {
@@ -27,7 +29,7 @@ function floorLayer(parent, source, x, z) {
         const dir = geo.attributes.normal;
         normals.push(dir.getX(k), dir.getY(k), dir.getZ(k));
         uv.push((src[q] - x) * 0.246, (src[q + 2] - z) * 0.246);
-        alpha.push(1 - T.MathUtils.smoothstep(hypot(src[q] - x, src[q + 2] - z), 16, 30));
+        alpha.push(1 - T.MathUtils.smoothstep(hypot(src[q] - x, src[q + 2] - z), huntRadius-5, huntRadius+12));
       }
       tri.push(lookup.get(k));
     }
@@ -90,7 +92,29 @@ function floorLayer(parent, source, x, z) {
   patch.renderOrder = -17;
   parent.add(patch);
 }
-function grass(parent, terrain, x, z, random) {
+// Keep a fixed planting plan. Only make the terrain-dependent buffers
+// when the camera first approaches the glade.
+function tuftPlan(x,z,random){
+  const cells=new Map();
+  let n=0;
+  for(let i=0;i<21900;i++){
+    const inner=i<5300,span=inner?40:2*huntRadius;
+    const u=(random()-.5)*span,v=(random()-.5)*span,r=hypot(u,v);
+    if(inner?r>19.4:r<19.4||r>huntRadius)continue;
+    const X=x+u,Z=z+v;
+    const clusters=.6+.28*sin(u*1.88+cos(1.748*v))+.32*cos(v*2.39+sin(2*u));
+    if(clusters<(inner?.18:.42)||waterDistance(X,Z)<1.14)continue;
+    const key=Math.floor(X/42)*1024+Math.floor(Z/42);
+    if(!cells.has(key))cells.set(key,[]);
+    const growth=inner?min(1,abs(u)*.53+.23):.95;
+    const h=(.048+random()*.095)*growth*(.4+clusters);
+    const rgb=random()>.8?0xc5a965:random()>.62?0x798432:0x667731;
+    cells.get(key).push(X,Z,h,rgb,random()*2*PI,.45+random()*.54);n++;
+  }
+  recordPlant('hunt-grass',n);
+  return cells;
+}
+function grass(parent, terrain, cell) {
   // 每簇草共享锥形网格。
   // 实例属性记录根部颜色、半径、朝向和原地形三角面的高度。
   const p = [],
@@ -146,21 +170,10 @@ function grass(parent, terrain, x, z, random) {
   }
   const bounds = new T.Box3(),
     point = new T.Vector3();
-  for (let i = 0; i < 5300; i++) {
-    const u = (random() - 0.5) * 40,
-      v = (random() - 0.5) * 40,
-      r = hypot(u, v);
-    const clusters = 0.6 + 0.28 * sin(u * 1.88 + cos(1.748 * v)) + 0.32 * cos(v * 2.39 + sin(2 * u));
-    if (r > 19.4 || clusters < 0.18) continue;
-    const X = x + u,
-      Z = z + v,
-      Y = terrain.ground(X, Z) - 0.013;
-    const growth = min(1, abs(u) * 0.53 + 0.23);
-    const h = (0.048 + random() * 0.095) * growth * (0.4 + clusters);
-    const dry = random() > 0.8;
-    const rgb = dry ? 0xc5a965 : random() > 0.62 ? 0x798432 : 0x667731;
-    const fan = random() * 2 * PI;
-    tip.setHex(rgb).multiplyScalar(0.45 + random() * 0.54);
+  for (let i=0;i<cell.length;i+=6) {
+    const X=cell[i],Z=cell[i+1],h=cell[i+2],fan=cell[i+4];
+    const Y=terrain.ground(X,Z)-.013;
+    tip.setHex(cell[i+3]).multiplyScalar(cell[i+5]);
     sites.push(X, Y, Z, h);
     turns.push(cos(fan), sin(fan));
     tones.push(tip.r, tip.g, tip.b);
@@ -226,6 +239,7 @@ function grass(parent, terrain, x, z, random) {
   blades.receiveShadow = true;
   blades.raycast = () => {};
   parent.add(blades);
+  return blades;
 }
 function stones(parent, terrain, x, z, random) {
   const g = new T.IcosahedronGeometry(1, 1),
@@ -276,14 +290,21 @@ export function fieldDetail(scene, terrain, x, z) {
   let built = false,
     seed = 11795;
   const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const plan=tuftPlan(x,z,random), grassTiles=[],y=meadowHeight(x,z);
   return (position) => {
-    const d = (x - position.x) ** 2 + (z - position.z) ** 2;
-    root.visible = d < 92 * 92;
+    const d = (x - position.x) ** 2 + (z - position.z) ** 2 + (y-position.y)**2;
+    root.visible = d < (huntRadius+110)**2;
+    if(!root.visible)return;
     if (!built && root.visible) {
       floorLayer(root, hills, x, z);
-      grass(root, terrain, x, z, random);
+      for(const cell of plan.values())grassTiles.push(grass(root,terrain,cell));
+      plan.clear();
       stones(root, terrain, x, z, random);
       built = true;
+    }
+    for(const m of grassTiles){
+      const b=m.geometry.boundingSphere;
+      m.visible=position.distanceToSquared(b.center)<(b.radius+36)**2;
     }
   };
 }

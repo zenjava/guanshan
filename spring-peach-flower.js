@@ -59,13 +59,16 @@ function corolla(f,r,phase,opening,macro,light,atlas){
     function petal(t,u){
       const flare=pow(max(0,sin(PI*pow(t,1.24))),.49);
       const edge=.008+.17*pow(1-t,4)+flare*(.82+.17*t);
-      const span=w*edge*u*(1+.038*sin(12*t+u*1.97+ripple)+.01*sin(24*t+ripple));
+      const rim=macro?u*u*u*u*flare:0;
+      const span=w*edge*u*(1+.038*sin(12*t+u*1.97+ripple)+.01*sin(24*t+ripple)
+        +.017*rim*sin(27*t+4*u+ripple));
       const side=span+lean*t*t;
       const fold=u*flare, wave=sin(7*fold+6*t+ripple);
       const out=.131+len*t*(.45+.55*opening)-.036*fold*fold
         +.008*wave*t*t+.003*sin(13*fold+11*t+ripple)*t;
       const curl=.121*fold*fold+twist*fold+.015*wave*flare*t
-        +.008*sin(13*fold+4*t+ripple)*t*t;
+        +.008*sin(13*fold+4*t+ripple)*t*t
+        +rim*(.011*sin(29*t+1.71*u+ripple)+.014*sin(11*t+.5*ripple));
       const rise=.228+.128*(1-Math.exp(-5*t))+.189*t-.145*t*t+curl+
         t*(tilt+.78*(1-opening))+.018*sin(phase+j*2.4+t*5);
       const [x,y]=petalUV(tile,t,u*edge);
@@ -259,12 +262,14 @@ export function peachBud(buf,base,axis,radius,r,options={}){
     const a=phase+j*tau/5,lean=rand(-.068,.073),h=rand(.982,1.035);
     f.grid(macro?17:atlas?6:near?3:2,macro?10:atlas?4:near?2:1,(s,q)=>{
       const t=.5-.5*cos(PI*s),u=2*q-1, z=.292+(height-.292)*t;
-      const round=sin(PI*t),seam=(.033*u+.008*sin(7*u+a))*round;
-      const reach=envelope(z)+.087*opened*t*t+seam-.131*pow(1-t,8);
-      const p=radial(a+.49*t+u*(.738+.047*round-.031*t),reach,
-        z+(h-1+lean*u-.063*u*u)*t*t);
+      const round=sin(PI*t),seam=(.048*u+.017*sin(7*u+a))*round;
+      const curled=macro?.029*pow(abs(u),4)*sin(6*t+a):0;
+      const reach=envelope(z)+.087*opened*t*t+seam-.131*pow(1-t,8)+curled*round;
+      const p=radial(a+.61*t+u*(.738+.047*round-.031*t),reach,
+        z+(h-1+lean*u-.086*u*u)*t*t);
       const [x,y]=petalUV(2,.08+.752*t,u*(.77-.39*t*t));
-      return f.put(p,pigment(0xffc6d2,.81+.21*t+.053*u),x,y);
+      const overlap=.21*pow((1-u)*.5,4)*round;
+      return f.put(p,pigment(0xffc6d2,.78+.23*t+.092*u-overlap+.046*cos(2*a)),x,y);
     });
     const surface=(t,u)=>{
       const z=(.975+.126*sin(3*a))*t+.043-.12*u*u*sin(PI*t);

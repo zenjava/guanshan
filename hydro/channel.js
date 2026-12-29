@@ -1,5 +1,7 @@
 import {waterway,falls,inlet,spring,springStart,springLip,mouth,outlet} from '../watershed.js';
-import {section,flightTime,G,BASE_Q} from './mechanics.js';
+import {section,G,BASE_Q} from './mechanics.js';
+import {parcel} from './plunge.js';
+import {villageSheet} from './fall-profile.js';
 
 const {max,min,hypot,ceil,abs,atan2,sin}=Math;
 // Nominal SI discharge for the fictional watershed. Rain changes it slowly,
@@ -66,30 +68,33 @@ export const channelAt=(x,head=false)=>head?
   (upstream??=reach(springStart,springLip,spring,.037)).sampleAt(x):
   (downstream??=reach(falls.x,inlet.x,waterway,.039)).sampleAt(x);
 export const inletSpeed=()=>BASE_Q/(2*outlet.half*toe.conjugate);
-export function cascadeAt(speedScale=1) {
-  const lip=channelAt(springLip,true);
-  const horizontal=lip.speed*speedScale;
-  const down=lip.slope*horizontal,drop=lip.y-falls.y;
-  const duration=flightTime(drop,down);
-  const vx=horizontal*lip.tx,vz=horizontal*lip.tz;
-  const speed=hypot(horizontal,down+G*duration);
-  return {
-    drop,down,duration,vx,vz,speed,
-    x:springLip-falls.x+duration*vx,z:duration*vz,
-    thickness:BASE_Q*speedScale**2.5/(lip.width*speed),width:lip.width,
-  };
+let lastLip;
+export function villageLip(){
+  if(!lastLip){
+    const lip=channelAt(springLip,true);
+    // This run is linear in x. Use the actual receiving mesh gradient,
+    // including the setback between the rock lip and the pool origin.
+    const grade=falls.y-waterway(falls.x+1).y;
+    lastLip={vx:lip.speed*lip.tx,vz:lip.speed*lip.tz,down:lip.slope*lip.speed,
+      width:lip.width,drop:lip.y-falls.y,lipX:springLip-falls.x,grade};
+  }
+  return lastLip;
+}
+export function cascadeAt(speedScale=1,windX=0,windZ=0) {
+  const lip=villageLip(),p=parcel(lip,1,speedScale,windX,windZ,villageSheet);
+  return {...lip,vx:lip.vx*speedScale,vz:lip.vz*speedScale,down:lip.down*speedScale,
+    x:p.x,z:p.z,duration:p.duration,speed:p.speed,actualDrop:lip.drop-p.y,
+    sheetWidth:p.width,thickness:p.thickness};
 }
 
 // Frequency of ballistic spray emission relative to the calm reference
 // case. Each droplet's flight time is proportional to impact speed.
-let ratioSq;
+let referenceSpeed;
 export function sprayRate(speedScale) {
-  if(ratioSq===undefined){
-    const row=channelAt(springLip,true),kinetic=row.speed**2*(1+row.slope**2);
-    ratioSq=kinetic/(kinetic+2*G*(row.y-falls.y));
-  }
-  return 1/Math.sqrt(1+ratioSq*(speedScale**2-1));
+  referenceSpeed??=cascadeAt().speed;
+  return referenceSpeed/parcel(villageLip(),1,speedScale,0,0,villageSheet,rateSample).speed;
 }
+const rateSample={};
 
 // Unit mean in a trapezoidal cross section (flat bottom / top width = .56).
 // Velocity tends to the slower banks; positive bend moves the fastest

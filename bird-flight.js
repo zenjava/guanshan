@@ -3,7 +3,8 @@
 import * as T from 'three';
 const V = (x, y, z) => new T.Vector3(x, y, z);
 const { min, max, sin, cos } = Math;
-export const glade = { x: -412, z: -52 };
+import {meadow as glade} from './wildlife-range.js';
+export {glade};
 export function meadowRoute(i, ground, site) {
   const shapes = [
     [
