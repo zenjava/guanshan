@@ -1,3 +1,6 @@
+import fieldKnife from './armoury/knife.js';
+import rifleTrim from './armoury/rifle.js';
+import scopeTrim from './armoury/sniper.js';
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -55,7 +58,7 @@ function materials() {
   });
 }
 
-function sculpt() {
+export function sculpt() {
   const groups = new Map(),
     m = materials();
   function paint(g, color, surface = 'metal') {
@@ -133,115 +136,6 @@ const black = 0x24272a,
   brass = 0xd4a55d,
   leather = 0x4b2b20,
   satin = 0x829288;
-
-function fieldKnife() {
-  const { profile, tube, wire, box, finish } = sculpt();
-  profile(
-    [
-      [-0.098, -0.009],
-      [-0.08, -0.014],
-      [-0.044, -0.012],
-      [-0.005, -0.013],
-      [0.025, -0.011],
-      [0.06, -0.015],
-      [0.063, 0.012],
-      [0.045, 0.015],
-      [-0.086, 0.014],
-    ],
-    0.024,
-    0x925238,
-    'wood',
-    0.003,
-  );
-  for (const z of [-0.068, 0.036]) {
-    tube([-0.0157, 0, z], [0.0157, 0, z], 0.004, 0.004, brass, 'edge', 12);
-    tube([-0.016, 0, z], [0.016, 0, z], 0.0018, 0.0018, 0x402c1a, 'metal', 10);
-  }
-  for (let i = 0; i < 7; i++) {
-    const z = -0.041 + i * 0.008;
-    wire(
-      [
-        [0, -0.014, z + 0.005],
-        [-0.016, -0.012, z + 0.004],
-        [-0.016, 0.01, z],
-        [0, 0.016, z - 0.001],
-        [0.016, 0.011, z],
-        [0.016, -0.011, z + 0.004],
-        [0, -0.014, z + 0.005],
-      ],
-      0.0016,
-      0x432917,
-      'soft',
-    );
-  }
-  profile(
-    [
-      [0.062, -0.03],
-      [0.067, -0.034],
-      [0.073, -0.03],
-      [0.07, -0.013],
-      [0.074, 0.026],
-      [0.064, 0.029],
-      [0.06, 0.018],
-    ],
-    0.032,
-    brass,
-    'edge',
-    0.0013,
-  );
-  profile(
-    [
-      [0.07, -0.019],
-      [0.141, -0.021],
-      [0.184, -0.021],
-      [0.229, -0.017],
-      [0.254, -0.007],
-      [0.28, 0.014],
-      [0.162, 0.019],
-      [0.075, 0.017],
-    ],
-    0.0048,
-    steel,
-    'metal',
-    0.00085,
-  );
-  for (const s of [-1, 1]) {
-    profile(
-      [
-        [0.075, -0.018],
-        [0.149, -0.022],
-        [0.186, -0.022],
-        [0.228, -0.018],
-        [0.255, -0.008],
-        [0.28, 0.014],
-        [0.248, 0.001],
-        [0.21, -0.01],
-        [0.145, -0.012],
-        [0.075, -0.011],
-      ],
-      0.00017,
-      0xd5dbd8,
-      'edge',
-      0,
-      s * 0.00355,
-    );
-    box(s * 0.00375, 0.01, 0.137, 0.0004, 0.0018, 0.095, satin);
-  }
-  tube([0, 0, -0.102], [0, 0, -0.088], 0.015, 0.016, brass, 'edge');
-  wire(
-    [
-      [-0.006, 0.003, -0.096],
-      [-0.015, -0.006, -0.143],
-      [0.002, -0.02, -0.167],
-      [0.009, -0.012, -0.141],
-      [0.005, -0.002, -0.098],
-    ],
-    0.0023,
-    leather,
-    'soft',
-  );
-  return finish('山刀 · 木柄铜钉');
-}
 
 export function makeArrow() {
   const { tube, profile, box, finish } = sculpt();
@@ -394,8 +288,9 @@ function bow() {
   return obj;
 }
 
-function longArm(scoped) {
-  const { tube, profile, box, wire, finish } = sculpt();
+function longArm(scoped, detailed = true) {
+  const kit = sculpt();
+  const { tube, profile, box, wire, finish } = kit;
   const wood = scoped ? 0x5d6352 : 0x9d643c;
   const walnut = scoped ? 0x3e4335 : 0x674329;
   const wrap = scoped ? 0x8d9478 : 0x8e5f3d;
@@ -619,11 +514,15 @@ function longArm(scoped) {
       box(0.024 * cos(a), 0.221, 0.085 + 0.024 * sin(a), 0.002, 0.009, 0.002, edge);
     }
   }
-  const obj = finish(scoped ? '狙击 · 苔绿色长镜' : '步枪 · 深色木托');
+  if (detailed) (scoped ? scopeTrim : rifleTrim)(kit);
+  const obj = finish(scoped ? '狙击枪 · 山月长镜' : '步枪 · 暮山归鸟');
   obj.userData.fx = [0, 0.104, front + 0.015];
   return obj;
 }
 
+// Distant opponents share the base mesh. Only the visitor can inspect the inlays.
+export function crowdRifle() { return longArm(false, false); }
+
 export function makeGear() {
-  return { knife: fieldKnife(), bow: bow(), rifle: longArm(false), sniper: longArm(true) };
+  return { knife: fieldKnife(sculpt()), bow: bow(), rifle: longArm(false), sniper: longArm(true) };
 }

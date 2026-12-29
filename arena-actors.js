@@ -2,7 +2,7 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clone as copySkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { createVisitor } from './walker-visitor.js';
-import { makeGear } from './equipment-models.js';
+import { crowdRifle } from './equipment-models.js';
 import { prepareContact } from './arena-contact.js';
 
 const { sin, cos, PI } = Math;
@@ -220,7 +220,7 @@ function resources() {
   const grip = new T.Group();
   const sampler = createVisitor(floor, grip);
   const { mesh } = sampler;
-  const { rifle } = makeGear();
+  const rifle = crowdRifle();
   const gun = mergeGeometries(
     rifle.children.map((m) => m.geometry),
     false,

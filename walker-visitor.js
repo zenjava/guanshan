@@ -1,3 +1,4 @@
+import { sampleForm } from './armoury/forms.js';
 import * as T from 'three';
 import { tiles } from './surfaces.js';
 import { sculptHead } from './walker-head.js';
@@ -880,6 +881,19 @@ export function createVisitor(world, weaponSocket = new T.Group()) {
     a = new T.Vector3(),
     b = new T.Vector3(),
     target = new T.Vector3();
+  const formFrame = new Float32Array(8);
+  const handOffset = new T.Vector3(), limit = new T.Vector3();
+  // Project the centre of a staff into both reach spheres before solving
+  // either arm. This keeps the off hand on the shaft through wide sweeps.
+  function constrainGrip(centre, half, limb, angle) {
+    const {s, arm, elbow, hand} = limb;
+    palmQ.setFromEuler(rot.set(angle,-s*.14,-.07*s,'YXZ'));
+    offset.set(-s*.027,-.085,.006).applyQuaternion(palmQ);
+    shoulder.copy(arm.position).applyQuaternion(basis).add(shoulderLine).add(offset).addScaledVector(half,-s);
+    limit.subVectors(centre, shoulder);
+    const span = elbow.position.length()+hand.position.length()-.001;
+    if (limit.lengthSq()>span*span) centre.copy(shoulder).add(limit.setLength(span));
+  }
   function reach(
     limb,
     grip,
@@ -930,8 +944,12 @@ export function createVisitor(world, weaponSocket = new T.Group()) {
       bow = kind === 'bow',
       knife = kind === 'knife';
     const watch = pose.watch || 0;
+    const form = knife && pose.form;
+    const phase = form ? pose.phase ?? -1 : -1;
+    const drive = phase < 0 ? 0 : sin(PI*phase);
+    if (form) sampleForm(form, phase, formFrame);
     for (const { s, fingers, tips } of limbs) {
-      const flex = gun || bow || (knife && s < 0) ? (bow && s < 0 ? 0.78 : 1) : 0;
+      const flex = gun || bow || (knife && (s < 0 || form?.grip)) ? (bow && s < 0 ? 0.78 : 1) : 0;
       fingers.rotation.z = -0.93 * s * flex;
       tips.rotation.z = -0.98 * s * flex;
     }
@@ -942,6 +960,14 @@ export function createVisitor(world, weaponSocket = new T.Group()) {
     // visitor pushes up from the elbows instead of folding the neck back.
     torso.rotation.x -= watch * (0.16 + 0.19 * (pose.low || 0) + 0.19 * prone);
     chest.rotation.x -= watch * (0.245 + 0.17 * prone);
+    if (form) {
+      const turn = formFrame[7] * (1 - .82 * prone);
+      torso.rotation.y += .36 * turn;
+      torso.rotation.x += .14 * drive * (1-prone);
+      chest.rotation.y += .64 * turn;
+      chest.rotation.z -= .19 * turn;
+      neck.rotation.y -= .53 * turn;
+    }
     if (bow || gun) {
       chest.rotation.y = lerp(
         chest.rotation.y,
@@ -969,6 +995,41 @@ export function createVisitor(world, weaponSocket = new T.Group()) {
     }
     centre.copy(shoulderLine).add(a.set(0, 0.166, 0).applyQuaternion(basis));
     const carry = weaponSocket.position;
+    if (form) {
+      const [, yaw, elevation, roll, x, y, z] = formFrame;
+      const forward = pose.firstPerson ? 1 : sight;
+      const angle = elevation * (1-.53*prone) + forward * pitch * (.48+.52*drive) - prone*.11;
+      weaponSocket.rotation.set(angle, yaw, roll, 'YXZ');
+      const wrist = -1.32 + .53*clamp(angle,-1.3,1.2);
+      carry.copy(centre);
+      carry.x += x;
+      carry.y += y * (1 - .82*prone) + .04*prone - .1*forward*sin(pitch);
+      carry.z += z + .07*prone;
+      if (pose.firstPerson) {
+        carry.x -= .075 * (1-drive);
+        carry.y = pose.eye - .285 + (y+.21)*.63 - .24*sin(pitch);
+      }
+      if (form.grip) {
+        handOffset.set(0,0,form.grip*.5).applyQuaternion(weaponSocket.quaternion);
+        for (let i=0; i<4; i++) {
+          constrainGrip(carry,handOffset,limbs[1],wrist-.22);
+          constrainGrip(carry,handOffset,limbs[0],wrist);
+        }
+        carry.sub(handOffset);
+        reach(limbs[0],carry,1,wrist,prone,true,0,true);
+        target.copy(carry).addScaledVector(handOffset,2);
+        reach(limbs[1],target,1,wrist-.22,prone,false,0,true);
+      } else {
+        reach(limbs[0],carry,1,wrist,prone,true,.13*drive);
+        // Open the free arm to counter the swing, then tuck it back in.
+        target.copy(centre);
+        target.x += .22+.18*drive-.21*x;
+        target.y += -.27+.19*drive+.14*prone;
+        target.z += .31-.15*drive+.18*prone;
+        reach(limbs[1],target,.74+.26*drive,-1.21,prone,false,.16*drive);
+      }
+      return;
+    }
     const firstGun=pose.firstPerson&&gun;
     const yaw = firstGun ? lerp(.147,.064,sight) : gun ? 0.41 * (1 - sight) * (1 - prone) : bow ? -0.06 * (1 - sight) : -0.39 * (1 - swing);
     let angle = lerp(0.57 * (1 - prone) + 0.05 + prone * tilt, pitch, sight);
@@ -1236,10 +1297,11 @@ export function createVisitor(world, weaponSocket = new T.Group()) {
     }
     // Keep the pelvis in world space while the character controller smooths
     // elevation transitions. The stance leg must still reach the lower step.
-    const targetY = p.y + clamp(hipsTarget - 0.088 * crouch - 0.079 * launch, 0.488, 0.983);
+    const lunge = pose.form && pose.phase >= 0 ? sin(PI*pose.phase) * (1-prone) : 0;
+    const targetY = p.y + clamp(hipsTarget - .068*lunge - 0.088 * crouch - 0.079 * launch, 0.488, 0.983);
     hip = reset ? targetY : Math.max(hip - 2.18 * dt, Math.min(targetY + 0.011, approach(hip, targetY, 27)));
     const lower = smoothstep(prone, 0.31, 0.96);
-    const hipZ = -0.108 * low;
+    const hipZ = -0.108 * low + .055*lunge;
     const tilt =
       prone && Number.isFinite(forward + behind)
         ? clamp(-atan2(forward - behind, 0.68), -0.78, 0.78) * prone

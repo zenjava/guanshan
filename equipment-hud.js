@@ -179,11 +179,8 @@ body.gear-open #gear-pouch{animation:gear-unfold .16s ease-out}
 @media(max-height:527px),(max-width:500px){#gear-scale{top:calc(50% + 25vmin)}body.in-arena #gear-scale{top:calc(50% + 25vmin)}}
 #gear-destinations #gear-arena{color:#ffedcd;background:#824127}
 #gear-destinations #gear-arena:hover{background:#a14e2b}
-#gear-items [data-gear=sword]{height:56px;grid-column:span 2;flex-direction:row}
-#gear-items [data-gear=sword] .figure{margin-left:28px;width:34%;height:43px}
-#gear-items [data-gear=sword] .caption{width:62%;padding:0 28px 0 8px}
-#gear-items [data-gear=sword] .figure svg{width:100%}
-@media(max-height:640px){#gear-pouch{gap:8px}#gear-items button{height:77px}#gear-items [data-gear=sword]{height:45px}}
+@media(max-height:640px){#gear-pouch{gap:8px}#gear-items button{height:77px}#gear-items .figure{height:40px}}
+#gear-fire[data-form]{width:auto;min-width:62px;border-radius:30px;padding:0 10px;white-space:nowrap}
 @media(prefers-reduced-motion:reduce){body.gear-open #gear-pouch{animation:none}}
 `;
 
@@ -252,7 +249,11 @@ export function makeHud() {
       <span id="gear-total">${claw}猎获 <strong>0</strong></span>
       <button id="gear-exit" title="关闭 (Esc)" aria-label="关闭装备面板">${close}</button>
     </div>
-    <div id="gear-items">${rows}</div>
+    <div id="gear-items">${rows}
+      <button type="button" id="gear-traditional" aria-pressed="false" aria-label="十八般兵器" title="打开兵器谱，查看和装备十八般兵器">
+        <span class="figure"><svg viewBox="0 0 94 42" aria-hidden="true"><path d="m19 36 43-26 16-4-11 11-45 22ZM35 19l10 16m8-19 3 5m-25 10 4 5M16 37l-4 4m5-14-7 2m3-9 3 4m9-12 49 26m-6-7 5-7M18 5l15 2-3 10-13 4-7-14 8-2ZM26 6l-3 5 3 7M64 22l8 5 3-3m-7 11 9 2"/></svg></span>
+        <span class="caption"><b>十八般兵器</b><small>›</small></span>
+      </button></div>
     <div id="gear-actions">
       <button id="gear-stow" aria-keyshortcuts="0" title="收起装备 (0)">收起装备 <kbd>0</kbd></button>
       <button id="gear-stock" aria-keyshortcuts="T">${reload}<span>补给</span><kbd>T</kbd></button>
@@ -276,12 +277,16 @@ export function makeHud() {
     feedback: $('#gear-feedback'),
     impact: $('#gear-impact'),
   };
-  function display(kind, ammo, score) {
-    const x = arsenal[kind],
+  function display(kind, ammo, score, form = null) {
+    const x = form || arsenal[kind],
       label = x?.name ?? '装备';
-    if (ui.toggle.dataset.kind !== kind) {
+    const entry = $('#gear-traditional');
+    entry.setAttribute('aria-pressed',String(!!form));
+    if (ui.toggle.dataset.kind !== kind || ui.toggle.dataset.form !== (form?.id || '')) {
+      ui.toggle.dataset.form = form?.id || '';
+      ui.fire.toggleAttribute('data-form', !!form);
       ui.toggle.dataset.kind = kind;
-      $('#gear-toggle .pack').innerHTML = x ? icon(kind) : pack;
+      $('#gear-toggle .pack').innerHTML = form ? entry.querySelector('.figure').innerHTML : x ? icon(kind) : pack;
       $('#gear-toggle .gear-label').textContent = label;
       $('#gear-fire span').textContent = x?.action || '使用';
     }
@@ -294,7 +299,7 @@ export function makeHud() {
     for (const el of ui.cards) {
       const k = el.dataset.gear,
         a = arsenal[k];
-      el.setAttribute('aria-pressed', String(kind === k));
+      el.setAttribute('aria-pressed', String(kind === k && !form));
       el.querySelector('small').textContent = a.capacity ? ammo[k] + ' ' + a.unit : k==='sword'?'剑法三式':'近身';
     }
     ui.stow.disabled = !x;
@@ -308,7 +313,7 @@ export function makeHud() {
     $('#gear-stock span').textContent = full ? '已满' : '补给';
     const help = $('#gear-help');
     help.hidden = !x;
-    if (x) help.textContent = kind==='sword'?'横斩 Q · 七剑 E · 天剑 X':x.capacity && !ammo[kind] ? '按 T 补给' : kind==='sniper'?($('#gear-scope').hidden?'右键开镜 · 拖动瞄准':'拖动瞄准 · 滚轮变倍 · 单击开火'):'右键瞄准 · 左键' + x.action;
+    if (x) help.textContent = form ? '左键 '+form.action+' · G 换装' : kind==='sword'?'横斩 Q · 七剑 E · 天剑 X':x.capacity && !ammo[kind] ? '按 T 补给' : kind==='sniper'?($('#gear-scope').hidden?'右键开镜 · 拖动瞄准':'拖动瞄准 · 滚轮变倍 · 单击开火'):'右键瞄准 · 左键' + x.action;
   }
   function reticle(active, scoped) {
     document.body.classList.toggle('gear-in-sight', active);

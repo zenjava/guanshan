@@ -849,7 +849,7 @@ function rememberView(hash=location.hash){
   const restoreGuide = guide.rememberView();
   const restoreWalker = walker.rememberView();
   const restoreFlight = flight.suspendForArena();
-  const { kind, aiming } = equipment;
+  const { selection:kind, aiming } = equipment;
   handoff.cancel();
   return () => {
     handoff.cancel();
@@ -1119,7 +1119,7 @@ async function start() {
   birds.connect(wildlife,terrain.ground);
   duel=createArena({scene,terrain,camera,walker,enterWalk,rememberView,flight,notice,canvas,pauseWorld,
     borrowMount:temporary=>rides.suspend(temporary)});
-  equipment=createEquipment({scene,camera,walker,flight,terrain,wildlife,birds,duel,canvas,render,notice,enterWalk,goHunt,goBirds:()=>guide.visit('sky-hunt',true),
+  equipment=createEquipment({scene,renderer,camera,walker,flight,terrain,wildlife,birds,duel,canvas,render,notice,enterWalk,goHunt,goBirds:()=>guide.visit('sky-hunt',true),
     blocked:()=>mode!==5||flight.active||snow?.active||journey?.active||rides?.active||duel?.mounted||danger?.active||picker.active||dialog.open||guide.open||!$('#light').hidden||!$('#climate').hidden||!$('#sound-panel').hidden});
   rides=createRides({scene,camera,walker,terrain,canvas,air,notice,audioWorld,wildlife,birds,boost:()=>ascend(true),
     water:id=>goLake(id),

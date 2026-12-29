@@ -407,7 +407,7 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
     unit = V();
   // 在动物当前姿态的参考系中扫过相对位移，再换回世界距离。
   // 先用包围球筛选，再用蒙皮当前帧的三角面测交，不以球体判分。
-  function trace({ kind, origin, direction, point = null, distance = Infinity, previous = 0, progress = 1 }) {
+  function trace({ kind, origin, direction, point = null, distance = Infinity, previous = 0, progress = 1, reach = 1.81 }) {
     if (!['knife', 'bow', 'rifle', 'sniper'].includes(kind) || !origin || !direction?.lengthSq()) return null;
     const wall = point ? min(distance, origin.distanceTo(point)) : distance;
     const length = min(126, wall);
@@ -444,7 +444,7 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
           contact.x - walker.position.x,
           contact.z - walker.position.z,
           contact.y - walker.position.y - 0.79,
-        ) > 1.81
+        ) > reach
       )
         continue;
       result = { id: a.id, name: a.name, point: contact, distance: d, protected: !a.huntable };

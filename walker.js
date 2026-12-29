@@ -327,11 +327,13 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt 
     stance = s;
     return true;
   }
-  function equip(kind) {
+  function equip(kind, form = null) {
     if (!['none', 'knife', 'bow', 'rifle', 'sniper'].includes(kind)) return false;
-    if (pose.kind === kind) return true;
+    if (pose.kind === kind && pose.form === form) return true;
     setAim(false);
     pose.kind = kind;
+    pose.form = form;
+    pose.phase = -1;
     pose.aim = pose.draw = pose.kick = pose.swing = 0;
     strikeTime = 1;
     weaponSocket.visible = false;
@@ -351,6 +353,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt 
   function strike() {
     if (pose.kind === 'none' || !active || flying || portrait) return false;
     strikeTime = 0;
+    if (pose.form) pose.phase = 0;
     return true;
   }
   function faceView(angle, tilt = pitch) {
@@ -400,6 +403,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt 
     stance = 'stand';
     aiming = false;
     strikeTime = 1;
+    pose.phase = -1;
     level = pose.low = pose.prone = pose.aim = pose.draw = pose.kick = pose.swing = 0;
     pose.eye = 1.6;
     pose.locked = viewLocked;
@@ -423,6 +427,10 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt 
     strikeTime = Math.min(1, strikeTime + dt);
     pose.kick = Math.sin(Math.PI * Math.min(1, strikeTime / 0.21)) * Math.exp(-9 * strikeTime);
     pose.swing = Math.sin(Math.PI * T.MathUtils.smoothstep(strikeTime, 0, 0.43));
+    if (pose.form) {
+      pose.phase = strikeTime < pose.form.seconds ? strikeTime / pose.form.seconds : -1;
+      pose.swing = Math.sin(Math.PI * Math.max(0, pose.phase));
+    }
     pose.draw =
       pose.kind === 'bow'
         ? advance(pose.draw, Number(aiming && strikeTime > 0.2), strikeTime < 0.2 ? 21 : 2.65)
@@ -1072,6 +1080,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt 
   }
   return {
     weaponSocket,
+    get attackPhase() { return pose.form ? pose.phase : -1; },
     castPalm:id=>visitor?.castPalm(id),
     clearInput:ui.clear,
     struck(pos, v, t, landed, height, tilt=0, bank=0) {

@@ -122,7 +122,7 @@ http.createServer((req,res)=>{
     const size=url.searchParams.has('mobile')?[402,789]:[1024,576];
     const options=new URLSearchParams(url.searchParams);
     options.set('eco','1');options.set('inspect','1');options.set('qa',options.has('section')?'section-hydro':'hydro');
-    const controls=['atlas-drop-checks','world-play-checks','raft-checks','race-checks','drift-checks','martial-checks'].map(name=>{
+    const controls=['atlas-drop-checks','world-play-checks','raft-checks','race-checks','drift-checks','martial-checks','armoury-checks'].map(name=>{
       const file='./'+name+'.cjs';
       if(!fs.existsSync('tools/'+name+'.cjs'))return '';
       delete require.cache[require.resolve(file)];

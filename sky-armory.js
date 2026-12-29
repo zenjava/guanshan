@@ -1,3 +1,4 @@
+import {forms, formById} from './armoury/forms.js';
 import { arsenal,gearIcon } from './equipment-hud.js';
 
 const titles=['横斩','七剑','天剑'],letters=['Q','E','X'];
@@ -26,6 +27,12 @@ const style=`
 #cloud-city .arm-option[aria-pressed=true]{color:#ffecbf;background:#255755;border-color:#ffdc85a0}
 #cloud-city .arm-option small{font:12px system-ui;text-align:right}
 #cloud-city .arm-option kbd{font:12px system-ui;opacity:.68}
+#cloud-city .sky-forms{margin:8px 0 6px}
+#cloud-city .sky-forms summary{cursor:pointer;padding:10px 12px;background:#d2bc8d1c;border-radius:10px;color:#ffe3a4}
+#cloud-city .sky-forms div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:6px 0}
+#cloud-city .sky-forms button{min-width:0;display:flex;flex-direction:column;gap:3px;padding:6px;font-size:13px;border-radius:10px}
+#cloud-city .sky-forms button small{font-size:11px;opacity:.78}
+#cloud-city .sky-forms button[aria-pressed=true]{border-color:#ffd781;background:#31594e}
 #cloud-city .kit-help{font-size:12px;color:#c9ded7}
 #cloud-city[data-mode=fight] .sky-kit{right:auto;left:var(--pad)}
 @media(max-width:1110px) {
@@ -88,7 +95,7 @@ export function createSkyArmory(el,press){
   function hide(){release();kit.hidden=cross.hidden=true}
   function update(s,fight,aimPoint){
     if(kit.hidden)kit.hidden=false;
-    const spec=arsenal[s.kind],ranged=!!spec?.capacity;
+    const spec=formById.get(s.form)||arsenal[s.kind],ranged=!!spec?.capacity;
     set(pack.firstElementChild,spec?spec.name:'装备');
     set(pack.lastElementChild,ranged?'G · '+s.ammo[s.kind]+'/'+spec.capacity:'G · 换装');
     hideIf(sight,!ranged);hideIf(shot,fight||!spec);
@@ -114,6 +121,9 @@ export function createSkyArmory(el,press){
 }
 
 export function armoryList(state){
-  const options=Object.entries(arsenal).map(([id,s])=>`<button class="arm-option" type="button" data-act="slot-${s.slot}" aria-pressed="${id===state.kind}"><kbd>${s.slot}</kbd>${gearIcon(id)}<span>${s.name}</span><small>${s.capacity?state.ammo[id]+' / '+s.capacity:id==='sword'?'剑法三式':'近身'}</small></button>`).join('');
-  return options+'<p class="kit-help">数字 1–5 切换装备，T 补给。Q 横斩，E 七剑，X 天剑。擂台上按 J 攻击，K 闪避，L 施法。</p>';
+  const options=Object.entries(arsenal).map(([id,s])=>`<button class="arm-option" type="button" data-act="slot-${s.slot}" aria-pressed="${id===state.kind&&!state.form}"><kbd>${s.slot}</kbd>${gearIcon(id)}<span>${s.name}</span><small>${s.capacity?state.ammo[id]+' / '+s.capacity:id==='sword'?'剑法三式':'近身'}</small></button>`).join('');
+  const catalogue = '<details class="sky-forms"><summary>十八般兵器</summary><div>'+forms.map(f =>
+    '<button type="button" data-act="form-'+f.id+'" aria-pressed="'+(state.form===f.id)+'">'+f.name+'<small>'+f.action+'</small></button>'
+  ).join('')+'</div></details>';
+  return options+catalogue+'<p class="kit-help">数字 1–5 切换装备，T 补给。Q 横斩，E 七剑，X 天剑。擂台上按 J 攻击，K 闪避，L 施法。</p>';
 }

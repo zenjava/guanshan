@@ -1,3 +1,4 @@
+import {formById} from './armoury/forms.js';
 import {Vector3,MathUtils} from 'three';
 import {createSwordArts} from './immortal-sword.js';
 import {makeProjectiles} from './equipment-projectiles.js';
@@ -31,10 +32,11 @@ export function skyWeapons({scene,camera,gear,player,opponent,combat,palace,grip
   function enter(){clear();gear.attach(grip);shots=hits=impacts=0;active=true}
   function leave(){clear();gear.detach();active=false}
   function select(slot){
-    if(!active||!gear.slots[slot])return;
-    gear.select(gear.slots[slot]);
+    const item=formById.has(slot)?slot:gear.slots[slot];
+    if(!active||!item)return;
+    gear.select(item);
     pending=draw=kick=swipe=0;aiming=false;triggered=false;
-    say(gear.specs[gear.kind]?.name||'已收起装备',.72);
+    say(gear.form?.name||gear.specs[gear.kind]?.name||'已收起装备',.72);
   }
   function toggleAim(){
     if(!active||!ranged())return;
@@ -108,6 +110,7 @@ export function skyWeapons({scene,camera,gear,player,opponent,combat,palace,grip
     else if(op==='aim')toggleAim();
     else if(op==='reload'){gear.reload();say('箭矢和弹药已补满')}
     else if(op==='slot')select(Number(key));
+    else if(op==='form')select(key);
     else return false;
     return true;
   }
@@ -127,7 +130,7 @@ export function skyWeapons({scene,camera,gear,player,opponent,combat,palace,grip
         if(!gear.ammo[kind])say('弹药已用完 · T 补给',.65);
         else if(gear.cooldown<.14)pending=.56;
       }else if(!fight&&kind==='sword')cast(1,yaw);
-      else if(!fight&&kind==='knife'&&!triggered){swipe=.48;player.heading=yaw}
+      else if(!fight&&kind==='knife'&&!triggered){swipe=gear.form?.seconds||.48;player.heading=yaw}
     }
     triggered=!!trigger;
     pending=max(0,pending-dt);
@@ -143,7 +146,16 @@ export function skyWeapons({scene,camera,gear,player,opponent,combat,palace,grip
     pose.kind=customSword||kind==='sword'?'knife':kind;
     pose.aim=aim;pose.kick=kick;pose.draw=draw;
     pose.locked=fight||aimWanted;
-    if(swipe)pose.swing=sin(PI*swipe/.48);
+    if (gear.form && kind==='knife') {
+      // The palace referee resolves the existing three-strike combo at .48.
+      // Retime the contact key so the grip agrees with that shared rule.
+      const t=player.attack, key=gear.form.impact;
+      pose.form=gear.form;
+      pose.phase=fight && t>0 ? (t<=.48 ? t*key/.48 : key+(t-.48)*(1-key)/.52)
+        : swipe>0 ? 1-swipe/gear.form.seconds : -1;
+      pose.swing=sin(PI*max(0,pose.phase));
+      gear.model.userData.swing?.(pose.phase);
+    } else if(swipe)pose.swing=sin(PI*swipe/.48);
     if(gun&&!customSword)pose.pitch=fight?.04:pitch;
     if(bow)gear.model.userData.update(draw,gear.ammo.bow>0&&gear.cooldown<.4);
     if(kind==='sword')gear.blade.userData.flutter(time,7*pose.swing,3);
@@ -157,7 +169,7 @@ export function skyWeapons({scene,camera,gear,player,opponent,combat,palace,grip
     enter,leave,clear,update,afterPose,action,
     get ranged(){return ranged()},get aiming(){return aiming&&ranged()},
     get status(){return {
-      kind:gear.kind,aiming,ammo:gear.ammo,shots,hits,impacts,visible:grip.visible,
+      kind:gear.kind,form:gear.form?.id||null,aiming,ammo:gear.ammo,shots,hits,impacts,visible:grip.visible,
       cooldown:gear.cooldown,skills:gear.skills.cooldown,casts:gear.skills.count,
       flight:fx?.count||0,note:messageTime?shortNotice:'',
     }},

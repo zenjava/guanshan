@@ -158,7 +158,7 @@ export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear})
     if(overlay==='gear'){
       if(id==='gear'||id==='close'){overlay='';reset();hud.view(phase);return}
       if(id==='reload'){weapons.action(id,yaw);hud.armory(weapons.status);return}
-      if(id.startsWith('slot-')){
+      if(id.startsWith('slot-')||id.startsWith('form-')){
         weapons.action(id,yaw);overlay='';reset();hud.view(phase);
       }
       return;
@@ -262,6 +262,7 @@ export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear})
     const fight=phase==='fight'||phase==='result';
     const a=player.attack||player.cast;
     const swing=a>0?sin(a*PI):0;
+    pose.form=null;pose.phase=-1;
     pose.swing=swing;pose.kind=fight?'knife':'none';pose.locked=fight;
     pose.pitch=player.cast?-.25:-.04;
     pose.low=combat.status.dodging?.76:0;
@@ -385,7 +386,7 @@ export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear})
     }
   }
   function battleHud(){
-    hud.battle(combat.status,weapons.ranged?gear.specs[gear.kind].action:'攻击',
+    hud.battle(combat.status,weapons.ranged?gear.specs[gear.kind].action:gear.form?.action||'攻击',
       weapons.ranged?gear.cooldown:combat.status.attackCd);
   }
   function clearSkillInput(){

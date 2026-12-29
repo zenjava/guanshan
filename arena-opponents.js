@@ -462,7 +462,7 @@ export function opponents({ scene, terrain, walker, camera, onDamage, onHit, onF
     for (const hit of hits) first = min(first, (hit.distance * distance) / length);
     return first;
   }
-  function trace({ kind, origin, direction, distance, previous = 0, progress = 1 }) {
+  function trace({ kind, origin, direction, distance, previous = 0, progress = 1, reach = 1.93 }) {
     let closest = Infinity,
       chosen;
     const cover = coverDepth(origin, direction, distance);
@@ -497,7 +497,7 @@ export function opponents({ scene, terrain, walker, camera, onDamage, onHit, onF
       return { id: 'screen', distance: cover, point: origin.clone().addScaledVector(direction, cover) };
     if (!chosen) return null;
     const point = origin.clone().addScaledVector(direction, closest);
-    if (kind === 'knife' && dist(point, walker.position) > 1.93) return null;
+    if (kind === 'knife' && dist(point, walker.position) > reach) return null;
     return { id: chosen.id, name: chosen.name, distance: closest, point };
   }
   function hurt(a, amount) {

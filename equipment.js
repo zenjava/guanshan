@@ -1,3 +1,7 @@
+import { formById } from './armoury/forms.js';
+import { racks } from './armoury/models.js';
+import { glint } from './armoury/trail.js';
+import { openCabinet } from './armoury/drawer.js';
 import * as T from 'three';
 import { forge } from './jian.js';
 import { makeGear } from './equipment-models.js';
@@ -20,6 +24,7 @@ const modal = 'dialog[open],#light:not([hidden]),#jump-map:not([hidden]),#climat
 // untouched. The wildlife controller owns animal movement and all hit decisions.
 export function createEquipment({
   scene,
+  renderer,
   camera,
   walker,
   flight,
@@ -50,6 +55,11 @@ export function createEquipment({
     grip.add(g);
   }
   walker.weaponSocket.add(grip);
+  const rack = racks();
+  const modelFor = id => formById.has(id) ? rack.get(id) : gear[id];
+  const cabinet = openCabinet(ui,renderer,modelFor,equip);
+  let form = null, melee = null, streak = null, held = null;
+  const selectedId = () => form?.id || kind;
   let kind = 'none',
     open = false,
     aiming = false,
@@ -82,7 +92,7 @@ export function createEquipment({
     document.body.classList.contains('clean') ||
     !!duel?.frozen ||
     !!blocked?.();
-  const sync = () => ui.display(kind, ammo, score = wildlife?.score ?? score);
+  const sync = () => ui.display(kind, ammo, score = wildlife?.score ?? score, form);
   const focus = () => canvas.focus({ preventScroll: true });
   const consume = (e) => {
     e.stopImmediatePropagation();
@@ -124,6 +134,7 @@ export function createEquipment({
     return true;
   }
   function panel(on) {
+    if (!on) cabinet.close();
     if (on) {
       if (isBusy()) return false;
       // Opening the pouch lowers a raised weapon. The arena needs the
@@ -160,10 +171,11 @@ export function createEquipment({
     ui.impact.setAttribute('hidden', '');
     ui.feedback.hidden = true;
     feedback = impact = 0;
+    cancelContact();
     fx.reset();
   }
   function equip(next) {
-    if (!keys.includes(next)) return false;
+    if (!keys.includes(next) && !formById.has(next)) return false;
     if (next !== 'none' && isBusy()) return false;
     if (open) panel(false);
     aim(false);
@@ -173,10 +185,21 @@ export function createEquipment({
     return true;
   }
   function selectGear(next) {
-    if (!keys.includes(next)) return false;
-    if (walker.equip(next === 'sword' ? 'knife' : next) === false) return false;
-    kind = next;
-    for (const [k, g] of Object.entries(gear)) g.visible = k === kind;
+    if (!keys.includes(next) && !formById.has(next)) return false;
+    const choice = formById.get(next) || null;
+    const slot = choice ? 'knife' : next;
+    if (walker.equip(slot === 'sword' ? 'knife' : slot, choice) === false) return false;
+    cancelContact();
+    held?.removeFromParent();
+    held = choice && modelFor(next);
+    form = choice;
+    kind = slot;
+    if (held) {
+      grip.add(held);
+      held.visible = true;
+      held.userData.swing?.(-1);
+    }
+    for (const [k, g] of Object.entries(gear)) g.visible = k === kind && !form;
     grip.visible = (grip.parent !== walker.weaponSocket || !isBusy()) && kind !== 'none';
     sync();
     return true;
@@ -242,26 +265,57 @@ export function createEquipment({
   }
   // The sight ray determines the convergence point. Only the later swept
   // projectile can score a ranged hit. A knife remains a contact action.
+  function cancelContact() {
+    if (melee) resolved++;
+    melee = null;
+    streak?.clear();
+  }
+  function contact(id, elapsed, reach) {
+    const origin = camera.getWorldPosition(new T.Vector3());
+    const direction = camera.getWorldDirection(new T.Vector3());
+    const point = render.pick(.5,.5);
+    const distance = point ? origin.distanceTo(point) : Infinity;
+    const query = { kind, origin, direction, point, distance, reach };
+    const result = (duel?.active ? duel.strike(query) : wildlife.strike(query)) || { hit: false };
+    settle({kind,id,origin,position:result.point || point,distance:0,elapsed},result);
+  }
+  function advanceForm(dt) {
+    const t = walker.attackPhase;
+    if (t >= 0 || melee) {
+      held.userData.swing?.(t);
+      if (!streak) streak = glint(scene);
+      streak.update(dt,held,form,t);
+      if (melee && (t >= form.impact || t < 0)) {
+        const {id} = melee;
+        melee = null;
+        contact(id, (t<0 ? 1 : t)*form.seconds, form.reach);
+      }
+    } else {
+      if (held.userData.swing && held.userData.lastPhase >= 0) held.userData.swing(-1);
+      streak?.clear();
+    }
+    held.userData.lastPhase = t;
+  }
   function fire() {
     if (isBusy() || kind === 'none' || open || !aiming || !walker.aiming || cooldown > 0) return;
     const spec = arsenal[kind];
     if (spec.capacity && !ammo[kind]) return;
     const draw = walker.draw;
     if (walker.strike() === false) return;
-    const origin = camera.getWorldPosition(new T.Vector3());
-    const direction = camera.getWorldDirection(new T.Vector3());
-    const point = render.pick(0.5, 0.5);
-    const distance = point ? origin.distanceTo(point) : Infinity;
     const id = ++fired;
     if (spec.capacity) ammo[kind]--;
-    cooldown = spec.delay;
+    cooldown = form?.seconds ?? spec.delay;
     cursor(true);
-    window.dispatchEvent(new CustomEvent('guanshan-attack', { detail: { kind, id } }));
-    if (kind === 'knife') {
-      const query = { kind, origin, direction, point, distance };
-      const result = (duel?.active ? duel.strike(query) : wildlife.strike(query)) || { hit: false };
-      settle({ kind, id, origin, position: result.point || point, distance: 0, elapsed: 0 }, result);
+    window.dispatchEvent(new CustomEvent('guanshan-attack', { detail: { kind, id, form:form?.id } }));
+    if (form) {
+      melee = {id};
+      if (autoLower > 0) autoLower = form.seconds+.06;
+    } else if (kind === 'knife') {
+      contact(id,0);
     } else {
+      const origin = camera.getWorldPosition(new T.Vector3());
+      const direction = camera.getWorldDirection(new T.Vector3());
+      const point = render.pick(.5, .5);
       fx.launch({ kind, id, model: gear[kind], draw, origin, direction, point });
       sync();
     }
@@ -293,6 +347,7 @@ export function createEquipment({
     }
     pending = true;
   }
+  ui.root.querySelector('#gear-traditional').onclick = () => cabinet.open(selectedId());
   ui.toggle.onclick = () => panel(!open);
   ui.close.onclick = () => panel(false);
   ui.stow.onclick = () => equip('none');
@@ -411,7 +466,8 @@ export function createEquipment({
       if (c === 'Escape' && (duel?.active || e.repeat)) return;
       if (c === 'Escape' && (open || aiming || kind !== 'none')) {
         consume(e);
-        if (open) panel(false);
+        if (cabinet.active) cabinet.close();
+        else if (open) panel(false);
         else if (aiming) aim(false);
         else equip('none');
       } else if (/^Digit[0-5]$/.test(c)) {
@@ -609,6 +665,7 @@ export function createEquipment({
       pull();
     }
     fx.update(dt);
+    if (form) advanceForm(dt);
     if (aiming && kind === 'sniper') ui.scale?.(walker.scopeFov || camera.fov);
     if (aiming && !walker.aiming) aim(false);
     if (aiming) {
@@ -635,6 +692,9 @@ export function createEquipment({
     cancel();
     stop.abort();
     ui.root.remove();
+    cabinet.dispose();
+    streak?.dispose();
+    rack.dispose();
     grip.removeFromParent();
     fx.dispose();
     grip.traverse((child) => child.geometry?.dispose());
@@ -645,7 +705,7 @@ export function createEquipment({
   const travellingGear = {
     slots:keys, specs:arsenal, skills:duel.bladeSkills,
     get kind(){return kind}, get ammo(){return ammo}, get cooldown(){return cooldown},
-    get model(){return gear[kind]}, get blade(){return blade},
+    get form(){return form}, get model(){return held || gear[kind]}, get blade(){return blade},
     attach(socket){
       cancel();socket.add(grip);grip.visible=kind!=='none';
     },
@@ -696,6 +756,7 @@ export function createEquipment({
     },
     prepareRound,
     replenish,
+    get selection() {return selectedId()},
     get kind() {
       return kind;
     },
@@ -710,12 +771,14 @@ export function createEquipment({
     },
     needsSightSample(elapsedMs) {
       // Only the imminent shot reads the previous frame's exact depth.
+      if (melee) return walker.attackPhase + elapsedMs*.001/form.seconds >= form.impact;
       return (pending || repeating) && cooldown * 1000 <= elapsedMs &&
         (aimFrames > 0 || aimAge + elapsedMs * .001 >= .118);
     },
     get status() {
       return {
         kind,
+        selection:selectedId(), form:form?.id || null, phase:walker.attackPhase, contact:!!melee,
         open,
         aiming,
         pending,
