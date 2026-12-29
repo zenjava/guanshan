@@ -61,7 +61,7 @@ function carveHead(kind,lod,options){
     x=0,y=79.72,z=.66,scale=1,bow=[.139,.101,.136,.039][kind],
     yaw=[-.048,.049,.028,-.061][kind],roll=0
   }=options;
-  const portrait=studyPortrait(kind);
+  const portrait=studyPortrait(kind,options.reference);
   const {align,relief,width,lower}=portrait;
   const a=cos(bow),b=sin(bow),c=cos(yaw),d=sin(yaw),e=cos(roll),f=sin(roll);
   const {rows,cols:n}=levels[lod+1];

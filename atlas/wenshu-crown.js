@@ -288,7 +288,7 @@ function blossom(k,center,r,phase,enamel){
 
 // The original mandorla nearly fills the altar's height. A tall, pointed
 // arch, floral recess and openwork flame finials keep the shape at a distance.
-export function aureole(k,detail){
+export function aureole(k,detail,reference=false){
   const top=120.9,foot=57.2,n=detail?96:32;
   const line=(u,w=0,dz=0)=>{
     const t=2*u-1,a=abs(t);
@@ -307,7 +307,7 @@ export function aureole(k,detail){
   k.sheet(detail?17:5,detail?42:13,(u,v)=>{
     const right=line(.5+.5*v,-1.21),z=right[2]-.56+u*(1-u)*2.42;
     return [(2*u-1)*right[0],right[1],z];
-  },(u,v)=>tint(0x8f4225,.61+v*.35+.137*cos(31*u)*sin(62*v)));
+  },(u,v)=>tint(reference?0x6d221a:0x8f4225,.61+v*.35+.137*cos(31*u)*sin(62*v)));
   // A sixth, separate shrine crowns the pointed rear screen. It is not
   // part of the figure's five-Buddha headdress or the measured 100 m.
   k.oval(0,118.18,-11.29,2.64,3.81,1.04,g.raised,0,detail?19:7);
@@ -320,12 +320,12 @@ export function aureole(k,detail){
     k.pole([8.72*s,52,-3.97],[13.24*s,foot+.74,-9.99],1.19,g.old,8);
     k.pole([4.65*s,84,-3.83],[11*s,92,-11.43],1.04,g.old,7);
   }
-  const count=detail?96:28;
+  const count=detail?(reference?154:96):28;
   for(let i=0;i<count;i++){
     const u=(i+.5)/count,start=line(u,2.19,.29);
     const a=line(Math.max(0,u-.006),2.19,.31),b=line(Math.min(1,u+.006),2.19,.31);
     const angle=Math.atan2(a[1]-b[1],b[0]-a[0]);
-    const w=(detail?.92:2.17)*(1+abs(2*u-1)*.29),h=2.59+.65*sin(.946*i);
+    const w=(detail?(reference?.617:.92):2.17)*(1+abs(2*u-1)*.29),h=2.59+.65*sin(.946*i);
     k.sheet(detail?5:2,detail?6:2,(q,v)=>{
       const d=(q*2-1)*w*(.81+sin(PI*v)*.27)*(1-v**1.68)+.38*sin(v*2*PI+.2*i);
       const t=h*v;
@@ -345,7 +345,24 @@ export function aureole(k,detail){
       blossom(k,flower,r,.57*j+s*.47,[0x245960,g.brass,0x892714,0x394574][j%4]);
       const vine=span(13,u=>{const w=(u-.54)*2.46;
         return move(flower,s*(-1.93+2.6*sin(PI*w)*.54),w*3.21,.08+.084*sin(PI*u))});
-      stroke(k,vine,[.047,.34,.388,.14,.04],g.hem,6,15);
+      if(reference){
+        for(let turn=0;turn<3;turn++){
+          const v=turn*2.17+j*.831;
+          const dx=-s*(1.89+1.57*turn);
+          const a=span(31,t=>{
+            const rot=v+TAU*1.37*t,r=(1-t)*3.33+.341;
+            return move(flower,dx+s*r*cos(rot),r*sin(rot)*1.212,.26+.213*sin(PI*t));
+          });
+          stroke(k,a,[.068,.214,.138,.157,.034],g.raised,6,32);
+          for(let q=1;q<16;q+=3){
+            const b=a[q],w=v+TAU*1.37*q/31,c=cos(w),d=sin(w);
+            k.oval(...b,.384,.813,.215,q%2?g.silk:g.hem,[.14,.242,-s*w],10);
+            k.oval(...move(b,s*.421*c,.32*d,.067),.26,.599,.163,g.hem,[0,.145,-s*(w+1.13)],8);
+          }
+        }
+        const shell=move(flower,-6.11*s,-1.58,.116);
+        if(j<5)blossom(k,shell,r*.63,.37*j-s*.31,[0x118469,0xc95b37,0x232f73][j%3]);
+      }else stroke(k,vine,[.047,.34,.388,.14,.04],g.hem,6,15);
     }
   }
 }

@@ -18,6 +18,23 @@ const sites=[
    intro:'十面分列三层，冠饰随面向次第展开。转到身后，能看见另一双手。',
    note:'金顶原作是坐像。这里按四、四、二排布十张面孔，前后双身分别持如意、结手印，脚下为四方六牙象。切换至冠面可看三层全貌。'}
 ];
+const forms={
+  putuo:['冠中有化佛，右掌施无畏印，左掌托起法轮。','参照舟山南海观音的正面、背面与斜航实拍。金身、仰莲、石台分段取 18、2、13 米。三券门与石栏依据远景推形，未复原整座广场。','南海观音 · 台基与莲座','https://www.zgs.org.tw/ebook/book13/book13.pdf#page=121'],
+  wutai:['文殊垂眸，斜持如意，端坐于回首的青狮背上。','参照五台山殊像寺实拍，右膝横盘，左足下垂，青狮转首张口，背光有火焰纹。眼神按场景要求略向下收。殿内胁侍未纳入本体。','故宫学刊 · 殊像寺文殊骑狮像','https://www.dpm.org.cn/Uploads/File/2022/03/09/u6228283859ac9.pdf#page=6'],
+  jiuhua:['比丘披袈裟，右手握杖，左掌承珠。仰莲下另有一层覆莲。','参照安徽九华山大愿文化园地藏铜像。整体按金身与莲台合高 99 米取比例。托珠手和锡杖按握持位置对齐，杖首高过头顶。','九华山 · 持杖托珠','https://news.12371.cn/2012/11/18/ARTI1353169746314127.shtml'],
+  emei:['十首分三层，四方各有一头六牙象。正面持如意，背面结定印。','峨眉山金顶。按正背两侧照片造出正面一腿垂下、背面盘膝的坐姿，四、四、二层叠的十首在中层错开。金身与基座按总高 48 米取比例。','峨眉山 · 十方普贤','https://fo.ifeng.com/c/8HqpokcRJiZ']
+};
+let reference=new URL(location.href).searchParams.get('form')!=='standing';
+const editions=[...document.querySelectorAll('[data-form]')];
+// Pivots in the photo reference coordinate systems, distinct from the
+// 100 m standing geographies. The screen above Manjusri extends past him.
+const photoFace=[
+  [.54545,5.16],[.865,4.22],[.84849,1.31],[.568,.65]
+];
+const photoFull=[
+  [0,49.5,11,153,.007,.039],[0,50,2.8,145,.025,-.03],
+  [0,57.5,.42,157,.02,.071],[0,50,1.8,139,-.021,-.084]
+];
 const scans=[
   ['观音坐像 · 明尼阿波利斯艺术博物馆','https://zenodo.org/records/10358128'],
   ['十一面观音 · 克利夫兰艺术博物馆','https://zenodo.org/records/10222415'],
@@ -34,11 +51,11 @@ const lightNames=['柔光','侧光','暖光'];
 const clamp=T.MathUtils.clamp;
 // One WebGL context, no continuous render loop. Four clipped viewports use
 // the same camera response and illumination, so differences are in the mesh.
-const studyCam=new T.PerspectiveCamera(30,1,.1,400);
+const studyCam=new T.PerspectiveCamera(30,1,.1,1800);
 let quartet=null;
 function mountSculpture(place){
   const group=new T.Group();group.position.z=26;
-  const dims=makeGold(group,place,true);
+  const dims=makeGold(group,{...place,reference},true);
   group.visible=false;
   scene.add(group);
   return {group,dims};
@@ -86,11 +103,25 @@ function paintGrid(){
     const w=line?Math.round((i+1)*innerWidth/4)-x:x?innerWidth-x:Math.floor(innerWidth/2);
     const h=line?innerHeight:y?innerHeight-y:Math.floor(innerHeight/2);
     const portrait=w/h<.91;
-    const height=line?Math.max([152,152,177,168][k],53*h/w):full?[132,132,151,146][k]*(portrait?1.32:1):[26.9,18.65,25.8,23.15][k]*Math.max(1,.823*h/w);
+    let height=line?Math.max([152,152,177,168][k],53*h/w):full?[132,132,151,146][k]*(portrait?1.32:1):[26.9,18.65,25.8,23.15][k]*Math.max(1,.823*h/w);
     const below=location.hash==='#compare-low';
-    const bearing=full?(back?Math.PI+.25:.132):(below?[.111,.041,.159,-.101]:[.177,-.094,.185,-.187])[k],alt=full?.067:below?-.501:[-.093,-.13,-.155,-.088][k];
-    const focus=full?new T.Vector3(0,[56,56,64.4,61.54][k],0):new T.Vector3(0,dims.faceY-[.84,.52,.23,.36][k],[9.5,5.05,1.51,.95][k]);
+    let bearing=full?(back?Math.PI+.25:.132):(below?[.111,.041,.159,-.101]:[.177,-.094,.185,-.187])[k],alt=full?.067:below?-.501:[-.093,-.13,-.155,-.088][k];
+    let focus=full?new T.Vector3(0,[56,56,64.4,61.54][k],0):new T.Vector3(0,dims.faceY-[.84,.52,.23,.36][k],[9.5,5.05,1.51,.95][k]);
+    if(reference){
+      const [s,z]=photoFace[k];
+      if(full){
+        const [cx,cy,cz,frame,a,b]=photoFull[k];
+        const width=[99,68,43,47][k];
+        height=Math.max(frame*(line?1.026:portrait?1.19:1),width*h/w*(line?1.06:1.02));
+        focus.set(cx,cy,cz);
+        bearing=back?Math.PI+.214:a;alt=back?.127:b;
+      }else{
+        focus.set(0,dims.faceY-[.84,.52,.23,.36][k]*s,z);
+        height*=s;
+      }
+    }
     const radius=height/(2*Math.tan(Math.PI/12));
+    studyCam.far=Math.max(620,radius+191);studyCam.near=Math.max(.1,radius-126);
     studyCam.position.set(Math.sin(bearing)*Math.cos(alt),Math.sin(alt),Math.cos(bearing)*Math.cos(alt))
       .multiplyScalar(radius).add(focus);
     studyCam.setViewOffset(w,h,portrait?0:full?-.034*w:-.072*w,line?.038*h:portrait?.066*h:full?0:-.018*h,w,h);
@@ -132,12 +163,15 @@ function size(){
   renderer.setPixelRatio(Math.min(devicePixelRatio,2,Math.sqrt(3750000/(w*h))));
   renderer.setSize(w,h,false);
   camera.aspect=ratio;
+  camera.near=reference&&['figure','reverse'].includes(view)?1.31:.1;
   // Maintain a clear area for the guide, without tilting the verticals.
   const x=clean?0:portrait?.04:-.157;
-  const y=clean?0:portrait?.147:view==='figure'||view==='reverse'?-.006:.009;
+  const full=view==='figure'||view==='reverse';
+  const y=clean?0:portrait?(full?.107:.147):full?-.006:.009;
   camera.setViewOffset(w,h,x*w,y*h,w,h);
   const k=site.kind;
-  const scale=clean?1:portrait?Math.max(1.74,.99/ratio):Math.max(1,1.405/ratio);
+  const scale=clean?1:!portrait?Math.max(1,1.405/ratio):
+    full?Math.max(1.346,(reference?[.795,.58,.365,.406][k]:.55)/ratio):Math.max(1.74,.99/ratio);
   camera.fov=2*Math.atan(Math.tan(Math.PI/12)*scale)*180/Math.PI;
   camera.updateProjectionMatrix();invalidate();
 }
@@ -158,21 +192,35 @@ function angle(id){
     reverse:[0,[56,56,64,61.4][i],0,[151,151,175,169][i],Math.PI+.36,.086],
     lotus:[0,9.3,8.3,34.8,[.357,.53,.331,.214][i],.149],
   };
+  if(reference){
+    const [s,z]=photoFace[i];
+    for(const type of ['face','side']){
+      const f=frames[type];
+      f[1]=dimensions.faceY+(f[1]-dimensions.faceY)*s;
+      f[2]=z+(f[2]-[9.5,5.05,1.51,.95][i])*s;f[3]*=s;
+    }
+    frames.mani=[.26,63.15,12.66,17.41,.148,.128];
+    frames.figure=photoFull[i];
+    frames.reverse=photoFull[i].slice();frames.reverse[4]=Math.PI+.26;frames.reverse[5]=.132;
+    frames.gold=[[0,86.2,5.4,33,.092,-.064],[0,78.1,2.5,61,.076,-.141],[0,79.24,5.78,55,.083,.019],[0,72.47,2.3,35.8,-.107,-.083]][i];
+    frames.lotus=[[0,42.4,1.4,23,.24,.188],[0,23.1,12,45,.37,.064],[0,12.3,6.84,34,.172,.211],[0,36,14.6,51,.106,-.017]][i];
+  }
   const [x,y,z,height,az,alt]=frames[view];
   const dist=height/(2*Math.tan(Math.PI/12));
   controls.target.set(x,y,z);
   target.set(Math.sin(az)*Math.cos(alt),Math.sin(alt),Math.cos(az)*Math.cos(alt));
   camera.position.copy(controls.target).addScaledVector(target,dist);camera.lookAt(controls.target);
-  controls.minDistance=view==='figure'||view==='reverse'?27:12;
+  controls.minDistance=view==='figure'||view==='reverse'?27:reference?4:12;
   controls.maxDistance=418;
   controls.update();size();
   const hash='#'+site.id+'-'+id;
   const dest=new URL(location.href);
   if(document.body.hasAttribute('data-studio')){
     dest.searchParams.delete('portraits');
+    dest.searchParams.set('form',reference?'reference':'standing');
     dest.hash=hash;
     $('trip').href=dest.href;
-  }else $('trip').href=(/^\/v\/[a-f0-9]{12}\/?$/.test(location.pathname)?'/':'./index.html')+hash;
+  }else $('trip').href=(/^\/v\/[a-f0-9]{12}\/?$/.test(location.pathname)?'/':'./index.html')+(reference?'?form=reference':'?form=standing')+hash;
   if(location.hash!==hash)history.replaceState(null,'',hash);
   $('hint').title='左右方向键切换造像，按 R 复位';
 }
@@ -195,15 +243,22 @@ function choose(next,which=view,reuse=false){
     statues.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.id===site.id)));
     $('studyTitle').textContent=site.saint;
     links('photos',statueLinks[site.id].map(r=>[r.angle,r.source]));
+    const [summary,notes,sourceName,source]=forms[site.id];
+    if(reference){
+      $('intro').textContent=summary;
+      $('note').textContent=notes;
+    }
     const jiuhua=site.id==='jiuhua';
+    modes.find(m=>m.dataset.angle==='lotus').textContent=reference?['莲座','象座','莲座','青狮'][site.kind]:'莲座';
     modes.find(m=>m.dataset.angle==='mani').hidden=!jiuhua;
     modes.find(m=>m.dataset.angle==='gold').textContent=jiuhua?'半身':'冠面';
     $('basis').textContent=jiuhua?'实物资料':'三维参考';
     $('how').textContent=jiuhua?'地藏按本尊照片手工建模。背部和袖内按侧面补形，双眼保留一线下视。游戏统一为百米金身，莲座另计。':'用开放馆藏网格（CC0）估计面部深度，再据各山实拍重塑。游戏统一为百米金身，莲座另计。';
-    links('scans',jiuhua?[
+    if(reference)$('how').textContent=(jiuhua?'地藏头面独立按本尊照片雕刻。':'参照本尊照片，馆藏开放网格辅助估计面部深度。')+'未作现场扫描，背面和遮挡处包含推测。图录按取景缩放。';
+    links('scans',[[sourceName,source],...(jiuhua?[
       ['九华山大愿文化园 · 持杖托珠','https://news.sina.com.cn/o/2012-11-18/000425602470.shtml'],
       ['地藏圣像 · 锡杖倾角','https://www.fobao.cn/mobile/news/show-7652.html']
-    ]:scans);
+    ]:scans)]);
   }
   angle(which);
 }
@@ -217,6 +272,27 @@ function fromURL(){
   const place=sites.find(t=>t.id===key)||sites[0];
   if(quartet)leaveCompare(place);
   choose(place,id);
+}
+function showEdition(){
+  for(const b of editions)b.setAttribute('aria-pressed',String((b.dataset.form==='reference')===reference));
+}
+function changeEdition(next){
+  if(next===reference)return;
+  reference=next;showEdition();
+  const dest=new URL(location.href);
+  dest.searchParams.set('form',reference?'reference':'standing');
+  try{history.replaceState(null,'',dest.href)}catch{}
+  const prev=site,mode=view,grid=!!quartet,loc=location.hash;
+  if(grid){
+    for(const {group} of quartet)release(group);
+    quartet=null;
+  }else if(root)release(root);
+  root=null;site=null;
+  choose(prev,mode);
+  if(grid){
+    history.replaceState(null,'',loc);
+    compare();
+  }
 }
 function ui(hide){
   clean=hide;
@@ -241,6 +317,8 @@ function start(){
   controls.addEventListener('change',invalidate);
   addEventListener('resize',size);addEventListener('hashchange',fromURL);
   document.addEventListener('visibilitychange',invalidate);
+  showEdition();
+  for(const b of editions)b.onclick=()=>changeEdition(b.dataset.form==='reference');
   $('compare').onclick=compare;
   function changeGrid(mask){
     const idx=Math.max(0,grids.indexOf(location.hash));

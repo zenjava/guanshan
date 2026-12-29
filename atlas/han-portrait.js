@@ -9,7 +9,7 @@ const fourth=x=>Math.exp(-(x*x*x*x));
 const flat=(x,a,w)=>fourth((x-a)/w);
 const unit=t=>clamp(t,0,1);
 const quotient=(t,a,b)=>unit((t-a)/(b-a));
-export function studyPortrait(kind){
+export function studyPortrait(kind,reference=false){
   const p=hanPortraits.find(entry=>entry.id===names[kind]);
   const at=(a,b,c,d)=>[a,b,c,d][kind];
   const W=at(10.57,10.08,9.94,10.472);
@@ -35,13 +35,16 @@ export function studyPortrait(kind){
   const browY=eyeY+at(.706,.619,.767,.864);
   const urnaY=browY+at(.756,.935,1.039,.69);
   const slope=p.tilt*space*.683;
-  const fold=at(.219,.246,.182,.157);
+  // Shuxiang has a flatter upper lid. Preserve that contour while lowering
+  // the gaze to match the other three sculptures.
+  const shuxiang=reference&&kind===3;
+  const fold=shuxiang?.081:at(.219,.246,.182,.157);
   const cornerLift=at(.083,.069,.079,.077);
   const mouthGroove=at(.14,.144,.207,.113);
   const browBreadth=at(.108,.182,.149,.087);
   // Keep a narrow opening below the heavy upper lid. The downward gaze
   // is common to all four portraits even where a photo shows a wider eye.
-  const aperture=eyeW*at(.056,.057,.059,.06);
+  const aperture=eyeW*(shuxiang?.055:at(.056,.057,.059,.06));
   const lidWeight=clamp(p.lidGap*4.6,.097,.338);
   const bridgeWidth=at(.471,.429,.456,.427);
   const muzzle=at(.256,.246,.424,.236);

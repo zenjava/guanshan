@@ -102,4 +102,78 @@ module.exports=function installRaftChecks(){
       drops,splash,bridge,peakMS:fastest,maxWaterError:+waterError.toFixed(3),finish:end
     },null,2);
   });
+
+  // The first of the two fixture frames absorbs the time spent at rest.
+  // Leave the last frame to the real boat, spray and camera. Report its
+  // observed state, not the checkpoint just before that frame.
+  const step=seconds=>{
+    const frames=w.raftStep(seconds);
+    check(frames?.length,'未推进漂流');
+    return frames[frames.length-1];
+  };
+  function capture(name,start,seek){
+    bind(name,()=>{
+      board();press(start);press('pause');
+      result.textContent=name+' · 定位中';
+      const fault=e=>{result.textContent='漂流检查中止  '+e.message+'\n'+JSON.stringify(status())};
+      w.requestAnimationFrame(()=>{
+        try{
+          check(status().mode==='paused','场景已切换');
+          press('start');
+          const inspect=seek();
+          let framesLeft=7;
+          function read(){
+            try{
+              check(--framesLeft>=0,'预览未按帧预算停下');
+              if(!w.resting){w.requestAnimationFrame(read);return}
+              const p=status();
+              check(p.mode==='run'&&!p.air&&Number.isFinite(p.waterY),'没有落在水面');
+              check(p.offset>=p.limits[0]&&p.offset<=p.limits[1],'超出可航范围');
+              check(!w.sceneErrors?.length,'绘制错误 '+w.sceneErrors[0]);
+              report({name,...inspect(p),...p});
+            }catch(e){fault(e)}
+          }
+          w.requestAnimationFrame(read);
+        }catch(e){fault(e)}
+      });
+    });
+  }
+  for(const [name,drop,after] of [['主瀑着水',98,.1],['主瀑消浪',98,1.55],['第四瀑触水',54,.1]]){
+    capture(name,drop===54?'source':'start',()=>{
+      // Select the actual flight, including the three previous drops when
+      // starting upstream. All four take longer than the 2 s search stride.
+      let a=status();
+      for(let i=0;i<170&&a.air?.drop!==drop;i++)a=step(2);
+      check(a.air?.drop===drop,'未到达 '+drop+' 米飞瀑');
+      const b=step(.1),g=9.81;
+      check(b.air?.drop===drop,'已越过接水点');
+      const down=(a.y-b.y)*10+g*.05,remaining=b.y-b.air.base;
+      const eta=2*remaining/(Math.sqrt(down*down+2*g*remaining)+down);
+      // The budgeted frame is at least 86 ms, capped by the game at
+      // 160 ms. Centre its time window around the desired impact age.
+      step(eta+after-.119);
+      return p=>{
+        check(p.drops===b.drops+1&&p.impact>0,'落水冲击丢失');
+        // Read age independently from the integrator's damped envelope.
+        const age=-Math.log(p.impact)/2.34;
+        check(Math.abs(age-after)<.075,'错过接水机位 '+age.toFixed(3)+' 秒');
+        check(Math.abs(p.y-p.waterY)<=.15,'浮力回弹超限');
+        return {drop,afterImpact:+age.toFixed(3),heave:+(p.y-p.waterY).toFixed(3)};
+      };
+    });
+  }
+  capture('贴岸过桥','pool',()=>{
+    let a=status();
+    for(let i=0;i<100&&a.x< -51;i++)a=step(Math.min(3,Math.max(.07,(-51-a.x)/12)));
+    try{
+      key('KeyD',true);
+      for(let i=0;i<120&&a.x< -42.4;i++)a=step(.1);
+    }finally{key('KeyD',false)}
+    check(a.held.right&&a.offset>0,'未靠向右岸');
+    return p=>{
+      check(p.x> -45&&p.x< -36&&p.stage==='村口石桥','错过桥头');
+      check(!p.held.right&&p.offset>0&&p.offset+.55<p.width*.5,'靠岸或收桨异常');
+      return {steeredOffset:a.offset,rightClearance:+(p.limits[1]-p.offset).toFixed(3)};
+    };
+  });
 };

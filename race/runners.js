@@ -2,8 +2,9 @@ import * as T from 'three';
 import {clone as copyRig} from 'three/addons/utils/SkeletonUtils.js';
 import {createRideModel} from '../ride-horse.js';
 import {mountSkin} from '../ride-beast-render.js';
-import {kit,painted} from '../atlas/mesh.js';
-import {RUNNERS,limit} from './meet.js';
+import {painted} from '../atlas/mesh.js';
+import {jockey} from './jockey.js';
+import {RUNNERS} from './meet.js';
 import {canvasMap} from './stadium.js';
 
 // Sample the village horse's existing five-joint leg solve once. Skins share
@@ -14,33 +15,47 @@ function clips(model,bones){
   const hand=new T.Group();
   model.seat.add(hand);
   model.update(0,stand);
-  const idle=read();
+  const idle=[read()];
   function sample(speed,count){
     const step=Math.min(7.54,1.254+.338*speed)/speed/count;
     const state={speed,steer:0,time:0};
-    for(let i=0;i<count*3;i++)model.update(step,state);
+    // Three whole cycles settle the gait envelope without storing warm-up
+    // frames. Hold the non-periodic idle clock still at the loop seam.
+    model.update(step*count*3,state);
     return Array.from({length:count},()=>{
       const pose=read();
-      state.time+=step;
       model.update(step,state);
       return pose;
     });
   }
-  const trot=sample(4.3,24),gallop=sample(17,36);
+  const walk=sample(1.8,20),trot=sample(4.3,24),canter=sample(8.3,28);
+  const gallop=sample(16.7,36),sprint=sample(19.5,36);
+  const v=new T.Vector3(),q=new T.Quaternion(),smooth=T.MathUtils.smoothstep;
   hand.removeFromParent();
   return (rig,h)=>{
-    const clip=h.speed<6?trot:gallop;
+    // Phase comes from distance travelled, so a change of speed never
+    // restarts the stride. Cruise has one lookup, transitions at most two.
+    const speed=h.speed;
+    let clip,next,mix;
+    if(speed<1.8){clip=idle;next=walk;mix=smooth(speed,0,1.8)}
+    else if(speed<4.3){clip=walk;next=trot;mix=smooth(speed,1.8,4.3)}
+    else if(speed<8.3){clip=trot;next=canter;mix=smooth(speed,4.3,8.3)}
+    else if(speed<15){clip=canter;next=gallop;mix=smooth(speed,8.3,15)}
+    else{clip=gallop;next=sprint;mix=smooth(speed,17.6,19.5)}
+    if(mix===1){clip=next;mix=0}
     const f=h.phase*clip.length,k=Math.floor(f);
     const a=clip[k],b=clip[(k+1)%clip.length],u=f-k;
-    const mix=limit(1-h.speed/3,0,1);
+    const g=h.phase*next.length,j=Math.floor(g);
+    const c=next[j],d=next[(j+1)%next.length],t=g-j;
     for(let i=0;i<rig.length;i++){
       const bone=rig[i];
       bone.position.lerpVectors(a[i][0],b[i][0],u);
       bone.quaternion.slerpQuaternions(a[i][1],b[i][1],u);
       bone.scale.lerpVectors(a[i][2],b[i][2],u);
       if(mix){
-        bone.position.lerp(idle[i][0],mix);bone.quaternion.slerp(idle[i][1],mix);
-        bone.scale.lerp(idle[i][2],mix);
+        bone.position.lerp(v.lerpVectors(c[i][0],d[i][0],t),mix);
+        bone.quaternion.slerp(q.slerpQuaternions(c[i][1],d[i][1],t),mix);
+        bone.scale.lerp(v.lerpVectors(c[i][2],d[i][2],t),mix);
       }
     }
   };
@@ -96,47 +111,9 @@ function raceHelmet(top,h,skin){
   top.oval(0,.804,.304,.018,.012,.018,h.trim);
 }
 
-function rider(seat,h,silk){
-  const pants=0xf5f4e7,boots=0x20191e,skin=0xce8b67,navy=0x172526;
-  const top=kit(),legs=kit();
-  // Bent hips and knees follow the spine while the jockey folds into the
-  // wind. Hands meet the existing reins and irons.
-  for(const s of [-1,1]){
-    const hip=[s*.128,.128,-.06],knee=[s*.38,-.17,.286],ankle=[s*.336,-.54,.062];
-    legs.pole(hip,knee,.115,pants,14,.074);
-    legs.oval(...knee,.079,.082,.083,pants);
-    legs.pole(knee,ankle,.071,boots,12,.052);
-    legs.pole([s*.369,-.24,.245],[s*.338,-.487,.098],.078,0x322525,12,.052);
-    legs.pole([s*.443,-.247,.236],[s*.392,-.488,.097],.006,0x6f5045,6);
-    legs.pole([s*.368,-.216,.26],[s*.367,-.245,.246],.081,0x683d2d,12);
-    legs.pole(knee,[s*.378,-.205,.265],.076,h.silk,12);
-    legs.oval(s*.336,-.573,.118,.062,.062,.14,boots);
-    legs.oval(s*.337,-.62,.132,.061,.014,.132,navy);
-    const shoulder=[s*.182,.46,.202],elbow=[s*.26,.223,.147],hand=[s*.18,.295,.446];
-    top.oval(...shoulder,.082,.079,.082,h.silk);
-    top.pole(shoulder,elbow,.078,h.silk,12,.05);
-    top.pole([s*.206,.385,.184],[s*.223,.334,.173],.074,h.trim,12,.067);
-    top.oval(...elbow,.058,.063,.059,h.silk);
-    top.pole(elbow,hand,.058,h.silk,12,.037);
-    top.pole([s*.199,.283,.38],hand,.044,h.trim,12,.039);
-    top.oval(...hand,.046,.059,.058,boots);
-    top.oval(s*.143,.311,.473,.026,.022,.035,0x30211a);
-    for(let i=0;i<3;i++)top.oval(s*.18,.279+i*.012,.491,.027,.006,.009,0x49352a);
-  }
-  legs.oval(0,.108,-.062,.223,.122,.172,pants);
-  top.revolve([[.125,.152,.104,0,-.05],[.18,.176,.109,0,-.005],[.31,.178,.13,0,.075],
-    [.411,.22,.122,0,.169],[.475,.21,.096,0,.21],[.523,.08,.065,0,.25]],h.silk,22);
-  top.oval(0,.164,-.019,.187,.038,.14,boots);
-  top.pole([0,.463,.212],[0,.59,.311],.068,skin);
-  top.pole([0,.502,.24],[0,.531,.265],.086,h.trim,16);
-  // Silk chevron on the back, goggles and racing helmet.
-  for(const s of [-1,1]){
-    top.pole([0,.291,-.063],[s*.143,.415,.072],.017,h.trim);
-    top.pole([0,.247,-.094],[s*.135,.367,.03],.01,h.trim);
-  }
-  raceHelmet(top,h,skin);
-  legs.make(silk,'骑靴 · 马裤',seat);
-  const body=top.make(silk,'骑师 · '+h.name,seat);
+function rider(horse,h,silk){
+  const seat=horse.getObjectByName('Rider');
+  const body=jockey(horse,h,silk,raceHelmet);
   const number=canvasMap(128,128,(c,w,H)=>{
     c.fillStyle=h.silk;c.fillRect(0,0,w,H);
     c.strokeStyle=h.trim;c.lineWidth=6;c.strokeRect(5,5,118,118);
@@ -144,8 +121,8 @@ function rider(seat,h,silk){
     c.fillStyle='#fff';c.fillText(h.id,64,70);
   });
   const badge=new T.Mesh(new T.PlaneGeometry(.225,.2),new T.MeshLambertMaterial({map:number}));
-  badge.position.set(0,.34,-.022);badge.rotation.set(.73,Math.PI,0);
-  body.add(badge);
+  badge.position.set(0,.34,-.022).sub(body.pelvis);badge.rotation.set(.73,Math.PI,0);
+  body.chest.add(badge);
   for(const s of [-1,1]){
     const cloth=badge.clone();
     cloth.position.set(s*.396,-.235,-.189);
@@ -176,24 +153,24 @@ export function makeRunners(scene){
     mesh.material=[coat,mesh.material[1],mesh.material[2]];
     mesh.castShadow=false;
     mountSkin(mesh,1.28,0,2.45);
-    const body=rider(horse.getObjectByName('Rider'),h,silk);
+    const body=rider(horse,h,silk);
     const base=shadow.clone();
     base.position.set(.14,.046,-.11);base.rotation.y=.13;
     horse.add(base);scene.add(horse);
-    return {horse,body,bones:mesh.skeleton.bones};
+    return {horse,body,bones:mesh.skeleton.bones,spine:horse.getObjectByName('Barrel')};
   });
-  return function draw(h,showcase){
+  return function draw(h,showcase,eye=false){
     const model=models[h.id-1];
     const {horse,body,bones}=model,p=h.p;
     horse.visible=!showcase||showcase===h.id;
     if(!horse.visible)return;
     horse.position.set(p.x,p.y,p.z);
-    horse.rotation.set(0,p.yaw+Math.atan2(h.side,Math.max(8,h.speed)),p.bend&&h.speed>6?.038:0,'YXZ');
+    horse.rotation.y=p.yaw+Math.atan2(h.side,Math.max(8,h.speed));
     pose(bones,h);
-    const drive=Math.min(1,h.speed/11);
-    body.rotation.x=-.09+drive*(.17+.044*Math.sin(h.phase*Math.PI*2));
-    body.position.y=.022*drive*Math.cos(h.phase*Math.PI*2);
-    body.rotation.z=drive*(h.p.bend?.07:0)-h.side*.054;
-    body.position.z=-.27*body.rotation.x;
+    // Roll through the barrel. Banking the root used to tip the shadow and
+    // lift the outside hooves from the turf at each bend transition.
+    const bank=T.MathUtils.smoothstep(Math.abs(p.nz),0,.175)*T.MathUtils.smoothstep(h.speed,3,13);
+    model.spine.rotation.z+=.039*bank;
+    body.pose(h,bank,eye);
   };
 }

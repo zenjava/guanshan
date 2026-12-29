@@ -9,11 +9,12 @@ const source=buildSync({entryPoints:['atlas/gold.js'],bundle:true,platform:'node
 const mod={exports:{}};
 new Function('module','exports','require',source)(mod,mod.exports,require);
 const {makeGold}=mod.exports;
+const ref=process.argv.includes('--reference');
 const width=1200,height=2520,views=52;
 const depth=new Float32Array(width*height);
 function bake(kind){
   const scene=new THREE.Group(),parts=[];
-  makeGold(scene,{kind,saint:order[kind]},true);
+  makeGold(scene,{kind,saint:order[kind],reference:ref},true);
   scene.updateMatrixWorld();
   scene.traverse(o=>{if(o.isMesh)parts.push(o)});
   const count=parts.reduce((sum,o)=>sum+o.geometry.attributes.position.count,0);
@@ -99,10 +100,12 @@ function absSmall(d){return d>-.000001&&d<.000001}
 const path='atlas/statue-visibility.js';
 const key='export const visibility=';
 const output=JSON.parse(fs.readFileSync(path,'utf8').split(key)[1].trim().replace(/;$/,''));
-for(const id of process.argv.length>2?process.argv.slice(2):order){
+const chosen=process.argv.slice(2).filter(s=>s!=='--reference');
+for(const id of chosen.length?chosen:order){
   const kind=order.indexOf(id);
   if(kind===-1)throw Error(id);
-  output[id]=bake(kind);
-  console.log(id,output[id].count,'vertices,',views,'directions');
+  const name=(ref?'reference-':'')+id;
+  output[name]=bake(kind);
+  console.log(name,output[name].count,'vertices,',views,'directions');
 }
 fs.writeFileSync(path,'// Baked by tools/statue-occlusion.cjs, two ambient terms per byte.\n'+key+JSON.stringify(output)+';\n');

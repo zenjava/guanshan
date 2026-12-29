@@ -20,9 +20,9 @@ function fold(a,y){
   const streak=.385*cos(12*s+2)+.194*sin(18*s-.57)+.146*cos(6*s-.264*y);
   const drape=.47*sin(1.22*(y+10.5*cos(a*.92)))+.185*sin(2.47*y+25*cos(a));
   const legs=1-S(y,35,53);
-  const cowl=S(y,18,34)*(1-S(y,58,63))*front;
+  const cowl=S(y,18,34)*(1-S(y,49,53))*front;
   return legs*(streak-.74*smooth(a,0,.163)+.45*cos(a*5)*front)
-    +drape*cowl+(1-cowl)*streak*.246*(1-S(y,52,64));
+    +drape*cowl+(1-cowl)*streak*.246*(1-S(y,49,56));
 }
 const skin=(a,y,r=0,isClose=true)=>{
   const [,w,d,z]=bodySection(y);
@@ -52,11 +52,11 @@ function cowl(k,close){
     const pt=(u,t)=>{
       const a=(u-.5)*2.7;
       const h=y+arc*abs(a/1.35)**(i<3?2.12:2.4)+.29*sin(a*4+i*.57);
-      const depth=L(-.104,r+.37*sin(t*PI)-.45*t,S(t,0,.205)*(1-S(t,.78,1)));
+      const depth=L(i<3?-.339:-.104,r+.37*sin(t*PI)-.45*t,S(t,0,.205)*(1-S(t,.78,1)));
       return hem(a,h+t*(2.66+.423*sin(a*3+.91*i)),depth);
     };
-    k.sheet(close?28:12,close?6:2,pt,(u,v)=>tint(i<3?c.facing:c.mantle,.73+.39*sin(v*2.65)));
-    if(close)trim(t=>pt(t,.235),i===0?.244:.173,c.relief,23);
+    k.sheet(close?(i<3?44:28):12,close?(i<3?9:6):2,pt,(u,v)=>tint(i<3?c.facing:c.mantle,.73+.39*sin(v*2.65)));
+    if(close)trim(t=>pt(t,.235),i===0?.244:.173,c.relief,i<3?40:23);
     if(close&&i===4){
       // Rolled brocade band beneath the hand: six-lobed flowers chase
       // around the abdomen between the two raised selvages.
@@ -74,6 +74,73 @@ function cowl(k,close){
       }
     }
   }
+}
+
+// H001: a chased triangular plate between two strings of pearls. All five
+// acorn drops follow the breast rather than projecting straight out into
+// space. Work in frontal coordinates and project onto the actual casting.
+function pectoral(k){
+  const {line,trim,pearl,blossom}=cast(k,true);
+  const chest=(x,y,r=0)=>{
+    const w=bodySection(y)[1];
+    return skin(Math.asin(x/w),y,r);
+  };
+  const pendant=(x,y,length,tilt)=>{
+    const at=(t,r=0)=>chest(x+tilt*t,y-t*length,.326+r+.102*t);
+    trim(t=>at(t),.067,c.ground,8,4);
+    for(let i=0;i<5;i++)pearl(at(.104+.159*i),.192+.013*cos(PI*i),c.relief);
+    const tip=profile([[.669,.088],[.716,.295],[.775,.352],[.813,.318],[.912,.228],[1,.009]]);
+    k.sheet(10,8,(u,v)=>{
+      const t=.669+.331*v,w=tip(t)[1]*(1+.061*cos(5*TAU*u));
+      const q=at(t,w*cos(TAU*u));
+      q[0]+=w*sin(TAU*u);
+      return q;
+    },(u,v)=>tint(c.facing,.853+.143*cos(TAU*u*5)),true);
+    trim(t=>{
+      const q=at(.775+.023*sin(3*TAU*t),.36*cos(TAU*t));
+      q[0]+=.352*sin(TAU*t);
+      return q;
+    },.044,c.edge,13,4);
+  };
+  const band=(u,v,r=0)=>{
+    const t=2*u-1,x=t*7.67;
+    return chest(x,68.17+1.539*v+(1.956+.521*v)*t*t,.107+r+.066*sin(PI*v));
+  };
+  k.sheet(38,4,(u,v)=>band(u,v),c.facing);
+  for(const v of [.055,.845]){
+    const n=v<.5?32:34;
+    trim(t=>band(t,v,.057),.094,c.ground,32,5);
+    for(let i=0;i<=n;i++)pearl(band(i/n,v,.103),v<.5?.214:.239,c.relief);
+  }
+  const crest=(x,v,r=0)=>{
+    const q=abs(x)/5.356;
+    const low=63.85+4.899*q+.068*q*q+.083*sin(q*PI*6);
+    const high=68.231+.843*q*q;
+    return chest(x,L(low,high,v),.232+.124*sin(PI*v)+r);
+  };
+  k.sheet(40,8,(u,v)=>crest((u-.5)*10.712,v),(u,v)=>tint(c.ground,.784+.21*sin(PI*v)));
+  for(const v of [0,1])trim(u=>crest((u-.5)*10.712,v,.031),.087,c.edge,35,5);
+  blossom((x,y,z)=>chest(x,67.927+y,.425+z),.845,10);
+  for(const s of [-1,1]){
+    for(const [x,y,r] of [[.811,65.513,.694],[2.201,66.695,.633],[3.723,67.959,.651]]){
+      const pts=Array.from({length:21},(_,j)=>{
+        const t=j/20,a=t*PI*2.38,R=r*(1-.877*t);
+        return chest(s*(x+R*cos(a)),y+R*sin(a),.387+.049*t);
+      });
+      line(pts,[.042,.16,.135,.094,.067],c.relief,6,20);
+      pearl(pts[20],.136,c.edge);
+    }
+    blossom((x,y,z)=>chest(s*5.142+x,68.729+y,.289+z),.521,7);
+    const bud=(u,v)=>{
+      const a=u*TAU;
+      return chest(s*(6.728+.411*cos(a)*sin(v*PI)),68.488+1.392*v,.197+.259*sin(a)*sin(v*PI));
+    };
+    k.sheet(12,7,bud,c.relief,s>0);
+    trim(t=>bud(.25,t),.051,c.edge,7,4);
+    pendant(s*6.728,68.521,2.817,-.095*s);
+    pendant(s*4.179,67.619,4.149,-.089*s);
+  }
+  pendant(0,63.891,3.755,0);
 }
 
 function necklace(k){
@@ -98,43 +165,7 @@ function necklace(k){
     }
     return fn;
   }
-  // The broad ornament around the collar is flanked by two swags with
-  // short suspended tassels. The longest central pendant rests on the chest.
-  thread(69.66,3.55,.405,1.26,41,.255);
-  // Scrolls are embossed on an articulated pendant plate. Its scalloped
-  // points follow the convex chest rather than occupying a flat plane.
-  const collar=(u,v)=>{
-    const a=(2*u-1)*.758,b=abs(a/.758);
-    const h=L(64.25+4.02*b**1.32+.23*cos(31*a),68.25+1.21*b*b,v);
-    return skin(a,h,.223+.17*sin(PI*v)+.085*cos(37*a));
-  };
-  k.sheet(39,8,collar,(u,v)=>tint(c.ground,.716+.279*sin(PI*v)));
-  for(const t of [0,1])trim(u=>collar(u,t),.11,c.relief,29);
-  for(const sign of [-1,1])for(let j=0;j<3;j++){
-    const p=u=>{
-      const a=1.79*TAU*u;
-      const x=.5+sign*(.101+.128*j+.077*cos(a)*(1-u));
-      const pt=collar(x,.52+.41*(1-u)*sin(a));
-      pt[2]+=.196;
-      return pt;
-    };
-    trim(p,.083,c.relief,13);
-    pearl(p(1),.167,c.edge);
-  }
-  const lower=thread(65.13,6.15,.55,1.05,33,.279);
-  thread(64.07,5.99,.56,1.04,33,.174);
-  medallion(lower,1.15,11);
-  for(const s of [-1,1]){
-    const side=u=>skin(s*(.23+u*.67),68.9+1.3*u-1.61*sin(PI*u),.709);
-    trim(side,.153,c.relief,16);
-    for(let j=0;j<13;j++)pearl(side((j+.5)/13),.204,c.relief);
-    for(const t of [.16,.56,.92]){
-      const [x,y,z]=side(t);
-      const length=11-Math.round(5*t);
-      for(let i=0;i<length;i++)pearl([x,y-.354*i,z+.113*i],.197);
-      k.oval(x,y-.354*length-.445,z+.113*length,.226,.62,.23,c.facing,0,7);
-    }
-  }
+  pectoral(k);
   for(const [y,s,e,h] of [[38.24,5.01,1.88,.99],[36.28,6.23,1.91,1.06],[27.64,9.36,1.82,1.10]]){
     const a=thread(y,s,e,h,40,.228,.15);
     if(y!==38.24)medallion(a,1.15);

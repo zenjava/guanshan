@@ -22,8 +22,8 @@ function digit(k,detail,points,r,nailAxis,thumb=false){
     const up=V(...nailAxis);
     up.addScaledVector(tangent,-tangent.dot(up)).normalize();
     const outward=V().crossVectors(tangent,up);
-    const crease=G(t,.415,.021)+.91*G(t,.724,.019);
-    const pad=.12*G(t,.38,.101)+.08*G(t,.706,.078);
+    const crease=G(t,.415,.029)+.91*G(t,.724,.027);
+    const pad=.17*G(t,.376,.085)+.119*G(t,.706,.071);
     const cap=Math.sqrt(Math.max(.00068,1-(Math.max(0,t-1+end)/end)**2));
     const radius=r*cap*(1.132-.308*t+pad*.71-.039*crease);
     rings.push({center,up,outward,radius,crease});
@@ -34,8 +34,12 @@ function digit(k,detail,points,r,nailAxis,thumb=false){
     const corner=((t-(1-1.25*end))/(.73*end))**4+(sin(a)/.641)**4;
     const nail=detail&&cos(a)>.1?1-S(corner,.61,1.33):0;
     const rim=detail&&cos(a)>.1?G(corner,1.28,.81):0;
-    const u=radius*(cos(a)*.954+.054*nail-.063*rim);
-    const v=radius*sin(a)*(thumb?1.09:1.012);
+    const s=sin(a),c=cos(a);
+    // The shaft presses the pads flat. Keep round distal fingertips and
+    // a shallow, broad dorsal plane across each bent knuckle (H051).
+    const press=thumb?0:.135*(1-S(t,.729,.915));
+    const u=radius*(c*(.954+press*s*s)+.054*nail-.063*rim);
+    const v=radius*s*((thumb?1.09:1.012)+press*c*c);
     const tip=center.clone().addScaledVector(up,u).addScaledVector(outward,v);
     tone=tint(nail>.4?0xffdf97:g.skin,1-.37*rim-.117*crease-.104*G(t,.16,.29)+.038*nail);
     return tip.toArray();
@@ -53,15 +57,15 @@ function gripStaff(k,detail){
   },g.skin,true);
   k.oval(...p(-1.44,-.11,-.3),1.53,3.21,1.74,g.skin,[.095,-.041,.037],detail?26:9);
   for(let i=0;i<4;i++){
-    const level=2.13-i*1.404,r=.772-.039*i;
+    const level=2.119-i*1.362,r=.784-.037*i;
     digit(k,detail,[
-      p(-1.68,level-.273,-.75),p(-2.21+.09*i,level-.07,.58),
-      p(-1.49,level+.11,1.42),p(.09,level+.21,1.746),
-      p(1.55-.064*i,level+.27,1.399),p(2.09-.067*i,level+.06,.82),
-      p(2.07-.071*i,level-.263,.08+.1*i)],r,[1,.28,.69]);
+      p(-1.68,level-.273,-.75),p(-2.21+.09*i,level-.107,.58),
+      p(-1.49,level+.081,1.33),p(.09-.075*i,level+.274+.042*i,.803+r),
+      p(1.41-.06*i,level+.182-.085*i,1.263),p(1.799-.058*i,level-.114-.052*i,.728),
+      p(1.581-.045*i,level-.336,-.147+.043*i)],r,[1,.28,.69]);
   }
-  digit(k,detail,[p(.08,-1.21,-1.78),p(1.32,-.21,-1.61),p(1.5,1.52,-.86),
-    p(1.67,2.8,-.41),p(2.51,3.27,-.07),p(3.29,3.42,.21)],.826,[0,.66,1],true);
+  digit(k,detail,[p(.08,-1.21,-1.78),p(1.25,-.21,-1.61),p(1.433,1.52,-.916),
+    p(1.639,2.664,-.648),p(2.066,3.17,-.317),p(2.658,3.486,.012)],.826,[0,.66,1],true);
 }
 
 // H054: a pale, spherical jewel just above the waist. Its apparent

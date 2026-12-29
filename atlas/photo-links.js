@@ -2,6 +2,16 @@
 export const statueLinks={
   "putuo": [
     {
+      "angle": "正面台基和莲座",
+      "source": "https://www.topchinatravel.com/china-attractions/putuo-mountain.htm",
+      "author": "Top China Travel"
+    },
+    {
+      "angle": "平台侧上方全景",
+      "source": "https://www.asiaodysseytravel.com/putuoshan-tours/2-days-putuoshan-tour-from-shanghai.html",
+      "author": "Asia Odyssey Travel"
+    },
+    {
       "angle": "衣领与面部比例",
       "source": "https://www.lifeweek.com.cn/h5/article/detail?artId=70002",
       "author": "www.lifeweek.com.cn"
@@ -18,6 +28,11 @@ export const statueLinks={
     }
   ],
   "wutai": [
+    {
+      "angle": "殊像寺本尊形制与尺度，图一",
+      "source": "https://www.dpm.org.cn/Uploads/File/2022/03/09/u6228283859ac9.pdf#page=6",
+      "author": "故宫学刊"
+    },
     {
       "angle": "五佛冠与如意",
       "source": "https://fo.china.com/fonews/20001205/20220427/25608458.html",

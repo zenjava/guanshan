@@ -1,5 +1,5 @@
 import {sculptFace} from './gold-head.js';
-import {profile,sin,cos,PI,TAU,sides,metal as g} from './gold-craft.js';
+import {profile,sin,cos,PI,TAU,sides,metal as g,stroke,span} from './gold-craft.js';
 import {gold as c} from './puxian-craft.js';
 import {lace,sweptTemple} from './puxian-openwork.js';
 import {templeSeam} from './puxian-temples.js';
@@ -15,9 +15,9 @@ const neckRise=2.64;
 const tiers=[
   {y:55.76+neckRise,s:.865,R:4.57,N:4,az:0,
     bow:[.107,.083,.12,.135],tilt:[0,.012,-.009,-.015]},
-  {y:69.11+neckRise,s:.712,R:3.71,N:4,az:PI*.25,
+  {y:70.89+neckRise,s:.712,R:3.71,N:4,az:PI*.25,
     bow:[.041,.076,.053,.018],tilt:[.011,-.016,.009,-.012]},
-  {y:80.34+neckRise,s:.646,R:2.04,N:2,az:0,
+  {y:81.86+neckRise,s:.646,R:2.04,N:2,az:0,
     bow:[-.021,.012],tilt:[-.009,.004]}
 ];
 // Every moulding shares the same closed vertical section. The plates
@@ -149,11 +149,24 @@ export function tenDirections(k,p,detail){
   const n=detail?48:16;
   const stack=(rows,tone)=>k.revolve(rows.map(([y,r])=>[y+neckRise,r]),tone,n);
   // Narrow carved central shaft, with rounded neck folds between tiers.
-  stack([[52.31,5.55],[55.67,5.02],[59,6.39],[64.12,6.2],
+  stack([[52.31,4.49],[55.67,4.64],[59,5.83],[64.12,6.2],
     [65.58,5.24],[66.51,4.23],[67.18,4.19],[67.28,4.3],[67.39,4.19],
-    [68.3,4.17],[69.12,4.38],[72.56,5.21],[76.4,4.69],[77.7,3.81],
-    [78.8,3.24],[79,3.35],[79.11,3.22],[80.8,3.27],[82.09,3.43],[86.8,3.29],[89.51,2.68]],
+    [70.08,4.17],[70.9,4.38],[74.34,5.21],[78.18,4.69],[79.22,3.81],
+    [80.32,3.24],[80.52,3.35],[80.63,3.22],[82.32,3.27],[83.61,3.43],[88.32,3.29],[91.03,2.68]],
   c.flesh);
+  // H076. Double ogee mouldings run around the neck between tiers.
+  // The lower rim disappears into the cap under each pierced diadem.
+  if(detail)for(const [h,rad,rise] of [[66.86,4.269,3.701],[79.99,3.346,2.106]]){
+    for(let j=0;j<4;j++)for(const width of [1,.798]){
+      const path=span(28,t=>{
+        const b=2*t-1,a=PI*.5*j+b*.704*width;
+        const curve=(1-b**6)**.49-.099*Math.exp(-((b/.23)**2));
+        const y=h+rise*width*curve,r=rad+.094*(1-curve);
+        return [r*sin(a),y+neckRise,r*cos(a)];
+      });
+      stroke(k,path,width===1?.134:.081,width===1?c.edge:c.shaded,6,28);
+    }
+  }
   let center=0;
   for(const [j,tier] of tiers.entries()){
     const {y,s,R,N,az,bow,tilt}=tier;
@@ -167,14 +180,14 @@ export function tenDirections(k,p,detail){
     }
     k.part('普贤 · 第'+(j+1)+'层花冠',()=>tiara(k,tier,detail));
   }
-  stack([[88.91,2.98],[89.66,3.3],[90.31,3.23],[90.68,2.77],
-    [91.25,1.94],[91.65,1.97],[92.15,1.29],[92.68,.89],[99.53,.085],[100,.012]],
+  stack([[90.43,2.98],[91.18,3.3],[91.83,3.23],[92.2,2.77],
+    [92.77,1.94],[93.17,1.97],[93.67,1.29],[94.2,.89],[99.53,.085],[100,.012]],
   c.edge);
   if(detail){
     // Stacked chatra rings follow the exact taper of the finial.
-    for(let i=0;i<14;i++){
-      const t=i/14;
-      k.ring(0,neckRise+92.63+t*6.82,0,.982-.869*t,.113-.067*t,g.sun,[PI*.5,0,0],20,5);
+    for(let i=0;i<12;i++){
+      const t=i/12;
+      k.ring(0,neckRise+94.15+t*5.31,0,.982-.869*t,.113-.067*t,g.sun,[PI*.5,0,0],20,5);
     }
     k.oval(0,neckRise+99.6,0,.138,.196,.138,c.satin,0,10);
   }

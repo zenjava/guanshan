@@ -31,6 +31,29 @@ const shared=`
   }
 `;
 
+// Use the same release phase, shear and moving split for the surface and
+// the airborne drops. Offsets are transverse launch velocities, so they
+// vanish on the rock lip. The bulk trajectory remains the hydraulic one.
+const strands=`
+  vec2 strand(float s,float across,float seed,float f,float t,float released){
+    float peel=smoothstep(.08,.62,f);
+    float shear=.141*sin(1.38*s+seed*5.)+.052*cos(3.81*s+seed*12.)-.33*pow(abs(s/(width*.55)),3.);
+    float swirl=sin(3.24*released+.76*s+seed*2.7);
+    vec2 path=trajectory(t);
+    path.x+=velocity.x*t*shear+f*(.39*swirl+.15*sin(8.7*released+3.8*s));
+    path.y+=s*sheetScale(f)+f*(.68*cos(seed*17.)+.52*swirl)
+      +smoothstep(0.,1.,f)*(.31*sin(8.9*released+s*2.1)+.34*sin(5.9*released+s*1.6)
+        +.19*cos(13.75*released+4.21*s+10.*seed));
+    float pulse=sin(released*7.2+seed*57.);
+    float wing=across-.26*pulse;
+    float fork=smoothstep(-.24,.24,wing)-.5;
+    float flutter=sin(released*17.3+seed*77.+across*2.6);
+    path+=peel*t*(vec2(.11*pulse,.136+.078*pulse)*fork+
+      vec2(.031*flutter,.061+.028*flutter)*across);
+    return path;
+  }
+`;
+
 // Free jets and their splash zone share a datum, a launch velocity, a
 // flight time and a wind offset. Texture phase is the parcel's launch time.
 export function fallWater(parent,rand,fall=mainFall){
@@ -48,12 +71,13 @@ export function fallWater(parent,rand,fall=mainFall){
   const lift=.368*impact,apex=lift*lift/(2*G);
   const landing=new T.Vector3(x0+fall.duration*fall.vx,0,fall.duration*fall.vz);
   const middle=new T.Vector3(.5*(x0+landing.x),fall.drop*.5,landing.z*.5);
-  const vertices=[],coords=[],index=[];
+  const vertices=[],coords=[],index=[],seeds=[];
   const layout=[-1,-.91,-.78,-.54,.037,.28,.616,.706,.93,1];
   for(let row=0;row<layout.length-1;row++){
     const offset=.5*(layout[row]+layout[row+1]);
     const half=.5*(layout[row+1]-layout[row]);
     const seed=rand();if(row)rand();
+    seeds.push(seed);
     for(let i=0;i<=81;i++)for(let j=0;j<=22;j++){
       const f=i/81,s=j/11-1,k=vertices.length/3;
       const lateral=(offset+half*s*1.049)*fall.width*.5;
@@ -77,6 +101,7 @@ export function fallWater(parent,rand,fall=mainFall){
     uniforms,side:T.DoubleSide,depthWrite:false,transparent:true,forceSinglePass:true,
     vertexShader:`
       ${shared}
+      ${strands}
       attribute vec3 flow;
       varying vec4 V;
       varying vec2 sheet;
@@ -89,16 +114,7 @@ export function fallWater(parent,rand,fall=mainFall){
         float thickness=Q*pow(riverSpeed,2.5)/(width*speed*spread);
         V=vec4(flow.x,f,flow.z,released);
         sheet=vec2(s,thickness);
-        vec2 path=trajectory(t);
-        float breakup=smoothstep(.0,1.,f);
-        // Variable exit velocity over the uneven lip fans the nine jets
-        // apart. A parcel keeps its launch phase as it accelerates down.
-        float shear=.141*sin(1.38*s+flow.z*5.)+.052*cos(3.81*s+flow.z*12.)-.33*pow(abs(s/(width*.55)),3.);
-        float swirl=sin(3.24*released+.76*s+flow.z*2.7);
-        path.x+=velocity.x*t*shear+f*(.39*swirl+.15*sin(8.7*released+3.8*s));
-        path.y+=s*spread+f*(.68*cos(flow.z*17.)+.52*swirl)
-          +breakup*(.31*sin(8.9*released+s*2.1)+.34*sin(5.9*released+s*1.6)
-            +.19*cos(13.75*released+4.21*s+10.*flow.z));
+        vec2 path=strand(s,flow.x,flow.z,f,t,released);
         float h=drop-(down*riverSpeed+.5*g*t)*t;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(path.x,h,path.y,1.);
       }`,
@@ -120,24 +136,37 @@ export function fallWater(parent,rand,fall=mainFall){
       }
       void main(){
         float s=sheet.x,t=V.w;
+        // Combine metric coordinates with a per-jet frame so even the
+        // narrow outer strands resolve separate tendrils and torn edges.
+        float closeup=smoothstep(.009,.036,gl_FragCoord.w);
+        float breakup=smoothstep(.05,.52,V.y)*(1.-.53*smoothstep(.038,.16,sheet.y));
+        float detail=closeup*breakup;
         float dist=eddy(vec2(s*1.17,t*1.36))- .5;
         vec2 coord=vec2(s+.51*dist,t-.14*dist);
         float broad=eddy(coord*vec2(1.85,2.5)+3.41);
-        float broken=eddy(coord*vec2(4.6,6.3)+broad*.86);
-        float wisps=eddy(coord*vec2(12.7,12.)-.6*broken);
-        float fine=texture2D(noiseMap,coord*vec2(.65,2.4)+.14*broad).r;
+        float branch=V.x-.26*sin(t*7.2+V.z*57.);
+        float u=branch+V.z*23.;
+        float broken=eddy(coord*vec2(4.6,6.3)+broad*.86+vec2(u*1.52,t*2.8));
+        float wisps=eddy(coord*vec2(12.7,16.)+vec2(u*4.42,t*4.)-.95*broken);
+        vec2 grain=texture2D(noiseMap,vec2(s*.36+u*.061,t*.54)+vec2(.042*broken,.063*wisps)).rg-.5;
+        float fine=clamp(.5+grain.x*2.8+grain.y,0.,1.);
         float fluid=.46*broad+.30*broken+.12*wisps+.12*fine;
         float crest=.31+.69*eddy(vec2(s*1.4,13.1+V.z));
         float column=crest*mix(.83,1.26,eddy(vec2(s*3.4,8.3)))*smoothstep(.0,.64,4.23-abs(s));
-        float brokenEdge=abs(V.x)+dist*(.138+.41*V.y)+(.21+.38*V.y)*(broken-.5);
-        float edge=1.-smoothstep(.69,1.04,brokenEdge);
+        float rough=.46*(broken-.5)+.39*(wisps-.5)+.23*(fine-.5);
+        float brokenEdge=abs(V.x)+dist*(.138+.41*V.y)+(.21+.38*V.y)*(broken-.5)-detail*rough;
+        float edge=(1.-smoothstep(.64,1.04,brokenEdge))*(1.-smoothstep(.89,1.,abs(V.x)));
+        float tear=1.-smoothstep(.022,.207,abs(branch+.16*rough));
+        float gaps=smoothstep(-.19,.095,rough+.23*(broad-.5)-.23*tear);
         float aerated=smoothstep(.16,.89,fluid+V.y*.19+.24*(wisps-.45));
         float spray=smoothstep(.217,.582,fluid+.136*column-V.y*.128+V.y*.26*(wisps-.42));
         float opacity=1.-exp(-sheet.y*(5.+185.*aerated)*column);
         vec3 col=mix(vec3(.063,.176,.169),vec3(.75,.894,.934),aerated);
         col+=vec3(.08,.09,.1)*wisps;
+        col*=1.+detail*(.55*rough-.085);
         col*=1.-.45*uTwilight-.5*uNight+uFlash*.77;
-        gl_FragColor=vec4(col,edge*min(.956,opacity+.21*aerated)*mix(.54,1.,column)*spray);
+        float coverage=mix(1.,.09+.91*gaps,detail);
+        gl_FragColor=vec4(col,coverage*edge*min(.956,opacity+.21*aerated)*mix(.54,1.,column)*spray);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -233,40 +262,67 @@ export function fallWater(parent,rand,fall=mainFall){
 
   // Broken strands leave the curtain with different transverse velocities.
   // Uniform emission in time produces fewer drops per metre near the bottom.
-  const grains=[];
-  for(let i=0;i<(head?2300:7400);i++)grains.push(rand(),rand(),rand());
+  // Distribute breakup over all nine perimeters. Reuse the same random
+  // stream and particle budget, including the soft entrained mist.
+  const grains=[],origins=[];
+  for(let i=0;i<(head?2300:7400);i++){
+    const phase=rand(),u=rand()*seeds.length,row=Math.min(seeds.length-1,Math.floor(u));
+    const across=(u-row)*2-1,half=(layout[row+1]-layout[row])*.5;
+    grains.push(phase,across,rand());
+    origins.push((layout[row]+half*(1+across*1.049))*fall.width*.5,seeds[row]);
+  }
   const mist=new T.BufferGeometry();
   mist.setAttribute('position',new T.Float32BufferAttribute(grains,3));
+  mist.setAttribute('originJet',new T.Float32BufferAttribute(origins,2));
   const mistSpread=rim+.5*reach+2.2*fall.duration+(mistDrag-sheetDrag)*drift*fall.duration**2;
   mist.boundingSphere=new T.Sphere(middle,Math.hypot(middle.y,mistSpread));
   const filaments=new T.Points(mist,new T.ShaderMaterial({
     uniforms,depthWrite:false,transparent:true,
     vertexShader:`
       ${shared}
-      varying float alpha;
+      ${strands}
+      attribute vec2 originJet;
+      varying vec4 plume;
       void main(){
         float q=fract(position.x+flightPhase);
         float age=duration()*q;
-        float side=(position.y-.5)*width;
-        vec2 xz=trajectory(age)+${mistDrag-sheetDrag}*age*age*gust();
-        float impulse=sin(position.z*1309.);
-        float burst=.32*sin(4.47*(age-flowTime)+side)+.18*cos(side*2.3+age*.87);
-        xz+=vec2(.88*impulse,cos(position.z*1309.))*(.24+.74*position.z)*age+
-          vec2(-.041*side*side*age,side*sheetScale(q)+burst*age);
+        float haze=step(.82,position.z);
+        vec2 xz=strand(originJet.x,position.y,originJet.y,q,age,age-flowTime);
+        // Lighter spray leaves the parent strand gradually and is swept
+        // further by wind. The integrated extra drag begins at separation.
+        float freeTime=max(0.,age-.18-.67*fract(position.z*37.1));
+        float angle=position.z*1309.;
+        float impulse=sin(angle);
+        float spread=.086+.49*position.z*position.z+.13*abs(position.y);
+        xz+=vec2(.88*impulse,cos(angle))*spread*freeTime
+           +${mistDrag-sheetDrag}*freeTime*freeTime*gust()*(.32+.68*position.z);
         float y=drop-(down*riverSpeed+.5*g*age)*age;
         vec4 mv=modelViewMatrix*vec4(xz.x,y,xz.y,1.);
-        float diameter=(.32+.68*abs(impulse));
-        gl_PointSize=clamp(128.*diameter/max(1.,-mv.z),1.,9.);
+        float depth=max(1.,-mv.z);
+        float px=(50.+91.*abs(impulse))/depth;
+        gl_PointSize=mix(clamp(px,1.,11.),clamp((255.+260.*abs(impulse))/depth,1.,64.),haze);
         gl_Position=projectionMatrix*mv;
-        alpha=smoothstep(.08,.32,q)*(.23+.62*position.z)*smoothstep(.42,1.68,128.*diameter/max(1.,-mv.z));
+        // Project the falling velocity into the image plane. A drop seen
+        // down its own axis foreshortens instead of staying screen-vertical.
+        vec3 v=mat3(modelViewMatrix)*vec3(velocity.x*riverSpeed,-down*riverSpeed-g*age,velocity.y*riverSpeed);
+        vec2 tangent=(v.xy+mv.xy*(v.z/depth))*vec2(1.,-1.);
+        float opacity=mix((.26+.67*position.z)*smoothstep(.42,1.68,px),
+          (.064+.087*abs(impulse))*(1.-smoothstep(35.,96.,depth)),haze);
+        plume=vec4(tangent/max(.001,length(tangent)),haze,
+          opacity*smoothstep(.02,.68,freeTime)*smoothstep(.66,2.6,depth)*(1.-smoothstep(.976,1.,q)));
       }`,
     fragmentShader:`
-      varying float alpha;
+      varying vec4 plume;
       uniform float uNight,uTwilight;
+      uniform sampler2D noiseMap;
       void main(){
         vec2 d=gl_PointCoord-.5;
+        float side=dot(d,vec2(-plume.y,plume.x));
+        float bead=1.-smoothstep(.05,.49,sqrt(dot(d,d)+5.8*side*side));
+        float grain=texture2D(noiseMap,d*.37+plume.xy*.21).y-.5;
+        float cloud=(1.-smoothstep(.04,.49,length(d)))*clamp(.64+2.3*grain,.1,1.);
         gl_FragColor=vec4(vec3(.78,.91,.92)*(1.-.84*uNight)*(1.-.62*uTwilight),
-          alpha*(1.-smoothstep(.05,.5,length(d*vec2(2.3,1.)))));
+          plume.w*mix(bead,cloud,plume.z));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

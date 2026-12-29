@@ -1,55 +1,13 @@
 import {cos,sin,TAU,PI,S} from './gold-craft.js';
 import {cast,alloy as c} from './guanyin-tools.js';
 import {tint} from './mesh.js';
+import {raisedPalm} from './guanyin-palm.js';
 
-// The two real hands play different roles. The right is open toward the
-// viewer, fingers almost touching. On the left the wheel is supported by
-// the curved fingertips, with the thumb sweeping in front of the rim.
+// H001 and H003. Right palm faces outward, left thumb overlaps the wheel.
 function blessing(k,detail){
-  const {line,trim,pearl}=cast(k,detail);
+  const {trim,pearl}=cast(k,detail);
   const palm=(x,y,z)=>[-12.66+x+.046*y,55.11+y-.112*z,18.58+z+.111*y];
-  const section=(u,v)=>{
-    const a=u*TAU,spread=S(v,.02,.71),round=1-.79*S(v,.8,1);
-    const w=(1.977+spread*.982)*round,depth=(1.461-.3*spread)*round;
-    const x=sin(a),z=cos(a);
-    return palm(w*x-.42*v,7.016*v-.54-.263*x*x,depth*z+.46*x*x*spread);
-  };
-  k.sheet(detail?26:10,detail?16:5,section,c.skin);
-  if(detail){
-    // Upper metacarpals and the fleshy outer margin beside the thumb.
-    line([[1.33,.45,.741],[1.71,1.69,1.036],[1.965,2.82,1.176],[2.733,4.76,.97]]
-      .map(p=>palm(...p)),[.32,.931,.88,.45],c.skin,12,12);
-    trim(t=>palm(-2.78+4.98*t,5.08-.34*sin(t*PI),1.121+.147*cos(TAU*t)),.046,c.ground,10);
-    trim(t=>palm(-.071+1.33*t,1.21+3.37*t,1.254+.052*sin(t*PI)),.043,c.ground,10);
-  }
-  const fingerX=[-2.415,-1.087,.233,1.542],length=[10.81,11.94,12.42,12.08];
-  for(let j=0;j<4;j++){
-    const x=fingerX[j],y=length[j],d=j===0?-.118:j===3?.066:-.045;
-    const ratio=j===0?.974:1.122;
-    const p=t=>palm(x+d*t,4.59+(y-4.59)*t,.16+.45*(j===0?1:.25)+.67*t*t-.26*sin(t*PI));
-    const finger=[0,.2,.42,.641,.83,.912,.956,.987,1];
-    // Taper to the distal pad, then round its last half-metre independently
-    // of finger length so that the shorter little finger has its own dome.
-    const radius=t=>{
-      const tip=(1-t)*(y-4.59)/(.552*ratio);
-      const pad=.548+.091*(1-t)+.041*cos(6*PI*t+.61)*(1-t)+.156*(1-t)**5;
-      return ratio*pad*(tip>=1?1:Math.sqrt(Math.max(.0001,tip*(2-tip))));
-    };
-    line(finger.map(p),radius,c.skin,detail?11:5,detail?24:8);
-    if(detail){
-      k.oval(...p(.131),.77*ratio,.878,.973,c.skin,.038,9);
-      for(const t of [.391,.665]){
-        const [a,b,d]=p(t);
-        trim(u=>[a+(u-.5)*.86,b-.088*sin(PI*u),d+(.463+.16*sin(PI*u))*ratio],.035,c.mantle,6);
-      }
-      const [xx,yy,zz]=p(.915);
-      k.oval(xx,yy,zz-.508*ratio,.414,.61,.139,c.relief,[.325,.012,-.038],8);
-    }
-  }
-  line([[1.02,.5,.24],[2.25,2.16,.82],[2.94,3.92,1.16],[3.37,5.53,1],[3.86,6.78,.84],
-      [3.98,7.38,.62],[4.01,7.62,.59]].map(q=>palm(...q)),
-    [.841,1.27,1.06,.948,.823,.694,.076],c.skin,11,detail?16:6);
-  if(detail)k.oval(...palm(3.956,7.049,.728),.627,.611,.61,c.skin,.2,10);
+  raisedPalm(k,palm,detail);
   const bracelet=(t,h)=>palm(2.181*sin(TAU*t),h,1.84*cos(TAU*t));
   for(const h of detail?[-.32,.494]:[0])trim(t=>bracelet(t,h),detail?.189:.325,c.relief,24);
   if(detail)for(let i=0;i<22;i++)pearl(bracelet(i/22,.078),.271,c.edge);

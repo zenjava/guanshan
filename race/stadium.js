@@ -35,6 +35,63 @@ function turf(random){
   map.wrapS=map.wrapT=T.RepeatWrapping;
   return new T.MeshLambertMaterial({map,vertexColors:true,side:T.DoubleSide});
 }
+// One atlas for the whole home straight. The lowest row is a cutout flower
+// border between the advertising boards and the first tier of spectators.
+function homeStraight(scene){
+  const panels=kit(),rand=randFor(2021);
+  const map=canvasMap(1024,512,c=>{
+    const labels=['观 山 杯','SHA TIN   •   TURF','草 地 赛 马 日'];
+    const backgrounds=['#e8ddb9','#154a3b','#722a39'];
+    for(let j=0;j<3;j++){
+      c.save();c.translate(0,128*j);
+      const ink=j?'#ffeabe':'#224839';
+      c.fillStyle=backgrounds[j];c.fillRect(0,0,1024,128);
+      c.strokeStyle='#d3af64';c.lineWidth=4;c.strokeRect(5,6,1014,116);
+      c.fillStyle=ink;c.textAlign='center';c.textBaseline='middle';
+      c.font=j===1?'bold 58px Georgia, serif':'bold 70px "Songti SC", serif';
+      c.fillText(labels[j],512,68,603);
+      for(const x of [122,902]){
+        c.save();c.translate(x,64);
+        c.beginPath();c.arc(0,0,37,0,PI*2);c.stroke();
+        for(let i=0;i<3;i++){
+          c.fillStyle=i===1?'#cd9c4d':ink;
+          c.beginPath();
+          c.moveTo(-45,16-i*12);c.lineTo(8+i*6,14-i*12);
+          c.lineTo(20+i*6,5-i*12);c.lineTo(-30,11-i*12);
+          c.closePath();c.fill();
+        }
+        c.restore();
+      }
+      c.restore();
+    }
+    const leaves=['#18482e','#35582f','#47753b','#6f8e45'];
+    const petals=['#ffcc89','#d9515e','#f6efe0','#9a243d','#ed775c'];
+    for(let i=0;i<1950;i++){
+      const x=rand()*1024,y=418+rand()*86;
+      c.fillStyle=leaves[Math.floor(4*rand())];c.beginPath();
+      c.ellipse(x,y,5+rand()*10,5+rand()*4,rand()*PI,0,2*PI);c.fill();
+    }
+    for(let i=0;i<420;i++){
+      const x=rand()*1024,y=402+rand()*61+8*Math.sin(x*.07);
+      c.fillStyle=petals[(Math.floor(x/225)+Math.floor(rand()*2))%5];
+      c.beginPath();c.arc(x,y,3+rand()*6,0,2*PI);c.fill();
+      c.fillStyle='#f2c878';c.fillRect(x-1,y-3,3,3);
+    }
+  });
+  const strip=Array.from({length:4},(_,i)=>{
+    const g=new T.PlaneGeometry(1,1),uv=g.attributes.uv;
+    for(let j=0;j<uv.count;j++)uv.setY(j,(3-i+uv.getY(j))/4);
+    return g;
+  });
+  for(let j=0;j<20;j++)
+    panels.add(strip[j%3],R+WIDTH+2.82,.79,-199+j*21,20.84,1.55,1,0xffffff,-PI/2);
+  for(let n=0;n<3;n++)for(let k=0;k<16;k++){
+    const z=-195+n*137+k*8.38;
+    panels.add(strip[3],R+WIDTH+7.48,1.59,z,8.28,1.11,1,0xffffff,-PI/2);
+  }
+  panels.make(new T.MeshBasicMaterial({map,alphaTest:.36}),'看台前沿 · 赛牌和花带',scene);
+  for(const g of strip)g.dispose();
+}
 function track(scene,material,random){
   const lawn=kit(),barrier=kit(),boards=kit();
   const surface=(from,to,colour)=>lawn.sheet(896,1,(u,v)=>{
@@ -42,7 +99,10 @@ function track(scene,material,random){
     return [p.x,p.y,p.z];
   },(u,v,p)=>colour(u,v,p),true,[455,(to-from)/4]);
   // Alternating mowing stripes run across the line of travel.
-  surface(0,WIDTH,u=>Math.floor(112*u)%2?0x85b457:0x96c45f);
+  const grass=u=>Math.floor(112*u)%2?0x85b457:0x96c45f;
+  surface(0,.6,(u,v)=>v?grass(u):0x60873d);
+  surface(.6,WIDTH-.6,grass);
+  surface(WIDTH-.6,WIDTH,(u,v)=>v?0x5c803e:grass(u));
   surface(-48,0,()=>0x77a954);
   surface(WIDTH,WIDTH+36,()=>0x79a85b);
   surface(-74,-48,()=>0xc3a077);
@@ -79,8 +139,8 @@ function track(scene,material,random){
   for(let j=0;j<20;j++){
     const z=-199+j*21;
     boards.block(R+WIDTH+3,.79,z,.28,1.58,20.84,j%2?0xf1e5c7:0x15503e);
-    if(j%3===1)sign(scene,'SHA TIN   ·   TURF',20.8,1.58,R+WIDTH+2.82,.79,z,-PI*.5);
   }
+  homeStraight(scene);
   // The photo-finish plane is at z = +215. Posts stay outside both rails.
   const z=STRAIGHT*.5;
   for(const d of [-1.43,WIDTH+1.43]){
@@ -107,7 +167,8 @@ function stands(scene,material,random){
       const edge=x+tier*5.45;
       for(let row=0;row<12;row++){
         const sx=edge+row*1.25,sy=y+row*.53;
-        building.block(sx,sy,z,1.34,.75,132,row%2?0x355563:0x3a606d);
+        const deep=row>6;
+        building.block(sx,sy,z,1.34,.75,132,deep?0x213947:row%2?0x355563:0x3a606d);
         for(let i=0;i<8;i++){
           const aisle=z-65+16.32*i;
           building.block(sx-.03,sy+.39,aisle,1.26,.06,1.65,0xafa99d);
@@ -117,7 +178,7 @@ function stands(scene,material,random){
         for(let k=0;k<136;k++){
           if(k%17<2||random()<.11)continue;
           const px=sx+random()*.44,pz=z-65.5+k*.96+random()*.16;
-          audience.add(px,sy,pz);
+          audience.add(px,sy,pz,row,tier);
         }
       }
       building.block(edge+16,y+6.92,z,2.8,4.1,132,0x264450);
@@ -125,6 +186,11 @@ function stands(scene,material,random){
       building.block(edge+8,y-.58,z,17,1.2,132,0xddd9c8);
       building.block(edge-.42,y-.18,z,.45,1.47,132,0xf2f0df);
       building.block(edge-.7,y+.15,z,.13,.21,132,0x23605b);
+      // A recessed soffit and two thin guard rails separate the balconies.
+      building.block(edge+.61,y-1.23,z,2.4,.18,132,0x384446);
+      building.block(edge-.6,y+1.15,z,.081,.072,132,0xc9cdbe);
+      building.block(edge-.6,y+.77,z,.055,.041,132,0x9bafad);
+      for(let i=0;i<=32;i++)building.block(edge-.6,y+.84,z-66+i*4.125,.066,.71,.066,0xbac8bd);
       if(tier===1)sign(scene,'沙 田     ·     观 山 赛 马 日',52,2.39,edge-.81,y-.1,z,-PI/2);
     }
     for(let k=0;k<10;k++){
@@ -139,7 +205,7 @@ function stands(scene,material,random){
     for(let k=0;k<16;k++){
       const a=z-64+k*8.38;
       building.block(x-2,.55,a,.97,1.1,7.9,0x285c34);
-      building.block(x-2,1.18,a,.94,.26,7.89,k%2?0xffc565:0xdd6076);
+      building.block(x-2,1.18,a,.94,.26,7.89,0x325b32);
       if(k%2===0){
         building.pole([x-2,0,a],[x-2,6,a],.047,0xf7f1d8);
         building.sheet(7,2,(u,v)=>[x-2+.19*sin(7*u+v),5+v-u*.14,a+u*2.1],k%4?0xba2740:0xe6b450);

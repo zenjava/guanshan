@@ -2,8 +2,8 @@ import * as T from 'three';
 import {kit,painted,V} from '../atlas/mesh.js';
 import {G} from '../hydro/mechanics.js';
 import {flights} from '../hydro/highland.js';
-import {springLip} from '../watershed.js';
-import {sectionAt,ease,mix} from './course.js';
+import {springLip,springStart} from '../watershed.js';
+import {sectionAt,ease,mix,limit} from './course.js';
 import {wake} from './wake.js';
 
 const {min,max,abs,sin,cos,atan2,exp,random,PI}=Math;
@@ -19,29 +19,36 @@ export function chase(camera){
     const bridge=ease((r.x+44)/9)*(1-ease((r.x+24)/6));
     const lip=lips[r.upcoming];
     const pre=r.upcoming>=0?ease((r.x-lip+10)/10):0;
-    const post=r.lastHit?1-ease((r.time-r.lastHit.time-.18)/2.1):0;
+    const since=r.lastHit?r.time-r.lastHit.time:Infinity;
+    const post=1-ease((since-.18)/2.1);
+    // Hold the wide airborne framing through splashdown and ease back.
+    // The hull still plunges and rebounds; the lens follows the pool.
+    const recover=1-ease((since-.1)/.93);
+    const waterY=recover?mix(r.y,r.waterY,recover):r.y;
     const orbit=waiting?.54:a?1:max(pre,post);
     const yaw=mix(angle,-.84,orbit);
-    const dist=(narrow?5.9:4.37)+orbit*1.2+min(r.speed*.046,.86);
+    const dist=(narrow?5.9:4.37)+orbit*1.2+max(min(r.speed*.046,.86),.86*recover);
     const behind=dist*(1-bridge*.27);
     const lift=(narrow?2.74:2.29)+orbit*1.08;
     const tilt=waiting?.16:.74;
-    eye.set(r.x-sin(yaw)*behind,r.y+lift,r.z-cos(yaw)*behind);
+    eye.set(r.x-sin(yaw)*behind,waterY+lift,r.z-cos(yaw)*behind);
     const ahead=tilt*(1-orbit);
-    target.set(r.x+sin(angle)*ahead,r.y+.31-.16*orbit,r.z+cos(angle)*ahead);
+    target.set(r.x+sin(angle)*ahead,waterY+.31-.16*orbit,r.z+cos(angle)*ahead);
     // Keep the camera inside the same valley on acute meanders. Do not
     // drag it through the cliff while the boat follows the airborne sheet.
     if(!a&&orbit<.75){
       const row=sectionAt(eye.x);
       const along=1-ease(orbit/.75);
-      eye.z=mix(eye.z,row.z+r.n*.53/row.tx,along*.7);
-      eye.y=max(eye.y,row.y+1.16*along);
-    }
-    if(bridge>0){
-      const row=sectionAt(eye.x);
-      eye.y=mix(eye.y,row.y+.446,bridge);
-      target.y=mix(target.y,r.waterY+.375,bridge);
-      eye.z=mix(eye.z,row.z,bridge);
+      const margin=max(.32,row.w-.86/row.tx);
+      const aim=mix(eye.z,row.z+r.n*.53/row.tx,along*.7);
+      const clear=limit(aim,row.z-margin,row.z+margin);
+      eye.z=mix(aim,clear,along);
+      eye.y=max(eye.y,row.y+1.16*along)+min(.84,abs(clear-aim)*.55)*along;
+      if(bridge>0){
+        eye.y=mix(eye.y,row.y+.446,bridge);
+        target.y=mix(target.y,r.waterY+.375,bridge);
+        eye.z=mix(eye.z,row.z,bridge);
+      }
     }
     if(a){
       eye.y+=1.8*sin(PI*a.age/a.duration);
@@ -67,7 +74,7 @@ export function chase(camera){
     }
     camera.up.set(0,1,0);
     camera.lookAt(focus);
-    const fov=(narrow?61:52)+min(10,r.speed*.42)+bridge*4;
+    const fov=(narrow?61:52)+max(min(10,r.speed*.42),10*recover)+bridge*4;
     if(abs(fov-camera.fov)>.08||snap||aspect!==camera.aspect){
       aspect=camera.aspect;camera.fov=fov;camera.updateProjectionMatrix();
     }
@@ -144,10 +151,11 @@ export function spray(root){
   });
   const cloud=new T.Points(geo,shader);
   cloud.name='艇艏水花与回流';cloud.renderOrder=5;cloud.frustumCulled=false;root.add(cloud);
-  let next=0,debt=0,hit=null;
+  let next=0,alive=0,debt=0,hit=null,immersed=false;
   function emit(x,y,z,u,v,w,s,l,onSurface=false){
     const i=next;
     next=(next+1)%count;
+    if(!life[i])alive++;
     const j=i*3;
     pos[j]=x;pos[j+1]=y0[i]=y;pos[j+2]=z;
     vel[j]=u;vel[j+1]=v;vel[j+2]=w;
@@ -155,39 +163,90 @@ export function spray(root){
   }
   function reset(){
     trail.reset();
-    debt=next=0;hit=null;
+    debt=next=alive=0;hit=null;immersed=false;
     life.fill(0);size.fill(0);geo.attributes.radius.needsUpdate=true;
   }
+  function splashdown(r){
+    hit=r.lastHit;
+    const elapsed=r.time-hit.time;
+    if(elapsed>=2.04)return;
+    const impact=limit((hit.speed-28)/33,0,1);
+    const room=r.q.width*.5-abs(r.n);
+    const extent=min(.76+.5*impact,max(.54,(room-.64)/2.7));
+    // The ballistic datum at the cliff is upstream of the landing. Follow
+    // the receiving reach's actual wet surface, never the rebounding hull.
+    const grade=r.q.x<springStart?r.q.slope:r.q.slope/r.q.tx;
+    const surface=r.waterY+(r.x-hit.x)*grade;
+    trail.pulse(r,hit.x,surface,hit.z,extent,hit.time);
+    if(elapsed>=.3)return;
+    // A short crown rakes out from the hull. The taller droplets sit to
+    // either side, leaving the paddler visible through the first rebound.
+    const {tx,tz}=r.q,total=132+Math.round(56*impact);
+    for(let i=0;i<total;i++){
+      const a=i*2.4,lateral=sin(a),forward=cos(a),p=.51+random()*.37;
+      const fan=abs(lateral),scale=(1.3+random()*2.56)*extent;
+      const u=tx*forward-tz*lateral,v=tz*forward+tx*lateral;
+      const up=(.65+random()*(2.25+fan*2.51))*(.79+.35*impact);
+      emit(hit.x+u*p,surface-u*p*grade,hit.z+v*p,u*scale+tx*.72,up,v*scale+tz*.72,
+        .018+random()*(.042+.023*fan),.26+random()*.59);
+    }
+  }
+  function blade(r,tip,grade){
+    const {tx,tz,width}=r.q;
+    const dx=tip.x-r.x,dz=tip.z-r.z;
+    // The blade tip and the keel can be at markedly different elevations
+    // on rapids. Intersect the blade with the local water plane and reject
+    // dry ground, stowed paddles and a few millimetres of surface chatter.
+    const cross=dz*tx-dx*tz;
+    if(r.fold>.2||r.guard>.16||abs(r.n+cross)>width*.5-.07){
+      immersed=false;return;
+    }
+    const y=r.waterY-dx*grade;
+    const wet=tip.y<y+(immersed?.012:-.007);
+    if(wet===immersed)return;
+    immersed=wet;
+    const side=cross<0?-1:1;
+    const room=width*.5-side*(r.n+cross)-.05;
+    const amount=wet?.19+.054*r.drive:.104;
+    trail.pulse(r,tip.x,y,tip.z,amount);
+    const points=wet?10:5;
+    for(let i=0;i<points;i++){
+      const tangent=r.flow+(r.brake>.5?1:-1)*(.25+random()*.7);
+      const outward=side*min(room/.34,.1+.58*random());
+      emit(tip.x,y+.012,tip.z,tx*tangent-tz*outward,(wet?1.53:.73)*random()+.3,
+        tz*tangent+tx*outward,.017+.022*random(),.19+random()*.15);
+    }
+  }
   function step(r,tip,dt,night){
-    trail.step(r,night);
     shader.uniforms.intensity.value=1-night*.78;
     shader.uniforms.pixels.value=Math.min(1400,innerHeight*devicePixelRatio);
-    if(r.lastHit&&r.lastHit!==hit&&r.time-r.lastHit.time<.3){
-      hit=r.lastHit;
-      for(let i=0;i<196;i++){
-        const a=i*2.4,p=.44+random()*.64,scale=2.1+random()*3.25;
-        emit(hit.x+cos(a)*p,hit.y,hit.z+sin(a)*p,cos(a)*scale,random()*5.5+1,sin(a)*scale,
-          .019+random()*.092,.3+random()*.62);
-      }
-    }
+    if(r.lastHit&&r.lastHit!==hit)splashdown(r);
+    if(r.air||r.done)immersed=false;
     if(dt&&!r.air&&!r.done){
-      debt+=dt*min(285,28*r.speed+50*r.churn+90*r.edge);
       const {tx,tz,slope}=r.q;
+      const grade=r.x<springStart?slope:slope/tx;
+      const bias=.5-r.edge*.34*Math.sign(r.n);
+      blade(r,tip,grade);
+      debt+=dt*min(252,23*r.speed+50*r.churn+90*r.edge);
       while(debt>=1){
         debt--;
-        const s=random()>.5?1:-1,z=random()*1.2-.31,n=s*(.51+.141*random());
-        const x=r.x+tx*z-tz*n,side=r.z+tz*z+tx*n,y=r.waterY+.047-slope*z*tx;
-        const tangent=.55*r.flow+random()*.36,w=s*(.26+random()*.42);
+        const s=random()>bias?1:-1,z=random()*1.2-.31,n=s*(.51+.141*random());
+        const x=r.x+tx*z-tz*n,side=r.z+tz*z+tx*n,y=r.waterY+.039-grade*(x-r.x);
+        const room=max(0,r.q.width*.5-s*(r.n+n)-.055);
+        const tangent=.55*r.flow+random()*.36,w=s*min(room/.47,.26+random()*.42);
         const riding=random()<.46;
-        emit(x,y,side,tx*tangent-tz*w,riding?-slope*tangent*tx:.29+random()*(.58+.76*r.edge),tz*tangent+tx*w,
+        const u=tx*tangent-tz*w;
+        emit(x,y,side,u,riding?-grade*u:.29+random()*(.58+.76*r.edge),tz*tangent+tx*w,
           riding?.019+random()*.036:.018+random()*.023,.15+random()*.32,riding);
-        if(tip.y<r.y+.015&&random()<.36)emit(tip.x,r.y+.055,tip.z,random()-.5,random()*2.42,random()-.5,.034,.28);
       }
     }
+    trail.step(r,night);
+    cloud.visible=alive>0;
+    if(!alive||!dt)return;
     for(let i=0;i<count;i++)if(life[i]){
       const j=i*3;
       age[i]+=dt;
-      if(age[i]>life[i]||(!foam[i]&&pos[j+1]<y0[i]-.027)){size[i]=life[i]=0;continue}
+      if(age[i]>life[i]||(!foam[i]&&pos[j+1]<y0[i]-.027)){size[i]=life[i]=0;alive--;continue}
       size[i]=radius[i]*Math.sqrt(1-age[i]/life[i]);
       pos[j]+=vel[j]*dt;pos[j+1]+=vel[j+1]*dt;pos[j+2]+=vel[j+2]*dt;
       if(!foam[i])vel[j+1]-=G*dt;

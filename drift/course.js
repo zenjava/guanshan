@@ -44,12 +44,33 @@ export function course() {
     if(pass===25)break;
     const radius=23+rng()*13,n=Math.round(pi*radius/(STEP*.8));
     const start=rows.length*STEP;
-    turns.push({s:start+5,side:-side,hairpin:true});
+    // The first step is already on the curvature ramp. Keep both exact
+    // endpoints so downhill arrows, speed advice and roadside marks agree.
+    const enter=start-STEP,end=enter+n*STEP;
+    turns.push({s:start+5,side:-side,hairpin:true,enter,end,
+      speed:Math.round(3.6*Math.sqrt(9.4*(end-enter)*.8/pi))});
     // Linear ramps in curvature at both ends of the 180 degree bend.
     bend(n,t=>straight-side*pi*(t<.2?t*t/.32:t>.8?1-(1-t)**2/.32:(t-.1)/.8));
   }
   const length=rows.at(-1).s;
   for(let i=1;i<rows.length-1;i++)rows[i].k=(rows[i+1].a-rows[i-1].a)/(2*STEP);
+  // Build the approach hints once. Each side faces traffic arriving from
+  // that end, and both directions use the same worn line through the apex.
+  for(const turn of turns)if(turn.hairpin){
+    for(let s=turn.enter-126;s<=turn.end+126;s+=STEP){
+      const row=rows[s/STEP],distance=Math.max(turn.enter-s,s-turn.end);
+      row.hairpin=turn;
+      if(distance===80||distance===40)row.marker={distance,dir:s<turn.enter?1:-1};
+      if(distance<=24){
+        const t=clamp((s-turn.enter)/(turn.end-turn.enter),0,1);
+        const wear=clamp(1-Math.max(0,distance)/24,0,1);
+        row.rubber={
+          centre:turn.side*(1.18-2.29*Math.cos(2*pi*t)),
+          fade:wear*(.36+.1*Math.sin(s*.195)+.049*Math.cos(s*.391))
+        };
+      }
+    }
+  }
 
   function sample(s,dir=1,out={}) {
     const u=clamp((dir>0?s:length-s)/STEP,0,rows.length-1);

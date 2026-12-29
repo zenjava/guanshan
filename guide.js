@@ -57,6 +57,7 @@ export function tourGuide({focus,walk,close,activity,blocked,rememberAim}){
    focus(...h.figure[i]);current=h;index=0;panelMode(h);here.hidden=false;
    angles.hidden=false;figure=i;
    steps[poses.indexOf('mani')].hidden=h.id!=='jiuhua';
+   steps[poses.indexOf('lotus')].textContent=h.reference&&h.id==='wutai'?'青狮':h.reference&&h.id==='emei'?'象座':'莲座';
    steps[poses.indexOf('gold')].textContent=h.id==='jiuhua'?'半身':'冠面';
    for(const [n,b] of steps.entries())b.setAttribute('aria-pressed',String(n===i));
    $('tour-study').textContent='石庙';detail=false;
@@ -71,7 +72,7 @@ export function tourGuide({focus,walk,close,activity,blocked,rememberAim}){
    credits.replaceChildren();credits.hidden=!angles;
    if(angles){
      const a=document.createElement('a');
-     a.href='?portraits=1#compare';a.textContent='四像对照';
+     a.href='?portraits=1&form='+(current.reference?'reference':'standing')+'#compare';a.textContent='四像对照';
      a.title='平视、仰视，或点一尊单独环看';
      credits.append(a);
    }

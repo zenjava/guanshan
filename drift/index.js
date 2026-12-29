@@ -98,7 +98,10 @@ export function createDrift({canvas,renderer,render,environment,audio,notice}){
       case 'resume':
         if(phase==='pause'){clearInput();skip=true;setPhase(pausedFrom)}
         break;
-      case 'camera':if(play()){first=!first;mark()}break;
+      case 'chase':case 'cockpit':
+        if(phase==='garage'){first=id==='cockpit';mark()}
+        break;
+      case 'camera':if(play()||phase==='garage'){first=!first;mark()}break;
       case 'reset':
         if(play()){
           clearInput();resetCar(run);world.reset();mark();
@@ -220,7 +223,7 @@ export function createDrift({canvas,renderer,render,environment,audio,notice}){
     if(!exit||!run)return {active:false,error:lastError};
     return {
       active:true,phase,vehicle:run.car.id,models:CARS.map(c=>c.id),direction:dir===1?'up':'down',
-      camera:first?'cockpit':'chase',countdown:count,remaining:run.timeLeft,elapsed:run.elapsed,
+      camera:first?'cockpit':'chase',...(preview?{mirrors:world.mirrors}:{}),countdown:count,remaining:run.timeLeft,elapsed:run.elapsed,
       speed:run.speed*3.6,angle:run.slip*180/Math.PI,yaw:run.heading,gear:run.gear,
       distance:run.s-GRID,altitude:run.pose.y,lateral:run.offset,grade:run.pose.g,
       score:score(run),drift:run.drifting,driftMeters:run.drift,combo:run.bonus,

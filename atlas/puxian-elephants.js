@@ -103,11 +103,12 @@ function wheel(k,yaw,detail){
   oval(0,6.95,11.49,.58,.58,.23,g.raised,12);
   oval(0,6.95,11.67,.29,.29,.19,g.brass,10);
 }
-export function elephantThrone(k,detail){
+export function elephantThrone(k,detail,reference=false){
   const n=detail?72:22;
   k.revolve([[-.4,17.9],[.24,17.9],[.29,17.43],[.68,17.14],[.76,17.19],[1.02,16.1],
     [1.91,15.23],[1.98,15.94],[2.13,15.89],[2.19,10.1],[2.55,10.05],[3.26,9.9],
-    [9.41,10.93],[10.36,11.93],[11.17,12.36],[11.66,12.53],[11.95,12.34],[12,.04]],
+    ...(reference?[[7.27,10.36],[8.83,9.84],[9.37,8.43],[9.88,6.54],[10.68,6.04],[10.75,.04]]:
+      [[9.41,10.93],[10.36,11.93],[11.17,12.36],[11.66,12.53],[11.95,12.34],[12,.04]])],
     (u,v)=>v<.24?c.base:v<.42?g.brass:v<.8?c.shaded:c.middle,n);
   for(let j=0;j<4;j++){
     const a=PI*.5*j;
@@ -116,8 +117,8 @@ export function elephantThrone(k,detail){
   }
   if(detail){
     petals(k,true,0,1.99,0,15,.93,1.08,48,0,true);
-    petals(k,true,0,10.17,0,11.46,1.18,1.49,30,.5);
+    if(!reference)petals(k,true,0,10.17,0,11.46,1.18,1.49,30,.5);
     for(const [h,rad] of [[.68,17.1],[2.13,15.84],[10.18,11.9],[11.92,12.28]])
-      k.ring(0,h,0,rad,.127,c.edge,[PI/2,0,0],68,6);
+      if(!reference||h<8)k.ring(0,h,0,rad,.127,c.edge,[PI/2,0,0],68,6);
   }
 }

@@ -1175,6 +1175,9 @@ async function start() {
     back(){keys.clear();fingers.clear();manual=0;previous=performance.now();anchored=false;
       canvas.focus({preventScroll:true});renderer.shadowMap.needsUpdate=true}
   });
+  $('#raft-open').onclick=()=>{
+    if(!goRaft()&&rides?.active)notice('请先下车或下坐骑，再进入漂流');
+  };
   $('#lake-open').onclick=()=>mode===5&&byLake?goLake('swim',null,walker.position.clone()):goLake();
   danger=stormDanger({camera,walker,terrain,flight,canvas,notice,
     allowed:()=>mode===5&&!duel.active&&!basketball.active&&!journey?.active&&!rides?.active&&!picker.active&&!dialog.open&&!guide.open&&

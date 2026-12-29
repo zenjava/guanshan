@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {pass} from './pass.js';
 import {vehicle} from './cars.js';
+import {rearViews} from './rear-views.js';
 import {canvasMap,removeMeshes} from './mesh.js';
 import {clamp,random} from './course.js';
 
@@ -78,6 +79,7 @@ export function stage({track,renderer,environment,render}){
   lamp.shadow.camera.updateProjectionMatrix();lamp.shadow.normalBias=.014;lamp.shadow.bias=-.000092;
   scene.add(lamp,lamp.target,new T.HemisphereLight(0xc6e6ff,0xffd391,1.22));
   const route=pass(scene,track),effects=trails(scene);
+  const mirrors=rearViews(renderer,scene,route);
   const contact=canvasMap(96,96,ctx=>{
     const grd=ctx.createRadialGradient(48,48,10,48,48,48);
     grd.addColorStop(0,'#060909ff');grd.addColorStop(.67,'#060b0dd9');grd.addColorStop(1,'#08090900');
@@ -94,7 +96,7 @@ export function stage({track,renderer,environment,render}){
   const chase={},look={},target=new T.Vector3(),pov=new T.Vector3(),right=new T.Vector3();
   function select(spec){
     if(model!==spec){
-      car?.dispose();
+      mirrors.reset();car?.dispose();
       model=spec;car=vehicle(model,scene);
     }
     effects.reset();angle=0;
@@ -157,15 +159,16 @@ export function stage({track,renderer,environment,render}){
         p.y+.982+(look.y-p.y)*.37,z-p.rx*3.37+p.rz*Math.sin(angle)*1.51);
       camera.lookAt(target);orient((aspect<1?63:54)+r.speed*.24);
     }
+    mirrors.draw(camera,car,r,!garage&&first);
     effects.tick(dt,r,root,first);
     skills();
     renderer.shadowMap.needsUpdate=true;
     render(camera,scene);
   }
   function dispose(){
-    car?.dispose();effects.dispose();route.dispose();lamp.shadow.dispose();
+    mirrors.dispose();car?.dispose();effects.dispose();route.dispose();lamp.shadow.dispose();
     shadow.geometry.dispose();shadow.material.dispose();contact.dispose();
     scene.clear();
   }
-  return {draw,select,dispose,skillStage,reset(){effects.reset();angle=0},get chunks(){return route.chunks}};
+  return {draw,select,dispose,skillStage,get mirrors(){return mirrors.status()},reset(){effects.reset();mirrors.reset();angle=0},get chunks(){return route.chunks}};
 }

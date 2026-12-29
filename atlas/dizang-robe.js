@@ -18,10 +18,11 @@ function bust(a,y,pad=0){
   const b=a+.04*sin(.22*y+3*a);
   const skirt=thigh*(.219*sin(10*b)+.118*cos(17*b)+.2*cos(3*b))+.14*sin(4*b+.17*y);
   const front=S(c,0,.8);
-  const chest=.68*G(y,69.9,2.44)*G(abs(s),.27,.22)-.31*G(y,68.52+.6*cos(7*a),.62);
-  const h=y-.32*s*s;
-  const band=G(h,80.33,.16)+G(h,81.42,.17)+.8*G(h,82.48,.164);
-  const neck=(.117*sin((h-80.58)*5.76)-.124*band)*S(y,79.59,80.4)*(1-S(y,82.77,83.6));
+  const chest=.796*G(y,70.62,2.39)*G(abs(s),.248,.22)-.294*G(y,68.284+.53*cos(9*a),.741)
+    -.143*G(s,0,.091)*G(y,71.6,2.21)-.184*G(y,78.54-.93*abs(s),.855)*G(s,0,.51);
+  const h=y-.462*s*s;
+  const band=G(h,80.33,.201)+G(h,81.42,.21)+.8*G(h,82.48,.207);
+  const neck=(.103*sin((h-80.58)*5.76)-.144*band)*S(y,79.59,80.4)*(1-S(y,82.77,83.6));
   const f=pad+skirt*(1-S(y,58,68))+front*(neck+.07*G(abs(s),.67,.14)*G(y,82,1.41));
   return [(w+f)*s,y,z+(d+f)*c+chest*front];
 }
@@ -39,10 +40,10 @@ function core(k,detail){
     const y=i<=lower?L(heel,77.6,i/lower):L(77.6,87.86,(i-lower)/(count-lower));
     return bust(a,y,.47*cos(a*15+y*.08)*(1-S(y,0,17)));
   },(a,t,[x,y])=>{
-    const h=y-.32*sin(a)**2,f=S(cos(a),-.26,.61);
+    const h=y-.462*sin(a)**2,f=S(cos(a),-.26,.61);
     const line=f*(.25*G(h,80.33,.27)+.21*G(h,81.42,.26)+.18*G(h,82.48,.23));
-    const shoulder=.27*G(y,77.68,4.37)*G(abs(x),6,1.58);
-    const pec=.23*G(y,68.01+.83*cos(8*a),.74)*f;
+    const shoulder=.269*G(y,76.58,5.21)*G(abs(x),5.931,1.45);
+    const pec=.273*G(y,68.284+.53*cos(9*a),.798)*f;
     return tint(y>63?0xffd27b:silk,.953-line-shoulder-pec-.25*S(y,82.94,84.61));
   });
 }
@@ -108,16 +109,19 @@ function mantle(k,detail){
     const s=1-2*u,side=abs(s),lip=side**12;
     const heel=.38+.38*(1+sin(21*u))+.23*(1+cos(57*u))+2.67*lip;
     const y=L(heel,81.59-.37*lip,v);
-    const neck=S(y,75.62,81.42),waist=G(y,57.52,7.82);
-    const a0=.663+.118*cos(5.86*v)+.049*s*sin(TAU*v)-.164*waist-.05*neck;
+    // The edges seen in H054 rise almost vertically beside the chest.
+    // Tuck the same sheet into the throat instead of floating a trim above it.
+    const neck=S(y,76.93,81.29),waist=G(y,57.52,7.82);
+    const collar=S(y,60.82,69.76)*(1-S(y,76.73,81.1));
+    const a0=.663+.118*cos(5.86*v)+.049*s*sin(TAU*v)-.164*waist+.157*neck-.159*collar;
     const a=PI-s*(PI-a0);
     const pleat=.51*cos(63*u+.65*sin(v*9))+.27*sin(86*u+6*v);
     const back=.61*cos(32*v+.99*sin(TAU*u))+.29*cos(55*v+1.09*sin(14*u));
     const border=1.13*G(side,1,.036)+.39*G(side,.923,.021)-.46*G(side,.957,.015);
-    const fall=(1-neck)*(1.11+pleat+.72*back+border+.53*G(y,6.8,3.2));
+    const fall=(1-neck)*(1.11+pleat+.72*back+border*(1-.438*collar)+.53*G(y,6.8,3.2));
     const p=bust(a,y,fall+.18-.47*neck**4);
     const wrap=side**6*(1-neck);
-    p[2]+=wrap*(2.44+1.48*waist+.26*sin(24*v));
+    p[2]+=wrap*(2.44+1.48*waist+.26*sin(24*v)-1.18*collar);
     p[0]-=s*lip*(1-neck)*(1.71*waist+.45*S(y,67,79));
     p[1]+=.68*sin(neck*PI)+.27*sin(TAU*u)*S(y,72,79);
     return p;

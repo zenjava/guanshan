@@ -1,7 +1,7 @@
 import {cast as shell} from './gold-fabric.js';
 import {tint} from './mesh.js';
 import {cos,sin,PI,TAU,S,L,mix,sides,profile} from './gold-craft.js';
-import {sculptFace} from './gold-head.js';
+import {putuoPortrait} from './guanyin-portrait.js';
 import {cast,alloy as c} from './guanyin-tools.js';
 import {coronet} from './guanyin-crown.js';
 import {drapery} from './guanyin-fabric.js';
@@ -19,9 +19,11 @@ function sleeve(k,s,close){
     // Y, lateral axis, depth axis, half width, half depth
     [24.41,12.98,4.37,.49,.81],[30,13.51,5.87,2.99,5.78],
     [36,13.76,6.12,4.54,6.49],[46,13.97,6.38,4.81,7.36],
-    [53,13.47,6.6,4.51,6.82],[62,11.84,6.33,4.88,5.68],
-    [67,10.81,6.12,4.42,5.19],[70.55,9.71,6.45,3.87,4.58],
-    [72.73,7.73,6.78,2.3,2.83],[74.03,5.95,6.97,.11,.09]]);
+    [53,13.47,6.6,4.51,6.82],[62,11.06,6.59,4.41,5.68],
+    // Return the shoulder under the mantle. H004/H008 show a single
+    // flowing surface here, with the arm emerging only near the elbow.
+    [67,9.56,6.49,3.96,4.55],[70.55,8.48,6.58,3.22,3.81],
+    [72.73,6.41,6.78,2.02,2.48],[74.03,5.53,6.97,.11,.09]]);
   const back=(u,v)=>{
     const a=TAU*u,y=L(24.41,74.03,v);
     const [,x,z,w,d]=curve(y);
@@ -80,32 +82,35 @@ function sleeve(k,s,close){
   }
 }
 
-// The actual lotus is a low bowl of interleaved, outward curling petals.
-// Three raised bands and overlapping rows are visible from the sea side.
-function lotus(k,detail){
+// H007 and H008: two offset rows of rounded, outward-turning lobes.
+// The upper edge of each lobe curls down and shows its underside.
+export function lotus(k,detail){
   const {trim}=cast(k,detail);
   k.revolve([[-.25,17.97],[.49,17.97],[.74,17.8],[1.17,17.52],[1.43,17.1],
     [1.54,16.36],[2.11,16.12],[2.58,15.07],[3.39,14.75],[5.98,15.63],
-    [9.73,15.76],[11.76,15.68],[12,15.29],[12,.001]],(u,v)=>v<.24?0x968578:c.ground,detail?64:24);
-  if(detail)for(const [y,r] of [[1.54,16.52],[2.58,15.22],[3.29,14.94],[11.73,15.67]]){
+    [8.34,16.35],[10.714,15.61],[11.76,14.78],[12,14.16],[12,.001]],(u,v)=>v<.24?0x968578:c.ground,detail?64:24);
+  if(detail)for(const [y,r] of [[1.54,16.52],[2.58,15.22],[3.29,14.94],[11.73,14.77]]){
     k.ring(0,y,0,r,.15,c.relief,[PI/2,0,0],68,6);
   }
   for(const row of [0,1]){
-    const count=16;
+    const count=18;
     for(let j=0;j<count;j++){
       const phi=TAU*(j+.5*row)/count;
       const petal=(u,v)=>{
-        const w=2*u-1,rad=PI/count*(1.01+.385*sin(PI*v))*(1-.995*v**4);
-        const theta=phi+rad*w;
-        const bulge=(.894+.39*Math.exp(-w*w*18)-.67*w*w)*sin(PI*v);
-        const r=14.81+v*1.94+bulge+.84*sin(PI*v+row*.58)+.25*row;
-        const h=2.94+row*1.17+v*(8.54+.36*row)-1.25*w*w*sin(PI*v);
+        const w=sin((u-.5)*PI),arch=sin(PI*u);
+        const theta=phi+PI/count*(1.017+.038*sin(PI*v))*w;
+        const curve=sin(PI*.5*v),turn=S(v,.68,1);
+        const crest=1.44*arch+.409*arch*arch;
+        const r=15.54-.367*row+(2.81-.807*row)*curve
+          +(.976+.227*row)*sin(PI*v)*arch+.895*turn*(.12+arch)-.71*(1-arch)*v;
+        const h=1.622+row*2.483+curve*(5.474+.306*row+crest)-.974*turn*turn;
         return [r*sin(theta),h,r*cos(theta)];
       };
-      k.sheet(detail?12:4,detail?10:4,petal,(u,v)=>tint(c.facing,.57+.38*v+.135*cos(4*PI*u)));
+      k.sheet(detail?10:4,detail?10:4,petal,(u,v)=>tint(c.facing,.599+.25*v+.181*sin(PI*u)));
       if(detail){
-        trim(t=>petal(t<.5?0:1,t<.5?2*t:2-2*t),.096,c.edge,18,4);
-        trim(t=>petal(.5,t),.103,c.relief,9,4);
+        trim(u=>petal(u,1),.119,c.edge,14,5);
+        trim(u=>petal(u,.822),.081,c.relief,12,4);
+        trim(v=>petal(.031,v),.092,c.relief,9,4);
       }
     }
   }
@@ -115,8 +120,8 @@ export function sculpt(body,base,p,detail=false){
   drapery(body,detail);
   for(const s of sides)sleeve(body,s,detail);
   mudra(body,detail);
-  const head=body.part('观音 · 头面',()=>sculptFace(body,p.kind,detail,{x:0,y:76.26,z:7.82,scale:1.199,bow:.167,yaw:-.014,roll:0}));
+  const head=body.part('观音 · 头面',()=>putuoPortrait(body,detail));
   body.part('化佛冠与披巾',()=>coronet(body,head,detail));
-  lotus(base,detail);
+  if(!p.reference)lotus(base,detail);
   return head.centerY;
 }

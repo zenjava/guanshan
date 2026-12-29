@@ -16,7 +16,7 @@ const garment=(x,y)=> {
   const u=x/a[1];
   return a[2]*sqrt(max(.006,1-u*u));
 };
-function sculptSkirt(k,detail){
+function sculptSkirt(k,detail,seated){
   // Cut the three shallow folds into the actual skin. A denser run
   // of neck sections keeps the tiny hollows continuous around the
   // throat without increasing the tessellation of the long drape.
@@ -24,7 +24,7 @@ function sculptSkirt(k,detail){
   const lower=detail?51:14;
   const section=t=>{
     const j=t*rows;
-    if(j<lower)return 1.14+52.49*j/lower;
+    if(j<lower)return seated?29.12+24.51*j/lower:1.14+52.49*j/lower;
     const u=(j-lower)/(rows-lower);
     return 53.63+(u<.82?4.79*u/.82:4.79+3.38*(u-.82)/.18);
   };
@@ -41,10 +41,14 @@ function sculptSkirt(k,detail){
     // All angular harmonics have integral periods at the back seam.
     const pleat=a+.23*sin(3.08*v+.61)+.041*cos(7*a+4.7*v);
     const t=.59*cos(13*pleat)+.23*cos(28*a-5*v)+.26*sin(7*pleat-.6);
-    const jaw=1.05*S(h,56.64,59.46)*(1-S(h,59.56,61.8))*(.61+.39*cos(4*a));
-    const neck=detail&&h>54?.067*hollow(h-.23)-.099*hollow(h):0;
+    // Keep the metal under the jaw. At the seated scale the four chins
+    // meet the neck earlier than in the tall standing adaptation.
+    const jaw=seated?-1.88*S(h,53.71,56.89)+.391*S(h,57.57,59.55):
+      1.05*S(h,56.64,59.46)*(1-S(h,59.56,61.8))*(.61+.39*cos(4*a));
+    const neck=detail&&h>54?.086*hollow(h-.23)-.125*hollow(h):0;
+    const chest=seated?.382*smooth(h,46.48,2.51)*smooth(side,.272,.201):0;
     const puff=loose*(.47+.43*hem)*t+.69*smooth(y,17,8)*smooth(side,.26,.14)
-        +.2*(1-loose)*cos(5*a)*sin(PI*v)*(1-S(h,53,55))+jaw+neck;
+        +.2*(1-loose)*cos(5*a)*sin(PI*v)*(1-S(h,53,55))+jaw+neck+chest;
     const overhang=.62*(1+cos(13*pleat))*hem;
     const foot=.93*smooth(cos(2*a),.73,.26)*hem;
     const rise=hem*(.45*front+overhang+foot-.49);
@@ -66,6 +70,7 @@ function sculptSkirt(k,detail){
     const [x,y,z]=drape(u,1);
     return [(1-v)*x,y+.39*v,z*(1-v)];
   },c.flesh);
+  if(seated)return;
   for(const h of detail?[0,.0062,.0135]:[0]){
     const seg=detail?92:24;
     stroke(k,span(seg,t=>drape(t,h)),h===0?.17:.076,h===.0062?g.brass:c.edge,5,seg);
@@ -90,9 +95,18 @@ function sculptSkirt(k,detail){
 
 // Low, nested U-shaped cowl. The folds are cut into a broad continuous
 // sheet; the edge highlights follow the same curves at every camera angle.
-function mantle(r,front){
+function mantle(r,front,seated){
   const {detail,line,sheet,oval}=r;
+  const diagonal=front&&seated;
   function collar(u,v,offset=0){
+    if(diagonal){
+      // H078. The cloth rises from the waist to a knot at the left
+      // shoulder. The original reverse retains its nested U-shaped hem.
+      const x=-6.32+11.73*u+.77*v;
+      const y=37.83+1.52*u+11.74*u**3.31-4.14*v+.476*cos(5.31*u);
+      const fold=.342*cos(PI*5.18*v+u*.81);
+      return [x,y,garment(x,y)+.821+.46*sin(u*PI)+fold+offset];
+    }
     const angle=(u-.5)*PI*.974;
     const x=(5.47+2.88*v)*sin(angle)*(1-.27*sin(angle)**8);
     const neckline=front?44.71:44.19;
@@ -104,6 +118,13 @@ function mantle(r,front){
   r.fabric(detail?44:14,detail?32:9,collar,(u,v)=>tint(c.satin,.87+.122*sin(v*PI*11)),true);
   for(const v of detail?[0,.114,.655,.698,.96,1]:[0,1]){
     line(span(18,t=>collar(t,v,.054)),v===1?.203:.106,v===.655?g.brass:c.edge,detail?6:4,detail?28:12);
+  }
+  if(diagonal){
+    line([[4.33,46.01,8.09],[5.27,49.02,7.82],[6.89,51.99,7.09],[7.942,51.87,6.8],
+      [7.59,50.733,7.16],[6.33,51.006,7.34],[5.513,49.213,7.89]],
+      [.084,.519,.657,.422,.412,.249,.132],c.satin,detail?10:5,detail?22:8);
+    line([[-2.39,37.8,8.61],[-3.17,36.83,8.384],[-2.76,34.562,8.211],[-3.28,32.62,8.419]],
+      [.531,.754,.421,.161],c.edge,detail?9:5,detail?12:5);
   }
   for(const side of sides){
     // The long stole runs over each shoulder and disappears between the
@@ -122,6 +143,7 @@ function mantle(r,front){
     if(detail){
       for(let j=0;j<16;j++)oval(...band(.09,.05+j*.054),.155,.207,.132,g.raised,6);
     }
+    if(seated)continue;
     // Embroidered vertical panel, broadening at the foot of the robe.
     const panel=(u,v)=>{
       const w=(u-.5)*2,x=side*(6.76+1.34*w+1.63*v+.991*sin(v*4.83+2.13));
@@ -137,13 +159,23 @@ function mantle(r,front){
   // In the rear view the inner garment is undecorated. The raised sash
   // and pendant of the scepter-facing body distinguish the two sides.
   if(front&&detail){
-    for(const h of [0,1]){
+    for(const h of diagonal?[0,1,2]:[0,1]){
       const point=t=>{
-        const a=t*PI,x=5.46*cos(a),y=53.76-(4.82+1.11*h)*sin(a);
-        return [x,y,garment(x,y)+.39];
+        const a=t*PI,x=5.46*cos(a),y=diagonal?53.19-(1.62+1.919*h)*sin(a):53.76-(4.82+1.11*h)*sin(a);
+        return [x,y,garment(x,y)+(diagonal?.18+.473*sin(a)**2:.39)];
       };
-      line(span(23,point),.125,g.hem,5,23);
-      if(h)for(let j=1;j<24;j++)oval(...point(j/24),.179,.21,.168,c.edge,6);
+      line(span(23,point),diagonal?.074:.125,g.hem,5,23);
+      if(h)for(let j=1;j<24;j++)oval(...point(j/24),.149,.177,.151,c.edge,6);
+      if(diagonal&&h!==1){
+        const [x,y,z]=point(.5);
+        for(let i=0;i<8;i++)oval(x+.691*sin(i*PI/4),y+.597*cos(i*PI/4),z+.159,.259,.283,.295,c.edge,7);
+        oval(x,y,z+.26,.514,.55,.317,g.raised,9);
+      }
+    }
+    if(diagonal){
+      line([[0,47.86,8.842],[0,46.65,8.767],[0,45.61,8.384]],[.071,.139,.063],g.hem,6,7);
+      oval(0,45.49,8.352,.265,.491,.276,c.edge,9);
+      return;
     }
     oval(0,47.4,8.66,.93,1.11,.38,c.shaded,12);
     oval(0,47.4,8.93,.61,.86,.275,g.raised,10);
@@ -163,11 +195,11 @@ function apron(r){
   for(const v of detail?[.88,.964,1]:[1])
     line(span(18,t=>silk(t,v)),v===1?.188:.098,v===.964?c.shaded:c.edge,detail?6:4,detail?23:11);
 }
-export function joinedRobes(k,detail){
-  sculptSkirt(k,detail);
+export function joinedRobes(k,detail,seated=false){
+  sculptSkirt(k,detail,seated);
   for(const side of [0,1]){
     const r=radial(k,side*PI,detail);
-    mantle(r,side===0);
-    apron(r);
+    mantle(r,side===0,seated);
+    if(!seated)apron(r);
   }
 }

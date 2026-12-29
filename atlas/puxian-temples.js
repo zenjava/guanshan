@@ -42,12 +42,21 @@ export function templeSeam(k,{s,y,N},a,detail){
   wire(t=>surface(.5+.138*cos(t*PI*1.48),.577+.315*sin(t*PI*1.48)),.086,13,c.edge);
   pin(0,1.898,r-.015,.483,.563,.431,c.shaded,10);
   pin(0,1.934,r+.213,.334,.376,.346,c.highlight,9);
+  const large=s>.8;
+  if(large){
+    // The round pendant hangs from a cast trefoil touching the lobe.
+    // Both the stem and the ear remain visible beside the dropped chin.
+    for(const j of [-1,0,1]){
+      pin(j*.461,1.05+(j===0?.612:0),r+.189,.513,.514,.389,c.satin,11);
+      pin(j*.461,1.05+(j===0?.612:0),r+.476,.341,.334,.189,c.edge,9);
+    }
+  }
   // Flare the pair of pendants towards the portraits. Each has a deep
   // rolled shank, a scalloped inner cup and a raised central drop.
   const yaw=.168*sin(2*a),ct=cos(yaw),st=sin(yaw);
-  const place=(x,h,d)=>point(ct*x-st*d,h,r+st*x+ct*d);
-  const pearl=(x,h,d,w,b,q,tone,n)=>k.oval(...place(x,h,d),w*s,b*s,q*s,tone,a-yaw,n);
-  const large=s>.8;
+  const enlargement=large?1.18:1;
+  const place=(x,h,d)=>point(enlargement*(ct*x-st*d),enlargement*h-(large?1.489:0),r+st*x+ct*d);
+  const pearl=(x,h,d,w,b,q,tone,n)=>k.oval(...place(x,h,d),w*s*enlargement,b*s*enlargement,q*s,tone,a-yaw,n);
   k.sheet(large?32:22,large?10:8,(u,v)=>{
     const t=TAU*u,q=TAU*v;
     const taper=.232-.079*cos(t)+.027*cos(8*t);

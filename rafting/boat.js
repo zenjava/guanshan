@@ -157,13 +157,19 @@ export function packraft(root){
     const tuck=r.fold,guard=r.guard;
     const dip=1-max(tuck,guard,waiting?1:0);
     const c=cos(r.stroke),s=sin(r.stroke);
+    // The active blade is usually 1.2 m from the centre. At a bank,
+    // draw the grip inboard and feather the outer blade above the gravel.
+    const free=r.q.width*.5-abs(r.n);
+    const shore=dip*max(0,Math.min(1,(1.41-free)/.54));
+    const inside=shore*max(-1,Math.min(1,r.n/.36));
+    const reach=s*inside<0?1-.47*abs(inside):1;
     const lean=.12+.117*c*s*dip+.17*r.impact+.37*guard;
     body.position.set(0,.178-.046*tuck,-.315);
-    body.rotation.set(mix(lean,1.49,tuck),-.31*c*dip,(-.124*s*dip+.096*r.turn)*(1-tuck),'YXZ');
-    blade.position.set(.067*s*dip,mix(.587+.025*c*c,.213,tuck),.096+.074*c*s*dip+.069*guard-.174*tuck);
-    blade.rotation.set(.02,mix(-.427*c*dip,PI/2,tuck),-.681*s*dip,'YXZ');
+    body.rotation.set(mix(lean,1.49,tuck),-.31*c*dip,(-.124*s*dip+.096*r.turn-.155*inside)*(1-tuck),'YXZ');
+    blade.position.set(.067*s*dip+.111*inside,mix(.587+.025*c*c,.213,tuck),.096+.074*c*s*dip+.069*guard-.174*tuck);
+    blade.rotation.set(.02,mix(-.427*c*dip,PI/2,tuck),-.681*s*dip*reach,'YXZ');
     left(body,blade);right(body,blade);
-    strokeTip.set((s>=0?1:-1)*1.105,0,0).applyQuaternion(blade.quaternion).add(blade.position)
+    strokeTip.set((s>=0?1:-1)*1.202,.027,0).applyQuaternion(blade.quaternion).add(blade.position)
       .applyQuaternion(group.quaternion).add(group.position);
   }
   return {group,pose,strokeTip};

@@ -101,11 +101,11 @@ http.createServer((req,res)=>{
   if(url.pathname==='/art'){
     const view=url.searchParams.get('view')?.replace(/[^a-z-]/g,'')||'putuo-face';
     const [w,h]=url.searchParams.has('phone')?[390,768]:url.searchParams.has('large')?[1470,920]:[1100,724];
-    return emit('<meta charset="utf-8"><style>body{margin:0;background:#101c1b}iframe{display:block;border:0}</style><iframe title="造像图录" width="'+w+'" height="'+h+'" src="/gallery#'+view+'"></iframe>');
+    return emit('<meta charset="utf-8"><style>body{margin:0;background:#101c1b}iframe{display:block;border:0}</style><iframe title="造像图录" width="'+w+'" height="'+h+'" src="/gallery'+(url.searchParams.has('standing')?'?form=standing':'')+'#'+view+'"></iframe>');
   }
-  if(/^\/statue\/(putuo|jiuhua|emei|wutai)\.glb$/.test(url.pathname)){
+  if(/^\/statue\/(reference\/)?(putuo|jiuhua|emei|wutai)\.glb$/.test(url.pathname)){
     res.setHeader('Content-Type','model/gltf-binary');
-    return fs.createReadStream('models/statues/'+url.pathname.split('/')[2]).pipe(res);
+    return fs.createReadStream('models/statues/'+url.pathname.slice('/statue/'.length)).pipe(res);
   }
   if(url.pathname==='/glb-checks'){
     const script=require('esbuild').buildSync({entryPoints:['tools/statue-checks.js'],bundle:true,write:false,target:'es2020'}).outputFiles[0].text;

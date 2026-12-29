@@ -1,6 +1,9 @@
 import * as T from 'three';
 import {Batch,canvasMap,paint,removeMeshes} from './mesh.js';
 import {clamp} from './course.js';
+import {mirrorOptics} from './mirror-optics.js';
+import {mirrorShell} from './mirror-shell.js';
+import {mirrorGlass} from './mirror-glass.js';
 
 // Wheelbase and exterior envelope follow the listed road cars. Steering,
 // traction, gearing and the five liveries are tuned specifically for this run.
@@ -24,6 +27,54 @@ export const CARS=[
 const black=0x14191e,coal=0x292e36,chrome=0xcbd1cc;
 const pi=Math.PI;
 const eyeHeight=c=>c.height-.232;
+// All glove surfaces share the wheel's transform and draw batch. The palm
+// runs from the existing animated sleeve socket to the knuckles. Individual
+// fingers curl around the torus, instead of hovering next to the steering rim.
+function glove(parts,side,trim){
+  const palm=[
+    [-.052,.18,.065,.03,.025],[-.037,.178,.055,.035,.031],
+    [-.025,.176,.047,.034,.03],[-.014,.175,.041,.031,.025],
+    [.001,.173,.033,.032,.027],[.021,.17,.027,.033,.028],
+    [.04,.165,.019,.033,.027],[.057,.159,.01,.027,.022],
+    [.067,.155,.007,.015,.013],[.069,.154,.006,.002,.002]
+  ];
+  function profile(angle,v,raise=0){
+    const t=v*(palm.length-1),i=Math.min(palm.length-2,Math.floor(t)),f=t-i;
+    const l=palm[i],r=palm[i+1];
+    const x=l[1]+f*(r[1]-l[1]),z=l[2]+f*(r[2]-l[2]);
+    return [side*(x+Math.cos(angle)*(l[3]+f*(r[3]-l[3])+raise)),l[0]+f*(r[0]-l[0]),
+      z+Math.sin(angle)*(l[4]+f*(r[4]-l[4])+raise)];
+  }
+  parts.skin(18,9,(u,v)=>profile(u*2*pi,v),0x1b2025);
+  const cuff=(start,end,col)=>parts.skin(18,2,(u,v)=>profile(u*pi*2,start+(end-start)*v,.0016),col);
+  cuff(.005,.122,0x982c1d);cuff(.136,.162,trim);cuff(.174,.21,0x30363d);
+  // Tapered suede reinforcement, piping and short stitches on the back.
+  const panel=(u,v,h)=>profile(pi*.5+(u-.5)*(1.74-.72*v),.243+v*.435,h);
+  parts.skin(9,9,(u,v)=>panel(u,v,.0012),0x3e474b);
+  for(let j=0;j<2;j++){
+    parts.skin(1,8,(u,v)=>panel(j+(j?-1:1)*u*.041,v,.0019),0x9b9e90);
+    parts.skin(5,1,(u,v)=>panel(.15+.69*u,.23+.11*j+.144*u+.052*v,.0023),j?trim:0xbc3926);
+  }
+  for(let i=0;i<4;i++){
+    const angle=.012+i*.117;
+    const tangentX=Math.cos(angle),tangentY=Math.sin(angle);
+    const grip=(u,v)=>{
+      const a=.315*pi+u*1.535*pi;
+      const tube=.00885*(i===0?.93:1)*(.4+.6*Math.min(1,(1-u)*8));
+      const cross=.0205+tube*Math.cos(v*2*pi),offset=tube*Math.sin(v*2*pi);
+      const radius=.157+cross*Math.cos(a);
+      return [side*(radius*tangentX-offset*tangentY),radius*tangentY+offset*tangentX,cross*Math.sin(a)];
+    };
+    parts.skin(12,7,grip,i%2?0x262e34:0x222a30);
+  }
+  // The opposing thumb presses on the inner edge above the horizontal spoke.
+  const thumb=[[.173,.014,.041,.018],[.158,.022,.04,.018],
+    [.14,.03,.034,.015],[.13,.042,.023,.013],[.131,.053,.009,.01],[.134,.055,.004,.001]];
+  parts.skin(12,5,(u,v)=>{
+    const [x,y,z,r]=thumb[Math.round(v*5)],a=2*pi*u;
+    return [side*(x+Math.cos(a)*r*.68),y+Math.cos(a)*r*.68,z+Math.sin(a)*r];
+  },0x252a2f);
+}
 // Thin highlights from the skyline. Reflections use the same camera-space
 // normal as the environment BRDF so they follow the car through each bend.
 function lacquer(mat){
@@ -300,7 +351,7 @@ export function vehicle(car,scene){
   // A separate dashboard keeps the bonnet, pillars and wheel visible without
   // clipping into the exterior driver model or putting a glass plane over the eye.
   const seat=new T.Vector3(.354,eyeHeight(car),.255);
-  const dash=new Batch(),hood=new Batch(),steering=new Batch(),mirrors=new Batch();
+  const dash=new Batch(),hood=new Batch(),steering=new Batch(),mirrors=[];
   const dashH=seat.y-.235;
   dash.round(black,0,dashH-.144,-.498,car.width+.13,.267,.537,.088);
   dash.round(coal,0,dashH-.159,-.261,car.width+.1,.08,.099,.032);
@@ -317,18 +368,29 @@ export function vehicle(car,scene){
     dash.beam(0x090e12,[side*.78,dashH-.092,-.561],[side*.59,seat.y+.279,-.088],.012,.021);
     dash.round(0x191c20,side*.773,dashH-.136,-.05,.151,.263,1.21,.045);
     dash.round(coal,side*.735,dashH-.087,-.112,.119,.061,.637,.029);
-    dash.beam(black,[side*.767,dashH-.03,-.449],[side*.923,dashH+.082,-.362],.047);
-    dash.oval(black,side*.907,dashH+.077,-.392,.253,.147,.134,side*.22);
-    dash.round(coal,side*.916,dashH+.079,-.358,.23,.128,.071,.034,side*.23);
-    mirrors.oval(0x95b3bd,side*.918,dashH+.079,-.329,.202,.109,.034,side*.23);
+    const optics=mirrorOptics(side,seat);
+    const lens=new T.Mesh(mirrorShell(dash,hood,side,paintColor,optics),mirrorGlass(optics,seat));
+    lens.name=side>0?'右侧曲面后视镜':'左侧曲面后视镜';
+    cockpit.add(lens);mirrors.push({optics,lens,side});
     hood.skin(12,8,(u,v)=>cap(body(-L+u*(L-.684)),v*side,.014),paintColor);
     dash.skin(12,1,(u,v)=>cap(body(-L+u*(L-.684)),side*(.72+.01*v),.018),black);
   }
   dash.add(cockpit,matte,'仪表台');hood.add(cockpit,pearly,'车头');
-  mirrors.add(cockpit,lacquer(paint({metalness:.72,roughness:.13,envMapIntensity:2.15})),'侧镜');
+  // The rear-facing lenses see the painted exterior but never the dashboard.
+  hull.children.slice(0,4).forEach(mesh=>mesh.layers.enable(8));
   const helm=new T.Group();
   helm.position.set(seat.x,seat.y-.262,-.209);cockpit.add(helm);
-  const wheel=new T.Mesh(new T.TorusGeometry(.157,.017,14,64),new T.MeshStandardMaterial({color:0x24272b,roughness:.61}));
+  const leather=canvasMap(1024,96,(ctx,w,h)=>{
+    ctx.fillStyle='#24282b';ctx.fillRect(0,0,w,h);
+    for(let row=0;row<12;row++)for(let x=(row%2)*4;x<w;x+=8){
+      ctx.fillStyle='#434750';ctx.fillRect(x,row*8+2,3,2);
+      ctx.fillStyle='#0b1013';ctx.fillRect(x,row*8,3,3);
+    }
+    // The centre tape is flush with the leather and rotates with the wheel.
+    ctx.fillStyle='#111518';ctx.fillRect(242,0,28,h);
+    ctx.fillStyle='#'+car.trim.toString(16).padStart(6,'0');ctx.fillRect(246,0,20,h);
+  });
+  const wheel=new T.Mesh(new T.TorusGeometry(.157,.017,14,64),new T.MeshStandardMaterial({map:leather,roughness:.62}));
   helm.add(wheel);
   steering.round(0x30363a,0,0,0,.137,.088,.051,.025);
   steering.oval(black,0,0,.029,.107,.078,.043);
@@ -336,17 +398,13 @@ export function vehicle(car,scene){
   steering.oval(car.trim,0,0,.052,.032,.032,.006);
   steering.beam(coal,[0,-.025,0],[0,-.152,0],.032);
   steering.round(coal,0,.011,0,.307,.036,.033,.012);
-  steering.round(car.trim,0,.156,.003,.014,.035,.033,.006);
+  steering.quad([-.012,-.005,.056],[-.003,.007,.056],[.005,-.005,.056],[-.003,-.001,.056],black);
+  steering.quad([.001,-.001,.056],[.006,.004,.056],[.012,-.005,.056],[.005,-.003,.056],black);
   const arms=[],up=new T.Vector3(0,1,0),hand=new T.Vector3(),axis=new T.Vector3();
   for(const sign of [-1,1]){
     steering.round(0x83847f,sign*.097,.011,.016,.081,.022,.006,.003);
     for(let i=0;i<3;i++)steering.oval(black,sign*(.075+i*.019),.011,.02,.011,.011,.005,0,8,4);
-    steering.oval(0x26272a,sign*.166,.019,.019,.071,.118,.067);
-    steering.oval(0x4a4b4b,sign*.164,.017,.048,.054,.088,.022);
-    steering.oval(0xb1482a,sign*.176,-.024,.047,.076,.063,.069);
-    steering.oval(0xdcd7ba,sign*.175,-.006,.049,.072,.022,.061);
-    for(let i=0;i<4;i++)steering.oval(0x252629,sign*(.149-i*.002),.023+i*.017,.015,.066,.02,.058);
-    steering.oval(0x151b1f,sign*.132,.037,.036,.046,.041,.034);
+    glove(steering,sign,car.trim);
     const sleeve=new T.Mesh(new T.CylinderGeometry(.037,.063,1,12),new T.MeshStandardMaterial({color:0x973d23}));
     cockpit.add(sleeve);
     arms.push({sign,sleeve,elbow:new T.Vector3(seat.x+sign*.24,seat.y-.45,.048)});
@@ -356,19 +414,25 @@ export function vehicle(car,scene){
     steering.oval(0x743327,.145*Math.cos(angle),.145*Math.sin(angle),.012,.003,.004,.002,0,5,4);
   }
   steering.add(helm,matte,'方向盘与手套');
+  const rpmMax=1000*(1+Math.floor(car.redline/1000));
   const dial=canvasMap(768,288,ctx=>{
     ctx.fillStyle='#101619';ctx.fillRect(0,0,768,288);
     for(const left of [true,false]){
       const x=left?169:599,y=149;
-      const angle=i=>pi*(.76+1.48*i/40);
+      const ticks=left?rpmMax/200:40;
+      const angle=i=>pi*(.76+1.48*i/ticks);
       const g=ctx.createRadialGradient(x,y,14,x,y,136);
       g.addColorStop(0,'#354047');g.addColorStop(.71,'#152329');g.addColorStop(1,'#111619');
       ctx.beginPath();ctx.arc(x,y,135,0,2*pi);ctx.fillStyle=g;ctx.fill();
       ctx.strokeStyle='#98a6a7';ctx.lineWidth=4;ctx.stroke();
       ctx.textAlign='center';
-      for(let i=0;i<=40;i++){
+      if(left){
+        ctx.strokeStyle='#df492f';ctx.lineWidth=6;
+        ctx.beginPath();ctx.arc(x,y,128,angle(car.redline/200),angle(ticks));ctx.stroke();
+      }
+      for(let i=0;i<=ticks;i++){
         const a=angle(i);
-        ctx.strokeStyle=left&&i>=34?'#ff673d':'#e1e8d9';ctx.lineWidth=i%5===0?5:2;
+        ctx.strokeStyle=left&&i*200>=car.redline?'#ff673d':'#e1e8d9';ctx.lineWidth=i%5===0?5:2;
         ctx.beginPath();ctx.moveTo(x+124*Math.cos(a),y+124*Math.sin(a));
         ctx.lineTo(x+(i%5?113:101)*Math.cos(a),y+(i%5?113:101)*Math.sin(a));ctx.stroke();
         if(i%5===0){
@@ -402,7 +466,7 @@ export function vehicle(car,scene){
     hull.rotation.z=run.turn*run.speed*.003;
     hull.rotation.x=run.accel*.00154;
     if(fp){
-      needles[0].rotation.z=-pi*(.76+1.48*clamp(run.rpm/8000,0,1));
+      needles[0].rotation.z=-pi*(.76+1.48*clamp(run.rpm/rpmMax,0,1));
       needles[1].rotation.z=-pi*(.76+1.48*clamp(run.speed*3.6/200,0,1));
       for(const {sign,sleeve,elbow} of arms){
         hand.set(sign*.176,-.024,.047).applyQuaternion(helm.quaternion).add(helm.position);
@@ -417,6 +481,6 @@ export function vehicle(car,scene){
       if(axle<0||!run.hand)spin.rotation.x=-run.tread/wheelR;
     }
   }
-  function dispose(){plate.dispose();dial.dispose();removeMeshes(root,true)}
-  return {root,seat,update,dispose};
+  function dispose(){plate.dispose();dial.dispose();leather.dispose();removeMeshes(root,true)}
+  return {root,seat,hull,cockpit,mirrors,update,dispose};
 }

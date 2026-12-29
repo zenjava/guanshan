@@ -31,6 +31,21 @@ export function kit(){
   const v=V(),dir=V(),up=V(0,1,0);
   // Bake an articulated casting about its true pivot, retaining normals
   // and the original parent batch. No per-frame transform is required.
+  // Compose a sculpted subassembly in another metric frame. Transform
+  // normals by the inverse transpose and preserve part index ranges.
+  function place([tx,ty,tz],f,write,yaw=0) {
+    const j=xyz.length, result=write();
+    const [sx,sy,sz]=typeof f==='number'?[f,f,f]:f;
+    const c=cos(yaw),s=sin(yaw);
+    for(let i=j;i<xyz.length;i+=3){
+      const x=xyz[i]*sx, z=xyz[i+2]*sz;
+      xyz[i]=tx+x*c+z*s; xyz[i+1]=ty+xyz[i+1]*sy; xyz[i+2]=tz-x*s+z*c;
+      const a=ns[i]/sx,b=ns[i+1]/sy,d=ns[i+2]/sz;
+      const h=1/(hypot(a,b,d)||1);
+      ns[i]=(a*c+d*s)*h; ns[i+1]=b*h; ns[i+2]=(d*c-a*s)*h;
+    }
+    return result;
+  }
   function rotateZ(cx,cy,radians,write){
     const first=xyz.length,c=cos(radians),s=sin(radians);
     write();
@@ -150,7 +165,7 @@ export function kit(){
     m.name=name;parent?.add(m);
     return m;
   }
-  return {add,block,oval,rock,pole,path,ring,sheet,indexed,revolve,make,part,rotateZ};
+  return {add,block,oval,rock,pole,path,ring,sheet,indexed,revolve,make,part,rotateZ,place};
 }
 export const painted=(props={})=>new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.83,...props});
 

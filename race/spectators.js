@@ -68,14 +68,18 @@ export function spectators(canvasMap){
     for(let j=0;j<uv.count;j++)uv.setXY(j,(i%8+uv.getX(j))/8,(3-Math.floor(i/8)+uv.getY(j))/4);
     return plane;
   });
-  const seats=kit();
+  const seats=kit(),shade=new T.Color();
   return {
-    add(x,y,z){
+    add(x,y,z,row,tier){
       const s=.94+paint()*.15;
-      seats.add(pick(variants),x,y+.83,z,1.06*s,1.39*s,1,0xffffff,-Math.PI/2);
+      // Bake the balcony occlusion and the cooler light under the canopy
+      // into each seat. No transparent layers or extra shadow pass.
+      const light=(.89+paint()*.12)*(1-.42*T.MathUtils.smoothstep(row,2,10))*(tier===2?.82:1);
+      shade.setRGB(light*.98,light,Math.min(1,light+.07));
+      seats.add(pick(variants),x,y+.81+paint()*.09,z,1.06*s,1.39*s,1,shade,-Math.PI/2+(paint()-.5)*.55);
     },
     paint(scene){
-      const m=new T.MeshBasicMaterial({map:atlas,side:T.DoubleSide,alphaTest:.27});
+      const m=new T.MeshBasicMaterial({map:atlas,side:T.DoubleSide,alphaTest:.27,vertexColors:true});
       seats.make(m,'观众席 · 加油与望远镜观赛',scene);
       for(const g of variants)g.dispose();
     }

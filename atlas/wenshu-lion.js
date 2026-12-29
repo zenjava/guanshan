@@ -88,7 +88,7 @@ function coat(k,detail){
   flank(-2.1,6.33,12.59,.43,.45,.24,enamel);
 }
 
-function snarlingHead(k,detail){
+export function snarlingHead(k,detail){
   const yaw=.872;
   const pt=(x,y,z)=>[4.35+x*cos(yaw)+z*sin(yaw),9.04+y,12.61+z*cos(yaw)-x*sin(yaw)];
   const box=(x,y,z,w,h,d,c,rot=0,n=detail?15:7)=>k.oval(...pt(x,y,z),w,h,d,c,[0,yaw,rot],n);

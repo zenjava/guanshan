@@ -7,7 +7,8 @@ const assert = require('node:assert/strict');
 const THREE = require('three');
 const {buildSync} = require('esbuild');
 const root = path.resolve(__dirname, '..');
-const out = path.join(root, 'models/statues');
+const reference=process.argv.includes('--reference');
+const out = path.join(root,'models/statues',reference?'reference':'');
 
 // Deliberately independent of atlas/sites.js, which imports world and terrain data.
 const sites = [
@@ -25,10 +26,10 @@ function provenance(site, measurements) {
   const jiuhua=site.id==='jiuhua';
   if(jiuhua)scans.length=0;
   return {
-    project: '观山村 · 近景百米金身',
+    project: reference?'四山造像 · 实景造型':'观山村 · 近景百米金身',
     site: site.mountain,
     subject: site.saint,
-    design: site.design + '游戏场景再创作，尺度与实景不同。足底至顶冠或颅顶 100 米，基座和附属物另计。',
+    design: reference?['南海观音，13 米台基、2 米莲座、18 米金身。','金顶十方普贤，四方六牙象，十首双身坐像。','九华山地藏，左掌承珠，右手握杖，莲台与金身合 99 米。','殊像寺文殊骑狮像，右膝盘起，左足承于小莲台。'][site.kind]+'按公开照片推形。被遮挡部分为推补，非测绘模型。':site.design + '游戏场景再创作，尺度与实景不同。足底至顶冠或颅顶 100 米，基座和附属物另计。',
     units: 'metres, Y up, front +Z',
     measurements,
     references: 'docs/statue-refs.md',
@@ -251,8 +252,17 @@ function documentFor(site, measurements) {
 
 function exportSite(makeGold, site) {
   const parent = new THREE.Group();
-  const measurements = makeGold(parent, {kind: site.kind, saint: site.saint}, true);
-  assert(Math.abs(measurements.height - 100) < .001 && measurements.foot === 12, 'Unexpected sculpture scale');
+  const measurements = makeGold(parent, {kind: site.kind, saint: site.saint,reference}, true);
+  if(!reference)assert(Math.abs(measurements.height - 100) < .001 && measurements.foot === 12, 'Unexpected sculpture scale');
+  else{
+    const scale=measurements.metresPerUnit;
+    parent.scale.setScalar(scale);
+    for(const key of ['height','foot','top','faceY'])measurements[key]*=scale;
+    measurements.nominalHeight=[33,48,99,9.87][site.kind];
+    measurements.datum='底面至金身顶部，含承座。锡杖和背光另计。';
+    delete measurements.metresPerUnit;
+    assert(Math.abs(measurements.top-measurements.nominalHeight)<.035);
+  }
   const image = parent.children[0];
   image.position.z = 0; // omit the game's 26 m setback from the courtyard centre
   parent.updateMatrixWorld(true);
@@ -265,7 +275,7 @@ function exportSite(makeGold, site) {
     measurements.triangles + ' triangles', glb.doc.meshes.map(m => m.name).join(' / '));
 }
 
-const requested = new Set(process.argv.slice(2));
+const requested = new Set(process.argv.slice(2).filter(v=>v!=='--reference'));
 for (const id of requested) assert(sites.some(s => s.id === id), 'Unknown statue: ' + id);
 const makeGold = loadSculptor();
 fs.mkdirSync(out, {recursive: true});

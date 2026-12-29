@@ -26,8 +26,10 @@ function feet(k,detail){
   }
 }
 export function sculpt(body,base,p,detail){
-  dais(base,detail);
-  base.part('地藏 · 锡杖',()=>staff(base,detail));
+  if(!p.reference){
+    dais(base,detail);
+    base.part('地藏 · 锡杖',()=>staff(base,detail));
+  }
   feet(body,detail);
   garment(body,detail);
   gestures(body,detail);

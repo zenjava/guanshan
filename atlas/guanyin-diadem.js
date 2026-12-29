@@ -24,11 +24,11 @@ function sweptHair(k,head,detail){
   function hair(theta,v){
     const a=abs(theta);
     const [,low,high]=hairline(a);
-    const curl=a+.184*v*(1-.43*v)+.025*sin(PI*v);
+    const curl=a+(.265*v*(1-.31*v)+.033*sin(PI*v))*S(a,0,.33);
     const slit=G(curl,.391,.035)+G(curl,.786,.039)+G(curl,1.151,.036)
       +G(curl,1.417,.03)+G(a,0,.044);
-    const sweep=.112*cos(15.97*curl-.753)-.096*slit;
-    const lines=detail?.032*cos(98*curl+.671*sin(curl*4))+.014*cos(53*curl):0;
+    const sweep=-.093*cos(15.97*curl)-.102*slit;
+    const lines=detail?.013*cos(89*curl+.64*sin(curl*4))+.011*cos(53*curl):0;
     const roll=(.58*S(v,0,.272)+.401*sin(PI*v)+sweep+lines)*(1-.36*S(a,1.29,1.728));
     const width=5.258+.128*S(a,.451,1.168)+roll;
     const depth=5.95+roll+.132*S(a,1.517,2.11);
@@ -36,11 +36,22 @@ function sweptHair(k,head,detail){
     return at(sin(theta)*width,y,cos(theta)*depth-.571);
   }
   const end=1.629;
-  k.sheet(detail?158:28,detail?15:5,(u,v)=>hair((2*u-1)*end,v),
-    (u,v)=>tint(c.facing,.754+.165*sin(PI*v)+.07*cos(50.91*u+3*v)));
+  k.sheet(detail?162:28,detail?15:5,(u,v)=>hair((2*u-1)*end,v),
+    (u,v)=>tint(c.facing,.771+.163*sin(PI*v)-.099*cos(15.97*(abs(2*u-1)*end+.175*v))));
   k.sheet(detail?27:10,detail?7:3,(u,v)=>hair(end+(TAU-2*end)*u-TAU*(u>.5),v),c.ground);
   if(!detail)return;
+  // Each lock is combed from a common part under the crown down to
+  // the forehead. The paths are traced on the roll instead of floating
+  // in front of it. H004 shows the small lock turning over the ear.
   for(const sign of sides){
+    for(let j=1;j<24;j++){
+      const offset=j*.049;
+      const path=Array.from({length:8},(_,i)=>{
+        const v=.115+i*.111;
+        return hair(sign*(offset-.192*v*S(offset,0,.427)),v);
+      });
+      line(path,[.004,.018,.023,.023,.018,.004],j%3?c.facing:c.relief,4,8);
+    }
     // A curled tier passing over the temple, tucked in behind the ear.
     line([[5.195,7.91,2.224],[5.427,7.523,2.067],[5.575,6.746,1.768],
       [5.554,6.198,1.392],[5.397,5.842,1.204]].map(([x,y,z])=>at(x*sign,y,z)),
@@ -98,7 +109,7 @@ function amitayus(k,head,detail){
   const {trim,line,pearl}=cast(k,detail);
   const at=head.pose;
   function border(a,b,r=0){
-    const width=2.071*(1-.354*cos(a));
+    const width=2.048*(1-.232*cos(a));
     return at(width*sin(a)*b,13.365+3.085*cos(a)*b,7.665-.203*b+r);
   }
   k.sheet(detail?38:12,detail?7:2,(u,v)=>border(TAU*u,v),c.ground);

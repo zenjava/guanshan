@@ -13,12 +13,15 @@ function hood(k,head,detail){
   function dome(theta,v){
     const f=cos(theta),a=Math.acos(f);
     const t=v*PI*.5;
-    const arch=2.252*G(a,0,.35)+.866*G(a,.487,.178)-.092*G(a,.81,.31);
-    const y0=12.979+arch+.196*cos(theta*7)+.154*cos(theta*12)+.057*sin(theta*6);
+    // H003/H005: the front follows the three scrolls, then opens only
+    // over the mandorla. A narrow return joins the fabric to the crown.
+    const arch=3.211*G(a,0,.307)+.524*G(a,.555,.179)-.116*G(a,.814,.198);
+    const y0=12.65+.284*cos(a*6.21)+.294*cos(2*a)+arch+.138*cos(12*theta)+.059*sin(theta*6);
     const fold=.213*cos(theta*8+1.38*v)+.141*cos(theta*14-.52*v)
       +.083*sin(theta*21+1.91*v)+.157*sin(theta*5-.613*v);
-    const radius=7.305+fold-.751*G(a,0,.354);
-    const r=(radius+.187*sin(PI*v)-.738*v)*cos(t);
+    const radius=7.305+fold-.53*G(a,0,.354);
+    // The coif narrows just above the rim before rounding at the top.
+    const r=(radius-2.81*sin(t)+.144*sin(PI*v))*cos(t);
     const z=-.037+f*r-.854*sin(t)+.223*sin(2*theta)*cos(t);
     return head.pose(r*sin(theta),L(y0,19.316,sin(t)),z);
   }
@@ -32,13 +35,14 @@ function hood(k,head,detail){
     const edge=.554+.491*S(y,64,81)+.041*sin(v*7.94);
     const a=(u-.5)*(TAU-2*edge)+PI;
     const s=S(y,63,80),t=S(y,58,74);
-    const w=L(16.141,8.241,s)+.889*sin(t*PI);
-    const face=9.893+6.37*(1-t)+.75*sin(5.14*v);
+    const shoulder=G(y,66.62,5.164)*G(cos(a),-.087,.611);
+    const w=L(15.874,7.811,s)+.889*sin(t*PI)+.745*shoulder;
+    const face=10.337+5.92*(1-t)+.75*sin(5.14*v);
     const r=1.16*cos(6*a+.111*y)+.414*cos(16*a+.089*y)+.17*sin(27*a+v*9);
     const seam=.576*G(b,.073,.026)-.31*G(b,.109,.031)+.37*G(b,.144,.036);
-    const off=(1-S(y,82,89))*((1-.721*s)*r+seam);
+    const off=(1-S(y,82,89))*((1-.721*s)*(1-.335*shoulder)*r+seam);
     const front=Math.max(0,cos(a));
-    const x=(w+off)*sin(a)+d*.36*front;
+    const x=(w+off)*sin(a)+d*.161*front;
     const z=(face+off)*cos(a)+(6.334+2.836*v)-(5.81-3.94*t)*(1-t)*front;
     const p=[x,y,z];
     return mix(p,dome(turn+(TAU-2*turn)*u,0),S(v,.682,1));
@@ -48,9 +52,9 @@ function hood(k,head,detail){
   // cloth all the way around the crown to preserve the rounded silhouette.
   const rim=(u,v)=>{
     const a=(2*u-1)*turn;
-    const b=circlet(head.pose,a,.934,.029);
+    const b=circlet(head.pose,a,.909,.029);
     const p=mix(b,dome(a,0),v);
-    p[1]-=.176*sin(PI*v);
+    p[1]-=.109*sin(PI*v);
     return p;
   };
   k.sheet(detail?44:12,4,rim,(u,v)=>tint(c.die,.737+.424*v));

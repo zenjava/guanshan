@@ -1,6 +1,8 @@
 import * as T from 'three';
 import {arch} from './door.js';
 import {makeGold} from './gold.js';
+import {mountainPortraits} from './mountain-portraits.js';
+const reference=typeof location!=='undefined'&&new URLSearchParams(location.search).get('form')==='reference';
 import {makeTemple} from './temple.js';
 import {treeBelts,skiCrossing,uplandTrees} from './growth.js';
 import {buildLand} from './ranges.js';
@@ -19,6 +21,7 @@ function register(){
   views.push({id:'cave',title:'地底岩洞 · 深入探险',confidence:'地下三千米'});
   for(const h of views){
     if(h.saint){
+      if(reference)mountainPortraits(h,districts.find(p=>p.id===h.id));
       h.full=true;
     }
   }
@@ -45,7 +48,7 @@ function buildCourt(tile){
     const root=new T.Group();
     root.name=p.name+(detail?' · 院落':' · 远景');
     const site=makeTemple(root,p,detail);
-    const statue=makeGold(root,p,detail);
+    const statue=makeGold(root,reference?{...p,reference:true,inWorld:true}:p,detail);
     group.add(root);
     return {root,site,statue};
   };

@@ -59,14 +59,30 @@ function ridges(scene){
   return group;
 }
 function shoulder(p,sign,d){
-  const slope=clamp(-p.rz*sign*1.85,-1,1),u=d-(HALF+.29);
-  return u<0?-.059:-.059+u*slope*(.78+.24*Math.sin(p.y*.49)+.115*Math.cos(p.x*.207+p.z*.225))+
-    Math.sin(d*.546+p.s*.15)*Math.min(.43,u*.2);
+  const slope=clamp(-p.rz*sign*1.85,-1,1),u=Math.max(0,d-HALF-.29);
+  const rise=u*u/(u+.84);
+  return -.013+rise*slope*(.81+.18*Math.sin(p.y*.49)+.115*Math.cos(p.x*.207+p.z*.225))+
+    Math.min(.91,u*.235)*(.55*Math.sin(d*.546+p.s*.15)+.18*Math.cos(d*1.43-p.s*.43));
 }
-function ground(batch,a,b,side,s,t,color){
-  const x=.24*s,y=.24*t,u=.21*a.s,v=.21*b.s;
-  const land=(p,z)=>point(p,z*side,shoulder(p,side,z));
-  batch.quad(land(a,s),land(a,t),land(b,t),land(b,s),color,[x,u,y,u,y,v,x,v]);
+// Shared rows slope out from the guardrail apron. Across a chunk boundary,
+// identical station coordinates produce the same heights and texture phase.
+const bank=[HALF+.096,6.62,7.5,8.84,10.95,14,18,22,27];
+function ground(batch,rows,start,end,side){
+  const n=bank.length,shade=new T.Color(),dirt=new T.Color(0x95846a);
+  for(let s=start;s<=end;s+=STEP){
+    const p=rows[s/STEP],base=batch.pos.length/3;
+    for(let j=0;j<n;j++){
+      const d=bank[j],h=shoulder(p,side,d);
+      const earth=clamp((8.02-d)*.57+.27*Math.sin(s*.23+d*.61)+.17*Math.cos(s*.078-d),0,1);
+      shade.set(0x638a49).lerp(dirt,earth).multiplyScalar(.87+.13*Math.cos(d*.73+s*.114));
+      batch.pos.push(...point(p,side*d,h));batch.colors.push(shade.r,shade.g,shade.b);
+      batch.coords.push(d*.24,s*.21);
+      if(j&&s>start){
+        const i=base+j;
+        batch.indices.push(i-n-1,i-n,i,i-n-1,i,i-1);
+      }
+    }
+  }
 }
 
 // The two side-profile rows already show the trunk. Texture.flipY=true,
@@ -85,14 +101,17 @@ function tree(batch,p,d,size,rng){
     batch.quad([x-dx,y+start,z-dz],[x+dx,y+start,z+dz],[x+dx,y+end,z+dz],[x-dx,y+end,z-dz],col,[u,v,U,v,U,V,u,V]);
   }
 }
-function teaRow(batch,a,p,sign,d){
-  const x=a.s*.32,z=p.s*.32;
-  const edge=(q,dx,h)=>point(q,sign*(d+dx),shoulder(q,sign,d)+h+.115*Math.sin(.72*q.s+d));
-  const shape=[[-.53,-.53],[-.64,.66],[-.39,.91],[.42,.95],[.61,.73],[.56,-.54]];
-  const col=[0x44622e,0x92ad58,0xa6b96a,0x708b43,0x40592a];
-  for(let i=0;i<5;i++){
-    const l=shape[i],r=shape[i+1];
-    batch.quad(edge(a,...l),edge(a,...r),edge(p,...r),edge(p,...l),col[i],[x,i*.29,x,(i+1)*.29,z,(i+1)*.29,z,i*.29]);
+// Low rounded crowns come from the trunk-free atlas row. Their bases follow
+// the actual hill, leaving irregular gaps of exposed soil and embedded rock.
+function teaShrub(batch,p,side,d,rng){
+  const [x,y,z]=point(p,side*d,shoulder(p,side,d)-.28);
+  const radius=.84+rng()*.54,h=1.06+rng()*.61,a=rng()*TAU;
+  const cell=Math.floor(rng()*8),u=(cell+.02)/8,U=(cell+.98)/8;
+  const color=rng()>.43?0xc9e19c:0xe1ecaa;
+  for(let i=0;i<2;i++){
+    const dx=radius*Math.cos(a+i*1.57),dz=radius*Math.sin(a+i*1.57);
+    batch.quad([x-dx,y,z-dz],[x+dx,y,z+dz],[x+dx,y+h,z+dz],[x-dx,y+h,z-dz],
+      color,[u,.171,U,.171,U,.329,u,.329]);
   }
 }
 function outcrop(){
@@ -114,6 +133,64 @@ function warnings(posts,p,side){
     const q=(x,y)=>panel(x*side,y,facing*.037);
     posts.quad(q(.35,1.93),q(.085,1.93),q(-.349,1.562),q(-.065,1.562),0x131919);
     posts.quad(q(-.349,1.562),q(-.065,1.562),q(.35,1.194),q(.085,1.194),0x131919);
+  }
+}
+// Roadside plates are baked into the same geometry as the guardrails. The
+// sign on the reverse approach has its own position and opposite handedness.
+function hairpinPlate(batch,p){
+  const {distance,dir}=p.marker;
+  const d=(HALF+.68)*dir,turn=p.hairpin.side*dir;
+  const front=(x,y)=>[p.x+p.rx*(d+x*dir)-p.rz*.057*dir,p.y+y,
+    p.z+p.rz*(d+x*dir)+p.rx*.057*dir];
+  const ink=0x172326,amber=0xffbe34;
+  batch.box(0x87958f,...point(p,d,1.13),.078,2.24,.101,p.a);
+  batch.box(ink,...point(p,d,1.955),1.25,1.79,.083,p.a);
+  const at=(x,y)=>front(x*turn,y);
+  batch.quad(at(-.58,1.65),at(.58,1.65),at(.58,2.79),at(-.58,2.79),amber);
+  const mark=(x,y)=>[p.x+p.rx*(d+x*dir*turn)-p.rz*.066*dir,p.y+y,
+    p.z+p.rz*(d+x*dir*turn)+p.rx*.066*dir];
+  const arc=(i,r)=>mark(-r*Math.cos(i*Math.PI/12),2.27+r*Math.sin(i*Math.PI/12));
+  for(let i=0;i<12;i++)batch.quad(arc(i,.39),arc(i+1,.39),arc(i+1,.23),arc(i,.23),ink);
+  batch.quad(mark(-.39,1.79),mark(-.23,1.79),arc(0,.23),arc(0,.39),ink);
+  batch.quad(mark(.23,2.06),mark(.39,2.06),arc(12,.39),arc(12,.23),ink);
+  batch.quad(mark(.11,2.07),mark(.51,2.07),mark(.31,1.78),mark(.31,1.78),ink);
+  const bar=(x,y,w,h)=>batch.quad(front(x,y),front(x+w,y),front(x+w,y+h),front(x,y+h),0xfff6dd);
+  for(const x of [-.445,-.105]){
+    if(x<-.3&&distance===40){
+      bar(x,1.34,.053,.197);bar(x,1.33,.243,.052);bar(x+.19,1.15,.054,.393);
+    }else{
+      bar(x,1.15,.053,.393);bar(x+.19,1.15,.053,.393);
+      bar(x,1.15,.243,.052);bar(x,1.491,.243,.052);
+      if(x<-.3)bar(x,1.329,.243,.052);
+    }
+  }
+  bar(.213,1.31,.229,.045);
+  for(let i=0;i<3;i++)bar(.213+i*.092,1.15,.045,.164);
+}
+// Rubber is part of the asphalt mesh itself, so it follows the camber and
+// never fights the elevation of the painted lines. No additional draw pass.
+const bands=[-1.15,-.88,-.78,-.7,-.59,-.37,.37,.59,.7,.78,.88,1.15];
+const shading=[0,.48,.91,.84,.56,0,0,.56,.84,.91,.48,0];
+function asphaltPanel(mesh,a,b){
+  const half=HALF+.164,uvA=.125*a.s,uvB=.125*b.s;
+  if(!a.rubber||!b.rubber){
+    strip(mesh,a,b,-half,half,0,0xffffff,[0,uvA,1,uvA,1,uvB,0,uvB]);
+    return;
+  }
+  const first=mesh.pos.length/3;
+  for(const p of [a,b]){
+    const {centre,fade}=p.rubber;
+    for(let i=-1;i<=bands.length;i++){
+      const x=i===-1?-half:i===bands.length?half:centre+bands[i];
+      const gray=1-(shading[i]||0)*fade;
+      mesh.pos.push(p.x+p.rx*x,p.y,p.z+p.rz*x);
+      mesh.coords.push(.5+x/(2*half),p.s*.125);
+      mesh.colors.push(gray,gray,gray);
+    }
+  }
+  for(let i=0;i<bands.length+1;i++){
+    const l=first+i,r=l+bands.length+2;
+    mesh.indices.push(l,l+1,r+1,l,r+1,r);
   }
 }
 function gate(posts,banner,p){
@@ -152,11 +229,12 @@ function railing(b,a,p,sign){
   sideStrip(-.043,.047,.78,.784,0xa1acaa);
   if(a.s%4===0)b.box(0x8e9698,...point(a,side+sign*.118,.395),.111,.88,.136,a.a);
   if(a.s%8===0)b.box(0xf29d37,...point(a,side,.667),.137,.119,.133,a.a);
-  if(a.s%10===0&&a.k*sign<-.016)warnings(b,a,sign);
+  if(!a.marker&&a.s%10===0&&a.k*sign<-.016)warnings(b,a,sign);
 }
 
 export function pass(scene,track){
   const root=new T.Group(),sky=ridges(scene);
+  sky.traverse(o=>o.layers.enable(8));
   scene.add(root);
   const lane=tar();
   const title=canvasMap(1024,100,ctx=>{
@@ -173,7 +251,6 @@ export function pass(scene,track){
     hardware:paint({metalness:.085,roughness:.69}),
     banner:new T.MeshBasicMaterial({map:title,side:T.DoubleSide}),
     soil:paint({map:tiles.grass||null}),
-    tea:paint({map:tiles.moss||tiles.grass||null}),
     trees:new T.MeshBasicMaterial({map:tiles['forest-crowns']||null,side:T.DoubleSide,alphaTest:.26,
       vertexColors:true,alphaToCoverage:true}),
     stones:new T.MeshStandardMaterial({map:tiles.rock||null,normalMap:tiles['rock-n']||null,
@@ -183,13 +260,15 @@ export function pass(scene,track){
   function build(id){
     const group=new T.Group(),rng=random(id*1223+5011);
     const asphalt=new Batch(),hard=new Batch(),banner=new Batch(),soil=new Batch(),leaves=new Batch();
-    const rocks=[],tea=new Batch();
+    const rocks=[];
     const start=id*length,end=Math.min(start+length,track.length);
     const name=group.name='黄旗尖·'+start+'m·';
+    for(const side of [-1,1])ground(soil,track.rows,start,end,side);
     for(let s=start;s<end;s+=STEP){
       const a=track.rows[s/STEP],p=track.rows[s/STEP+1];
-      strip(asphalt,a,p,-HALF-.164,HALF+.164,0,0xffffff,[0,s*.125,1,s*.125,1,p.s*.125,0,p.s*.125]);
+      asphaltPanel(asphalt,a,p);
       markings(hard,a,p);
+      if(a.marker)hairpinPlate(hard,a);
       const launch=s===GRID+12||s===track.length-GRID-12;
       if(launch||s%500===0&&s>76&&s<track.length-76)gate(hard,banner,a);
       if(launch)for(let i=0;i<22;i++)for(let j=0;j<2;j++){
@@ -198,20 +277,19 @@ export function pass(scene,track){
       }
       for(const side of [-1,1]){
         railing(hard,a,p,side);
-        ground(soil,a,p,side,HALF+.096,8,0x958663);
-        ground(soil,a,p,side,8,14,0x598f42);
-        ground(soil,a,p,side,14,21,0x498743);
-        ground(soil,a,p,side,21,27,0x4e8251);
         // Below the tree line the exposed bank falls away to the valley.
         soil.quad(point(a,side*27,shoulder(a,side,27)),point(p,side*27,shoulder(p,side,27)),
           point(p,side*28,-87),point(a,side*28,-87),0x68784e);
         const garden=(s<60||s>track.length-120||Math.sin(s*.018+1.35)>.54)&&-a.rz*side>.28;
-        if(garden)for(let d=7.8;d<16;d+=1.89)teaRow(tea,a,p,side,d);
-        if(!garden&&s%4===0&&rng()>.17)tree(leaves,a,side*(10.12+rng()*2.4),8.1+rng()*7,rng);
+        if(garden)for(let j=0;j<4;j++){
+          const d=7.66+j*2.18+.42*Math.sin(s*.18+j)+rng()*.57;
+          if(rng()>.18)teaShrub(leaves,a,side,d,rng);
+        }
+        if(s%4===0&&rng()>(garden?.68:.17))tree(leaves,a,side*(10.12+rng()*2.4),8.1+rng()*7,rng);
         if(s%4===2)tree(leaves,a,side*(17+rng()*5),12+rng()*8,rng);
         if(!garden&&rng()<.79)tree(leaves,a,side*(7.57+rng()*1.34),1.75+rng()*2.36,rng);
-        if(!garden&&-a.rz*side>.21&&rng()>.23){
-          const d=8.34+rng()*2.47,scale=.66+rng()*1.8;
+        if(-a.rz*side>.21&&rng()>(garden?.54:.23)){
+          const d=8.34+rng()*2.47,scale=.66+rng()*(garden?1.13:1.8);
           rocks.push({p:point(a,side*d,shoulder(a,side,d)-.57),a:a.a,w:Math.min(scale,d-6.6),h:scale*(1.43+rng()*1.61),l:scale*1.57});
           const e=6.6+rng()*.68;
           rocks.push({p:point(a,side*e,shoulder(a,side,e)-.23),a:a.a,w:.31+rng()*.3,h:.37+rng()*.63,l:.64+rng()*.5});
@@ -230,7 +308,6 @@ export function pass(scene,track){
     }
     asphalt.add(group,mats.asphalt,name+'路面').receiveShadow=true;
     if(banner.pos.length)banner.add(group,mats.banner,name+'拱门');
-    if(tea.pos.length)tea.add(group,mats.tea,name+'茶垄').receiveShadow=true;
     const hardware=hard.add(group,mats.hardware,name+'护栏与道钉');
     hardware.castShadow=true;hardware.receiveShadow=true;
     soil.add(group,mats.soil,name+'山坡').receiveShadow=true;
@@ -252,7 +329,15 @@ export function pass(scene,track){
     }
     for(let i=first;i<=last;i++)if(!segments.has(i))build(i);
   }
-  return {move,dispose(){
+  // Use only the current and immediately adjacent road for the small
+  // convex mirrors. The principal camera retains all six road sections.
+  function mirrors(){
+    for(const [id,chunk] of segments){
+      const near=Math.abs(head-id)<=1;
+      for(const o of chunk.children)near?o.layers.enable(8):o.layers.disable(8);
+    }
+  }
+  return {move,mirrors,dispose(){
     removeMeshes(root);removeMeshes(sky,true);
     for(const mat of Object.values(mats))mat.dispose();
     lane.dispose();title.dispose();segments.clear();

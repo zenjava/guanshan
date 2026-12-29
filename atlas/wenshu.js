@@ -12,7 +12,7 @@ import {regalia,aureole} from './wenshu-crown.js';
 import {lionSeat} from './wenshu-lion.js';
 import {hands} from './wenshu-ruyi.js';
 
-function robe(k,detail){
+export function robe(k,detail,seated=false){
   const n=detail?82:22;
   const line=(fn,r,c,steps=24)=>stroke(k,span(steps,fn),r,c,detail?6:4,steps);
   const torso=profile([
@@ -36,14 +36,37 @@ function robe(k,detail){
     const lobe=.49*sin(14*lean)+.315*sin(8*lean+.083*y)+.202*sin(22*lean-.046*y);
     const folds=skirt*(.59+.61*ruff)*lobe;
     const drape=(.27*sin(1.47*y+3.07*ax)+.219*cos(.717*y+4.8*ax))*S(y,46,55)*(1-S(y,67,73));
+    const abdomen=seated?S(y,46,57)*(1-S(y,58,68)):0;
     const step=1.45*S(az,.51,.91)*S(ax,-.05,.41)*(1-S(y,19,42));
-    const bump=folds+drape+off;
+    // Shallow neck rings are a relief on this casting, not a second
+    // surface intersecting the neck below the chin in grazing light.
+    const h=y+.207*az;
+    const neck=detail?S(h,76.71,77.28)*(1-S(h,79.29,80.07))*
+      (.123+.034*cos((h-76.86)*TAU*.972+.227*az)):0;
+    const bump=folds+drape*(seated?.27:1)+off+neck+abdomen*(.364+.469*az);
     return [x+(w+bump)*ax,y+.46*ruff*sin(7*a)+.377*skirt*ax,z+(d+bump)*az+step];
   };
-  k.sheet(n,detail?96:26,(u,v)=>surface(TAU*u,L(1.45,82.9,v)),(u,v,p)=>
-    tint(p[1]>74?g.skin:p[1]>52?g.silk:g.robe,.914+.073*cos(8*PI*u)+.074*sin(4.1*v)));
+  // Wrap the last column onto the first so their normals also coincide.
+  // Spend the old overlay's sample budget on the three neck creases.
+  k.indexed((vertex,tri)=>{
+    const start=seated?47.7:1.45,body=detail?(seated?67:87):21,neck=detail?29:6;
+    for(let i=0;i<=body+neck;i++){
+      const y=i<=body?L(start,76.5,i/body):L(76.5,82.9,(i-body)/neck);
+      const v=(y-start)/(82.9-start);
+      for(let j=0;j<n;j++){
+        const u=j/n,a=TAU*u;
+        const c=tint(y>74?g.skin:y>52?g.silk:g.robe,.914+.073*cos(4*a)+.074*sin(4.1*v));
+        const p=vertex(surface(a,y),c,u,v);
+        if(i&&j===n-1)for(let k=0;k<n;k++){
+          const b=p-n+1+k,d=k===n-1?p-n+1:b+1;
+          tri(b-n,d-n,b);tri(b,d-n,d);
+        }
+      }
+    }
+  });
   // The visible underside of the garment and the feet close against
   // the top of the gold pedestal, even when viewed upwards from below.
+  if(!seated){
   k.sheet(n,1,(u,v)=>v?[0,2.9,0]:surface(TAU*u,1.45),g.old,true);
   for(const s of sides){
     const x=4.21*s,z=s===1?4.84:3.49;
@@ -53,19 +76,14 @@ function robe(k,detail){
       k.oval(x+s*(.68-a*1.87),r*.922+.04,z+3.64-.216*j,r,r*.916,r*1.45,g.skin,[0,s*.09,0],9);
     }
   }
+  }
   const circumference=(y,off,c,r,amp=0)=>line(t=>surface(TAU*t,y+amp*sin(TAU*t-.32),off),r,c,detail?89:22);
   for(const [y,off,r,c] of [[1.53,.03,.36,g.hem],[3.22,.05,.164,g.sun],[49.45,.25,.59,g.brass],
     [51.01,.3,.36,g.hem]]){
-    if(detail||r>.3)circumference(y,off,c,r,y>45&&y<56?.774:0);
+    if((!seated||y>40)&&(detail||r>.3))circumference(y,off,c,r,y>45&&y<56?.774:0);
   }
   // Shallow neck folds fade under the chin. The pleated collar sits up
   // against the neck behind the lobes and opens into a fan over the chest.
-  if(detail){
-    k.sheet(52,24,(u,v)=>{
-      const a=u*TAU,t=v*3+.05*cos(a),d=sin(v*PI);
-      return surface(a,76.842+3.084*v-.226*cos(a),-.068+.217*d+.041*cos(t*TAU));
-    },(u,v)=>tint(g.skin,.946+.061*cos(TAU*(3*v+.05*cos(u*TAU)))));
-  }
   function collar(a,v,edge=1){
     const drop=.5+.5*cos(a),wave=sin(v*PI);
     const pleat=detail?.12*cos(26*a+.78*wave)*wave:0;
@@ -87,6 +105,7 @@ function robe(k,detail){
   }
   const press=([x,y,z])=>[x*.88,y,z*.871];
   for(const s of sides){
+    if(!seated){
     // Two falling strips from the knot on the brocade belt.
     const fall=(u,v)=>{
       const a=s*(.076+.97*v+.105*sin(v*6.43)+.266*u);
@@ -103,11 +122,12 @@ function robe(k,detail){
     };
     k.sheet(detail?7:2,detail?77:18,strip,g.silk,true);
     if(detail)line(t=>strip(.92,t),.142,g.hem,76);
+    }
     // Collar curls over the shoulder, crossing behind the neck and
     // returning to the ribs; the rear section is complete for fly-bys.
     const mantle=(u,v)=>{
       const yaw=s*(1.41-.527*sin(v*PI*1.72)+.52*u);
-      const y=75.28-v*31.71+.99*u;
+      const y=75.28-v*(seated?25.02:31.71)+.99*u;
       return surface(yaw,y,.49+.265*sin(7.4*u+3.21*v));
     };
     cloth(k,detail?10:3,detail?39:12,mantle,press,g.silk,s===1,.06);

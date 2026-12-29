@@ -50,7 +50,7 @@ function createStage({canvas,environment,render,renderer},inspect){
         camera.fov=portrait?54:31;
         camera.setViewOffset(w,H,portrait?0:-(card?.right||w*.35)/2,
           portrait?H*.5-(card?.top||H*.44)*.5:0,w,H);
-      }else camera.fov=firstPerson?72:launching?40:portrait?60:48;
+      }else camera.fov=firstPerson?74:launching?40:portrait?60:48;
       camera.updateProjectionMatrix();
     }
     const at=(out,x,y,z)=>out.set(p.x+x*p.nx-z*p.nz,p.y+y,p.z+x*p.nz+z*p.nx);
@@ -58,11 +58,12 @@ function createStage({canvas,environment,render,renderer},inspect){
       at(camera.position,portrait?-7.75:-5.75,1.41,portrait?4.97:3.44);
       at(aim,0,1.08,.085);
     }else if(launching){
-      at(camera.position,1.63,2.19,7.9+.44*count);
+      at(camera.position,2.6,2.1,7.4+.44*count);
       at(aim,0,1.41,.01);
     }else if(firstPerson){
-      at(camera.position,0,2.27+.024*Math.sin(h.phase*6.28),.55);
-      at(aim,h.side*.55,1,12);
+      // Look between the ears, with the moving reins low in the frame.
+      at(camera.position,0,2.21+.018*Math.sin(h.phase*6.28),.22);
+      at(aim,h.side*.4,.68,8.4);
     }else{
       at(camera.position,h.side*-.31,3.27,-6.3);
       at(aim,h.side*.18,1.18,3.66);
@@ -72,7 +73,7 @@ function createStage({canvas,environment,render,renderer},inspect){
     for(const runner of heat.pack){
       const old=runner.p;
       if(preview)runner.p=show;
-      runners(runner,preview?rider:0);
+      runners(runner,preview?rider:0,firstPerson&&runner===h);
       runner.p=old;
     }
     render(camera,scene);

@@ -29,24 +29,35 @@ export function sweptTemple(k,{y,s,R,N,az},detail){
       tint(c.satin,.714+.243*v+.129*cos(158*Math.abs(2*u-1)-25*v)));
     if(!detail)continue;
     for(const sign of sides){
-      const band=t=>{
-        const w=t,bend=S(w,.422,.984);
-        const h=8.936-3.55*bend+.057*cos(w*12.56);
-        const radius=L(front,corner+.39,sin(a0*w*2)**2*.28+.72*S(w,.104,1))+.262;
+      const band=(w,row=0)=>{
+        const bend=S(w,.456,.988);
+        const h=9.026-3.391*bend+.057*cos(w*12.56)-row*.421;
+        const radius=L(front,corner+.244,sin(a0*w*2)**2*.28+.72*S(w,.116,1))+.163-.157*row;
         return pose(base+sign*a0*w,h,radius);
       };
-      stroke(k,span(25,band),s*.151,c.middle,6,25);
+      stroke(k,span(25,t=>band(t)),s*.152,c.middle,6,25);
       if(sign===1){
         // Meet the curved chain at the hairline on the shared lobe.
         const seam=base+a0,r=quad?8.477:5.52;
-        const drop=t=>pose(seam,5.442-3.506*t,L(corner+.65,r,S(t,0,.97))+.197*sin(t*PI));
-        stroke(k,span(12,drop),s*.077,c.satin,5,13);
-        for(const t of [.048,.629,.758,.898])k.oval(...drop(t),.206*s,.219*s,.21*s,c.highlight,0,7);
+        const drop=t=>pose(seam,5.682-3.755*t,L(corner+.403,r,S(t,0,.97))+.143*sin(t*PI));
+        stroke(k,span(12,drop),s*.089,c.satin,5,13);
+        for(const t of [.048,.58,.718,.856])k.oval(...drop(t),.206*s,.219*s,.21*s,c.highlight,0,7);
       }
-      const count=quad?23:25;
-      for(let z=0;z<count;z++){
-        const t=(z+.43)/count;
-        k.oval(...band(t),.239*s,.256*s,.247*s,c.highlight,0,7);
+      // H077. Two pearl rows follow the forehead and turn as a pair
+      // at the temples. The back halves sit inside the chased fillet.
+      const count=s>.8?24:17;
+      const rows=s>.8?2:1;
+      for(let row=0;row<rows;row++){
+        if(row)stroke(k,span(23,t=>band(t,row)),s*.118,c.middle,5,23);
+        for(let z=0;z<count;z++){
+          const t=(z+.5)/count,a=base+sign*a0*t;
+          const [x,h,b]=band(t,row),r=s*(row?.196:.214);
+          k.sheet(7,3,(u,v)=>{
+            const ang=TAU*u,phi=1.626-.5*PI*v;
+            const w=r*sin(phi)*sin(ang),d=r*cos(phi);
+            return [x+w*cos(a)+d*sin(a),h+r*sin(phi)*cos(ang),b-w*sin(a)+d*cos(a)];
+          },c.highlight,true);
+        }
       }
     }
   }

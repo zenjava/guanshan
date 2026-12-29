@@ -27,6 +27,10 @@ __STYLE__
   <canvas id="stage" tabindex="0" aria-label="可旋转的三维金身，拖动环视，滚轮或双指缩放"></canvas>
   <header>
     <div class="mast"><svg><use href="#lotus"/></svg><span>四山造像</span></div>
+    <div role="group" aria-label="造型选择" class="edition">
+      <button data-form="reference" aria-pressed="true">实景造型</button>
+      <button data-form="standing" aria-pressed="false">百米立像</button>
+    </div>
     <div class="utilities">
       <button id="compare" aria-label="四像对照" title="四像对照"><svg><use href="#grid"/></svg><span>四像对照</span></button>
       <button id="reading" aria-label="实拍与模型" title="实拍与模型"><svg><use href="#book"/></svg><span>实拍与模型</span></button>
@@ -70,6 +74,10 @@ __STYLE__
     <button data-portrait="jiuhua"><span>九华山</span><strong>地藏菩萨</strong></button>
     <button data-portrait="emei"><span>峨眉山</span><strong>十方普贤</strong></button>
     <div class="gridControls">
+      <div role="group" aria-label="造型选择" class="edition">
+        <button data-form="reference" aria-pressed="true">实景造型</button>
+        <button data-form="standing" aria-pressed="false">百米立像</button>
+      </div>
       <button id="whole" title="切换全身与面容">全身</button>
       <button id="rise" title="切换四像观察角度">仰视</button>
     </div>
@@ -84,7 +92,7 @@ __STYLE__
     <div id="photos"></div>
     <h3 id="basis">三维参考</h3>
     <div id="scans"></div>
-    <p id="how" class="foot">三份开放馆藏网格均采用 CC0。建模时提取面部和颅顶截面，再按实拍重塑。四座山上的实像各有尺度和姿势，这里统一为百米立像，莲座另计。</p>
+    <p id="how" class="foot">造像依据各山实拍手工建模。实景版保留坐立姿态，百米立像为游戏造型。</p>
   </dialog>
   <script>__VIEWER__</script>
 </body>

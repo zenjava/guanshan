@@ -1,6 +1,6 @@
 import {CARS} from './cars.js';
 import {GRID,TIME,score} from './handling.js';
-import {clamp} from './course.js';
+import {clamp,STEP} from './course.js';
 
 const style=`
 body.drifting main{visibility:hidden!important}
@@ -44,6 +44,12 @@ body.drifting main{visibility:hidden!important}
 #hq button[aria-pressed=true]{border-color:var(--amber);color:#ffde94;background:#f8b5421f}
 #hq .hq-way{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 16px}
 #hq .hq-way svg{width:24px;height:15px;fill:none;stroke:currentColor;stroke-width:2}
+#hq .hq-camera-choice{display:flex;align-items:center;justify-content:space-between;gap:9px;margin:0 0 14px}
+#hq .hq-camera-choice .hq-label{letter-spacing:.05em;white-space:nowrap}
+#hq .hq-lens{display:flex;gap:2px;background:#06141599;border-radius:9px;padding:3px}
+#hq .hq-lens button{font-size:13px;line-height:1.3;padding:7px 11px;background:none;border:1px solid transparent}
+#hq .hq-lens button[aria-pressed=true]{color:#192523;background:#ffd079}
+#hq .hq-actions [data-do=camera]{border-color:#fed69080}
 #hq .hq-primary{font-weight:650;letter-spacing:.1em;background:var(--amber);color:#292416;width:100%;padding:13px 9px;border:0;font-size:16px}
 #hq .hq-primary:hover{background:#ffdb8b}
 #hq .hq-tips{display:block;color:#d4ddcf;text-align:center;font-size:12px;margin:11px 0 0;letter-spacing:0}
@@ -95,6 +101,7 @@ body.drifting main{visibility:hidden!important}
   #hq kbd{display:none}
 }
 @media (max-height:730px) and (min-aspect-ratio:123/100){
+  #hq .hq-camera-choice{margin-bottom:9px}
   #hq .hq-card:not(.hq-modal){max-height:calc(100vh - 83px);overflow:auto;top:69px;transform:none;padding:13px}
   #hq .hq-cars button{padding:6px 9px}
   #hq .hq-cars b{font-size:16px}
@@ -126,6 +133,8 @@ body.drifting main{visibility:hidden!important}
   #hq .hq-clock strong{font-size:23px}
 }
 @media (max-aspect-ratio:123/100){
+  #hq .hq-camera-choice{margin-bottom:10px}
+  #hq .hq-lens button{padding:8px clamp(12px,4vw,22px)}
   #hq .hq-card:not(.hq-modal){top:auto;bottom:max(14px,env(safe-area-inset-bottom));left:50%;
     transform:translateX(-50%);width:min(94vw,480px);padding:12px;max-height:45vh;overflow:auto}
   #hq .hq-brand{top:5%}
@@ -167,6 +176,16 @@ body.drifting main{visibility:hidden!important}
   #hq .hq-route small{letter-spacing:0}
   #hq .hq-pads div{gap:4px}
 }
+@media(max-aspect-ratio:4/5) and (min-height:560px){
+  #hq.hq-pov .hq-speed{bottom:auto;top:calc(max(22px,env(safe-area-inset-top)) + 69px);
+    left:50%;transform:translateX(-50%);width:clamp(94px,30vw,148px);
+    padding:4px 7px 6px;background:#0d1b1db0;border:1px solid #f6f0d320;border-radius:10px;
+    text-align:center;white-space:normal;line-height:1.05}
+  #hq.hq-pov .hq-speed b{font-size:26px}
+  #hq.hq-pov .hq-speed i{font-size:11px}
+  #hq.hq-pov .hq-speed small{display:block;font-size:10px;letter-spacing:0;white-space:pre-line}
+  #hq.hq-pov .hq-speed .hq-meter{margin:3px 0}
+}
 `;
 
 const clock=s=>Math.floor(s/60).toString().padStart(2,'0')+':'+(s%60).toString().padStart(2,'0');
@@ -176,7 +195,7 @@ export function userInterface(track){
   root.setAttribute('aria-label','黄旗尖漂移赛车');
   root.innerHTML=`<style>${style}</style>
     <div class="hq-actions">
-      <button data-do="camera" title="切换第一人称和第三人称"><kbd>C</kbd><i>驾驶舱</i></button>
+      <button data-do="camera" aria-keyshortcuts="c" title="切换第一人称和第三人称"><kbd>C</kbd><i>第一人称</i></button>
       <button data-do="reset" title="回到路中央"><kbd>R</kbd>复位</button>
       <button data-do="pause"><kbd>P</kbd>暂停</button>
       <button data-do="volume" title="切换全局音效"></button>
@@ -194,6 +213,13 @@ export function userInterface(track){
         <div class="hq-way">
           <button data-dir="1"><svg viewBox="0 0 24 15"><path d="M1 13 21 2m-8 0h8v8"/></svg>上山</button>
           <button data-dir="-1"><svg viewBox="0 0 24 15"><path d="M1 2 21 13m-8 0h8V5"/></svg>下山</button>
+        </div>
+        <div class="hq-camera-choice">
+          <span class="hq-label">比赛视角</span>
+          <div class="hq-lens" role="group" aria-label="比赛视角">
+            <button data-do="chase" aria-pressed="true" title="从车后跟随，观察整车和弯道">第三人称</button>
+            <button data-do="cockpit" aria-pressed="false" title="从驾驶座观察仪表和后视镜">第一人称</button>
+          </div>
         </div>
         <button class="hq-primary" data-do="start">开始比赛　→</button>
         <small class="hq-tips">5 分钟内跑得越远、漂移越久，得分越高</small>
@@ -233,7 +259,8 @@ export function userInterface(track){
   const timer=el('.hq-clock strong'),bar=el('.hq-clock i'),points=el('.hq-clock small');
   const path=el('#hq-trace'),lane=el('#hq-lane'),cursor=el('#hq-cursor');
   const arrow=el('.hq-caption strong'),route=el('.hq-caption small'),feedback=el('.hq-feedback');
-  const counter=el('.hq-count'),q={};
+  const counter=el('.hq-count'),cameraLabel=button('camera').querySelector('i');
+  let cockpit;
   function select(r,high){
     root.querySelectorAll('[data-car]').forEach(b=>b.setAttribute('aria-pressed',CARS[+b.dataset.car]===r.car));
     root.querySelectorAll('[data-dir]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.dir===r.dir));
@@ -259,28 +286,57 @@ export function userInterface(track){
     }else root.focus({preventScroll:true});
   }
   function draw(r,state,count,first,hint){
+    if(first!==cockpit){
+      cockpit=first;root.classList.toggle('hq-pov',first);
+      button('chase').setAttribute('aria-pressed',!first);
+      button('cockpit').setAttribute('aria-pressed',first);
+      const other=first?'第三人称':'第一人称';
+      cameraLabel.textContent=other;
+      button('camera').title='切换到'+other+'（C）';
+      button('camera').setAttribute('aria-label','切换到'+other);
+    }
     if(state==='garage')return;
     const sec=Math.ceil(r.timeLeft);
     timer.textContent=clock(sec);timer.style.color=sec<=15?'#ffc56a':'';
     bar.style.transform='scaleX('+r.timeLeft/TIME+')';points.textContent=score(r)+' 分';
     speed.textContent=Math.round(r.speed*3.6);rpm.style.transform='scaleX('+clamp(r.rpm/r.car.redline,0,1)+')';
-    detail.textContent=r.gear+' 挡　'+Math.round(r.rpm)+' RPM　'+((r.s-GRID)/1000).toFixed(2)+' km';
+    detail.textContent=r.gear+' 挡　'+Math.round(r.rpm)+' RPM'+(first?'\n':'　')+((r.s-GRID)/1000).toFixed(2)+' km';
     counter.textContent=state==='count'?Math.ceil(count):state==='race'&&r.elapsed<.62?'出发':'';
-    button('camera').querySelector('i').textContent=first?'追车':'驾驶舱';
     feedback.textContent=hint||(r.hit>.08?'擦碰护栏 −20':r.drifting?'漂移 ×'+r.bonus+'　'+Math.round(Math.abs(r.slip)*180/Math.PI)+'°':'');
-    const p=r.pose;
+    const p=r.pose,idx=Math.round(p.s/STEP),rows=track.rows,hairpin=rows[idx].hairpin;
     let poly='',nearest=0,dir=0,radius=0;
-    for(let i=-12;i<=130;i+=2){
-      track.sample(r.s+i,r.dir,q);
+    // Read the prepared centreline directly. A 4 m chord deviates by less
+    // than a tenth of one SVG unit on the tightest bend.
+    for(let j=-3;j<=33;j++){
+      const q=rows[idx+j*r.dir*2];
+      if(!q)continue;
+      const i=(q.s-p.s)*r.dir;
       const x=(q.x-p.x)*p.rx+(q.z-p.z)*p.rz,z=(q.x-p.x)*p.rz-(q.z-p.z)*p.rx;
       poly+=(poly?'L':'M')+(76+x).toFixed(1)+' '+(104-z).toFixed(1);
       if(i>=0&&i<98&&Math.abs(q.k)>.018){
-        if(!dir){nearest=i;dir=Math.sign(q.k)}
-        if(Math.sign(q.k)===dir&&i-nearest<35)radius=Math.max(radius,Math.abs(q.k));
+        if(!dir){nearest=Math.round(i);dir=Math.sign(q.k)*r.dir}
+        if(Math.sign(q.k)*r.dir===dir&&i-nearest<35)radius=Math.max(radius,Math.abs(q.k));
       }
     }
     path.setAttribute('d',poly);lane.setAttribute('d',poly);
     cursor.setAttribute('transform','translate('+r.offset+' 0) rotate('+(r.heading+r.slip)*57.3+' 76 104)');
+    if(hairpin){
+      const distance=r.dir>0?hairpin.enter-p.s:p.s-hairpin.end;
+      const far=r.dir>0?hairpin.end-p.s:p.s-hairpin.enter;
+      if(far>=0&&distance<=125){
+        const side=hairpin.side*r.dir;
+        // Keep an immediately preceding S-bend visible until it unwinds.
+        if(distance<42||!dir||dir===side||nearest>30){
+          const target=hairpin.speed;
+          const brake=r.speed*3.6>target+4&&
+            r.speed*r.speed>(target/3.6)**2+14*Math.max(0,distance-r.speed*.6);
+          arrow.textContent=(side>0?'右':'左')+'发卡弯';
+          arrow.style.color=brake?'#ff906b':'';
+          route.textContent=(brake?'减速':distance>0?Math.ceil(distance)+' m':'弯中')+' · '+target+' km/h';
+          return;
+        }
+      }
+    }
     const suggested=Math.round(3.6*Math.sqrt(9.4/Math.max(.003,radius)));
     const slow=radius&&r.speed*3.6>suggested+7&&r.speed*r.speed>(suggested/3.6)**2+15*nearest;
     arrow.textContent=dir?(dir>0?'右':'左')+(radius>.026?'急弯':'弯')+(nearest>1?' '+nearest+' m':''):'前方缓弯';

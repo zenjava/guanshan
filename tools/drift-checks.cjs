@@ -5,9 +5,11 @@ module.exports=function installDriftChecks(){
   const result=document.createElement('div');
   result.style.whiteSpace='pre-wrap';
   result.id='drift-results';result.setAttribute('aria-live','polite');document.body.append(result);
+  let sequence=0;
   const bind=(label,fn)=>{
     const b=document.createElement('button');b.textContent=label;
     b.onclick=()=>{
+      const id=++sequence;
       const w=frame.contentWindow,d=frame.contentDocument;
       const demand=(ok,msg)=>{if(!ok)throw Error(msg)};
       const query=s=>d.querySelector(s),state=()=>w.villageStatus()?.drift;
@@ -38,7 +40,25 @@ module.exports=function installDriftChecks(){
         demand(state()?.active&&w.location.hash==='#drift','未进入黄旗尖 '+(state()?.error||''));
         if(state().phase==='race'||state().phase==='count')click('pause');
         if(state().phase!=='garage')click('garage');
-        fn({w,d,demand,query,click,state,step,key,touch,snap});
+        const onPresented=fn({w,d,demand,query,click,state,step,key,touch,snap});
+        if(onPresented){
+          // Read the mirrors after the scene pass. Reuse only the frames
+          // already budgeted by the extension, holding the same physics tick.
+          result.textContent=label+'取景中';
+          let remaining=6;
+          const present=()=>{
+            if(sequence!==id)return;
+            try{
+              demand(!w.sceneErrors?.length,'运行出错 '+JSON.stringify(w.sceneErrors));
+              if(!w.resting&&--remaining>0){
+                step(0);w.requestAnimationFrame(present);return;
+              }
+              result.textContent=label+'通过\n'+JSON.stringify(onPresented(state()));
+            }catch(e){result.textContent=label+'失败 '+e.message}
+          };
+          w.requestAnimationFrame(present);
+          return;
+        }
         demand(!w.sceneErrors?.length,'运行出错 '+JSON.stringify(w.sceneErrors));
         result.textContent=label+'通过\n'+JSON.stringify(summaries);
       }catch(e){
@@ -106,6 +126,56 @@ module.exports=function installDriftChecks(){
       click('start');if((state().camera==='cockpit')!==first)key('KeyC');
       key('KeyW');step(5.3);key('KeyA');key('Space');step(.38);snap('起漂');
       key('KeyW',false);key('KeyA',false);key('Space',false);
+    });
+  }
+  // Locate the first downhill switchback by its actual HUD, including
+  // direction and advisory speed. Never move the vehicle by writing a pose.
+  for(const cue of ['直道','入弯','出弯','漂移','复位','追车']){
+    bind('镜面'+cue,({query,click,state,key,step,demand})=>{
+      query('#hq [data-dir="-1"]').click();query('#hq [data-car="1"]').click();
+      click('start');if(state().camera!=='cockpit')key('KeyC');
+      const caption=query('#hq .hq-caption strong'),distance=query('#hq .hq-caption small');
+      key('KeyW');
+      try{
+        if(cue==='入弯'||cue==='出弯'){
+          let p=step(4.42),entered=false,reached=false;
+          for(let i=0;i<240&&p.phase==='race';i++){
+            const hairpin=caption.textContent.includes('发卡弯');
+            const inside=hairpin&&distance.textContent.startsWith('弯中');
+            const marker=Number(/^([0-9]+) m/.exec(distance.textContent)?.[1]);
+            if(cue==='入弯'?hairpin&&(inside||marker<=18):entered&&!hairpin){
+              reached=true;break;
+            }
+            entered=entered||inside;
+            const gas=p.speed<38,brake=p.speed>48;
+            if(p.controls.gas!==gas)key('KeyW',gas);
+            if(p.controls.brake!==brake)key('KeyS',brake);
+            p=step(.5);
+          }
+          demand(reached,'没有抵达首个发卡弯'+cue+'机位');
+        }else if(cue==='直道'){
+          // The start arch is 12 m past the line. Leave space for the
+          // horizontal beam to enter the narrow mirror's vertical field.
+          const p=step(6.18);
+          demand(p.distance>37&&p.distance<64,'没有抵达拱门后方机位');
+        }else{
+          step(5.3);key('KeyA');key('Space');
+          const p=step(.38);
+          demand(p.drift&&Math.abs(p.angle)>12,'没有形成手刹侧滑');
+          if(cue==='复位')key('KeyR');
+          if(cue==='追车')key('KeyC');
+        }
+      }finally{
+        for(const code of ['KeyA','Space','KeyW','KeyS'])key(code,false);
+      }
+      return p=>{
+        demand(p.phase==='race'&&p.vehicle==='FD3S'&&p.direction==='down','赛车状态不符');
+        demand(p.camera===(cue==='追车'?'chase':'cockpit'),'视角不符');
+        if(cue==='复位')demand(!p.speed&&!p.lateral&&!p.angle,'复位异常');
+        return {camera:p.camera,distance:+p.distance.toFixed(2),angle:+p.angle.toFixed(2),
+          speed:+p.speed.toFixed(1),sign:caption.textContent+' '+distance.textContent,
+          mirrors:p.mirrors??null};
+      };
     });
   }
 };
