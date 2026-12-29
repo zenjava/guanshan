@@ -12,7 +12,7 @@
   },
   "keywords": [],
   "author": "",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "description": "观山村番仔楼 · 可交互三维场景",
   "dependencies": {
     "@fontsource/ma-shan-zheng": "^6.0.0",

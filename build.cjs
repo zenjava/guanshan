@@ -47,7 +47,7 @@ fs.writeFileSync(
     .replace('/*SCRIPT*/', () => code.replace('__LUNAR_MAP__',()=>fs.readFileSync('assets/lroc_color_2k.jpg').toString('base64')).replaceAll('</script', '<\\/script')) +
     '\n<!--\n' +
     'Moon albedo — NASA Goddard Scientific Visualization Studio / Ernie Wright · NASA/GSFC/Arizona State University · https://science.nasa.gov/svs/cgi-moon-kit/\n'+
-    'Poly Haven — CC0 1.0 · https://polyhaven.com/license\n'+fs.readdirSync('assets').filter(n=>n.endsWith('.json')).map(n=>read('assets/'+n)).join('\n')+'\n'+read('node_modules/cannon-es/LICENSE')+'\n'+read('node_modules/three/LICENSE') +
+    'Poly Haven — CC0 1.0 · https://polyhaven.com/license\n'+fs.readdirSync('assets').filter(n=>n.endsWith('.json')).map(n=>read('assets/'+n)).join('\n')+'\n'+read('LICENSE')+'\n'+read('node_modules/cannon-es/LICENSE')+'\n'+read('node_modules/three/LICENSE') +
     read(font + '/LICENSE') +
     '\n-->',
 );

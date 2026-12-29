@@ -43,6 +43,7 @@ const html = `<!doctype html>
 <style>${style}</style></head>
 <body>${opening({controls,script})}</body></html>
 <!--
+${fs.readFileSync('LICENSE','utf8')}
 ${fs.readFileSync('node_modules/@fontsource/ma-shan-zheng/LICENSE','utf8')}
 -->`;
 fs.writeFileSync(process.argv[3] || 'intro.html',html);

@@ -1,5 +1,9 @@
 # 观山村番仔楼
 
+项目原创代码和随附文档使用 [MIT 许可证](./LICENSE)，版权所有 © 2026 zenjava。
+
+第三方内容沿用各自的许可和署名。马善政字体按 [SIL OFL 1.1](./intro/OFL.txt) 分发。可查阅[材质与环境](./assets/credits.json)、[山地和地形](./assets/geo-sources.json)、[林下植被](./assets/understory-sources.json)和[村落纹理](./assets/valley-sources.json)的来源记录。外部照片、音视频及链接内容的权利归各自权利人。独立 HTML 在文件末尾保留许可说明。
+
 使用 Node.js 20 或更高版本。先运行 `npm ci`，再运行 `npm run build`，最后用支持 WebGL 2 的浏览器打开 [index.html](./index.html)。构建同时生成 [小鸡](./chick/index.html)、[开场动画](./intro.html)和[四山造像](./statues.html)三个独立页面。生成页面可离线运行，原报道链接需要联网。
 
 公开仓库保留[照片出处](./photos.js)、[古厝资料](./tour-places.js)和[相机参数](./sculta/views.json)。44 张取景照片未随仓库分发。如有授权，按对应的照片键名把主相册放到 `photos/<键名>.jpg`，把院落照片放到 `photos/courts/<键名>.jpg`，重新构建即可启用实拍对照。无本地照片时保留场景视角、说明与来源链接。

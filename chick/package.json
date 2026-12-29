@@ -3,6 +3,7 @@
   "version": "2.2.0",
   "description": "气鼓鼓小鸡 3D · 毛绒牧场 · 108 关弹弓冒险",
   "private": true,
+  "license": "MIT",
   "scripts": {
     "build": "node build.cjs",
     "preview": "node tools/serve.cjs",

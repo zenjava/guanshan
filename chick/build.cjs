@@ -23,7 +23,7 @@ if(!process.argv.includes('--only-lab')){
   if(!fs.existsSync(to))execFileSync('cwebp',['-quiet','-q',name.startsWith('tall')?'85':'93','-m','3','art/'+name+'.png','-o',to]);
   return 'data:image/webp;base64,'+fs.readFileSync(to).toString('base64')
  });
- const license=['three','cannon-es'].map(lib=>lib+'\n'+read(path.join(path.dirname(require.resolve(lib)),'../LICENSE'))).join('\n\n');
+ const license=read('../LICENSE')+'\n'+['three','cannon-es'].map(lib=>lib+'\n'+read(path.join(path.dirname(require.resolve(lib)),'../LICENSE'))).join('\n\n');
  page=page.replace('/*licenses*/',()=>license);
  save('index.html',page);
 }

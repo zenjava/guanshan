@@ -6,6 +6,6 @@ const font='node_modules/@fontsource/ma-shan-zheng/';
 const js=require('esbuild').buildSync({entryPoints:[path.join(__dirname,'viewer.js')],bundle:true,minify:true,target:'es2020',write:false}).outputFiles[0].text;
 const content=read('page.html').replace('__INK__',()=>fs.readFileSync(font+'files/ma-shan-zheng-chinese-simplified-400-normal.woff2').toString('base64'))
   .replace('__STYLE__',()=>read('style.css')).replace('__VIEWER__',()=>js.replaceAll('__WORLD__',version).replaceAll('</script','<\\/script'))+
-  '\n<!--\n'+fs.readFileSync(font+'LICENSE','utf8')+'\n'+fs.readFileSync('node_modules/three/LICENSE','utf8')+'\n-->';
+  '\n<!--\n'+read('../LICENSE')+'\n'+fs.readFileSync(font+'LICENSE','utf8')+'\n'+fs.readFileSync('node_modules/three/LICENSE','utf8')+'\n-->';
 fs.writeFileSync(process.argv[3]||'statues.html',content);
 
