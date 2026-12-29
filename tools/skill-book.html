@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>观山武录 · 招式演练</title>
+<style>
+@font-face{font-family:Ink;src:url(data:font/woff2;base64,__FONT__) format('woff2')}
+:root{color-scheme:dark;--paper:#fcf0d1;--tarnish:#d9bb87;--teal:#84b3ac;--line:#9aac992e}
+*{box-sizing:border-box}
+body{background:radial-gradient(ellipse at 53% 33%,#12323a,#07151e 62%,#040c13);color:var(--paper);min-height:100svh;margin:0;display:grid;place-items:center;font:15px "Songti SC","STSong",serif}
+main{width:min(96vw,calc((100svh - 206px) * 16 / 9),1640px);min-width:min(96vw,780px);margin:10px auto 20px}
+header,nav,.identity,footer,.toolbar,.links{display:flex;align-items:center;gap:14px}
+header{justify-content:space-between;padding:9px 0 16px}
+h1{font:clamp(27px,2.3vw,38px) Ink,serif;letter-spacing:.1em;margin:0;white-space:nowrap}
+.seal{font:16px Ink,serif;writing-mode:vertical-rl;background:#923c2c;color:var(--paper);padding:5px 3px 5px 4px;outline:1px solid #ffdaa5;outline-offset:-3px;letter-spacing:1px}
+.count{color:#8caaa9;font-size:13px;letter-spacing:2px}
+button,select{font:inherit;color:var(--paper);background:none;border:none;padding:7px 11px;cursor:pointer;letter-spacing:.045em}
+button{white-space:nowrap}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #ffe8b7;outline-offset:3px}
+button:hover,button[aria-pressed=true]{color:#ffcf7d}
+button[aria-pressed=true]{text-decoration:underline;text-underline-offset:7px}
+select{background:#102931;border-radius:8px;border:1px solid #6985797a;min-width:139px}
+nav{gap:5px}
+nav button{font-size:21px;padding:8px}
+.scene{position:relative;isolation:isolate;border:1px solid #cca96755;border-radius:4px;box-shadow:0 20px 70px #0004;overflow:hidden}
+canvas{display:block;cursor:grab;touch-action:none;width:100%;aspect-ratio:16/9}
+canvas:active{cursor:grabbing}
+.title{position:absolute;left:4.2%;top:6.9%;pointer-events:none;filter:drop-shadow(0 2px 8px #061014)}
+h2{font:clamp(30px,4vw,65px) Ink,serif;margin:0;letter-spacing:.07em}
+#sub{color:#f6d39c;font-weight:500;letter-spacing:.16em;font-size:clamp(11px,1.125vw,17px);margin:8px 0 0 3px}
+#stage{position:absolute;right:4%;top:7%;font-size:13px;letter-spacing:.18em;color:#eec580}
+#cue{position:absolute;bottom:4.6%;left:4.2%;color:#ffe8bf;letter-spacing:.08em;font-size:14px;text-shadow:0 1px 5px #011315}
+#time{position:absolute;bottom:4.6%;right:4%;color:#e7dec7;font:14px ui-monospace,monospace}
+.timeline{position:relative;display:flex;align-items:center;margin-top:14px;height:20px}
+input{accent-color:#eec684;z-index:2;height:5px;flex:1;cursor:pointer;margin:0}
+#ticks{position:absolute;inset:0 7px;pointer-events:none}
+#ticks i{position:absolute;top:0;height:100%;border-left:1px solid #9bceb2}
+.toolbar{justify-content:space-between;padding:10px 0 18px;border-bottom:1px solid var(--line)}
+#play{border-radius:30px;background:#f2d59a;color:#071519;font-weight:600;min-width:79px;padding:9px 18px}
+#play:hover{background:#ffe6b3}
+#help{color:#acc3c0;font-size:13px;letter-spacing:.07em}
+footer{justify-content:space-between;padding-top:12px;font-size:14px;color:#bfc9be}
+#about{margin:0;line-height:1.7}
+output{color:#ffd395;font:12px system-ui}
+[hidden]{display:none!important}
+@media(max-width:800px),(max-height:570px){
+main{width:min(97vw,calc((100svh - 142px)*16 / 9));min-width:min(96vw,440px);margin:6px auto}
+nav,.links,.identity{gap:4px}
+header{padding:4px 0 9px;gap:5px}button,select{font-size:13px;padding:6px 7px}nav button{padding:3px}
+.count,#help{display:none}.toolbar{padding:6px 0 12px;gap:6px;flex-wrap:wrap}#play{padding:7px 9px;min-width:57px}
+h1{font-size:22px}.seal{font-size:11px}#cue,#stage,#time{font-size:11px}#sub{margin-top:3px}h2{font-size:26px}
+.timeline{margin-top:8px}footer{font-size:13px}select{min-width:115px;max-width:35vw}
+}
+@media(max-width:540px){.toolbar{justify-content:center}.toolbar .links{justify-content:center}.scene{border-radius:0}main{padding:4px}#sub{font-size:10px}.title{top:7%}.links{gap:7px}footer{padding:10px 5px}}
+@media(max-height:530px) and (orientation:landscape){footer{display:none}body{align-items:start}main{margin-top:0}}
+</style></head>
+<body>
+<main>
+<header>
+<div class="identity"><span class="seal">山河</span><h1>观山武录</h1><span class="count" id="count"></span></div>
+<nav aria-label="选择招式"><button id="prev" aria-label="上一招">‹</button><select id="choose" aria-label="选择招式"></select><button id="next" aria-label="下一招">›</button></nav>
+</header>
+<div class="scene">
+<canvas aria-label="三维招式演练，拖动旋转，滚轮缩放"></canvas>
+<div class="title"><h2></h2><div id="sub"></div></div><span id="stage"></span>
+<span id="cue"></span><span id="time"></span>
+</div>
+<div class="timeline"><input id="seek" type="range" min="0" step=".001" aria-label="招式时间"><div id="ticks"></div></div>
+<div class="toolbar">
+<div class="links"><button id="play">播放</button><button id="again">重放</button>
+<button data-speed="1">原速</button><button data-speed="0.25" aria-pressed="true">四倍慢放</button></div>
+<div class="links"><button id="camera">换角度</button><button id="centre">复位</button><button id="enemy" hidden>对手招式</button><button id="cycle" aria-pressed="false">连播</button></div>
+</div>
+<footer><p id="about"></p><span id="help">拖动环视 · 滚轮缩放</span></footer>
+<output></output>
+</main>
+<script>__DEMO__</script>
+</body>
+</html>

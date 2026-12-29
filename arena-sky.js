@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { coverDepth } from './arena-field.js';
 import { createSkyEffects } from './sky-combat-effects.js';
+import { sourceHeight, targetHeight } from './skills/accents.js';
 import { currentSkySkill, skyRemaining, useSkySkill, spellPulses, spellFactor } from './sky-skills.js';
 
 const V = () => new T.Vector3();
@@ -136,13 +137,14 @@ export function createArenaSky({ scene, camera, walker, terrain, mounted, red, a
   function launch(skill, first, origin) {
     const id = skill.id, spot = first.p.clone(), centre = chest(first);
     if (id === 'lei') {
+      const from = origin.clone().setY(origin.y - .9);
       if (first.practice) {
-        fx.spell(id,origin,spot,skill.delay);
+        fx.spell(id,from,spot,skill.delay);
         schedule(skill,skill.delay,()=>fx.burst(spot,skill.color,1.1));
         return;
       }
       const targets = chain(first,origin);
-      fx.spell(id,origin,spot,skill.delay,targets.slice(1).map(a => a.p));
+      fx.spell(id,from,spot,skill.delay,targets.slice(1).map(a => a.p));
       schedule(skill,skill.delay,() => {
         let previous = origin;
         for (const [i,a] of targets.entries()) {
@@ -174,10 +176,10 @@ export function createArenaSky({ scene, camera, walker, terrain, mounted, red, a
       end.copy(ray).addScaledVector(dir,length);
       end.y = terrain.ground(end.x,end.z);
     } else {
-      from.y -= id === 'yang' ? 1.38 : id === 'deng' ? 1.44 : id === 'nezha' ? .83 : 1.15;
+      from.y -= sourceHeight[id] ?? .9;
       if (linear && !skill.splash) {
         end.copy(ray).addScaledVector(dir,length);
-        end.y -= id === 'yang' ? 1.07 : .96;
+        end.y -= targetHeight[id] ?? .96;
       }
     }
     fx.spell(id,from,end,skill.delay);

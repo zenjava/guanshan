@@ -78,6 +78,12 @@ export const SKY_SKILLS = Object.freeze([
   },
 ].map(Object.freeze));
 
+// The duel fallback is never a learned book or a saved equipment slot.
+export const BREEZE_PALM = Object.freeze({
+  id: 'palm', name: '破风掌', color: '#80f9df', book: '', cooldown: 3,
+  damage: 26, radius: 1.7, delay: 0.22, description: '掌风远击，命中可打断近身攻击。',
+});
+
 // A traveller starts with both techniques. These have no NPC, no drop,
 // no book slot and no effect on the completion count for the fifteen teachers.
 export const PALM_ARTS = Object.freeze([
@@ -87,8 +93,8 @@ export const PALM_ARTS = Object.freeze([
     cooldown:5.6, damage:30, radius:3.24, delay:.86, pulses:2, interval:.31, ripple:5.16, core:1.46,
   },
   {
-    id:'xianglong', name:'降龙十八掌', master:'天生掌法', innate:true, color:'#69f4db',
-    description:'三叠掌劲，每叠六掌。青龙沿掌路穿行，追身贯击，最后一掌在落点爆开。',
+    id:'xianglong', name:'降龙十八掌', master:'天生掌法', innate:true, color:'#ffbb48',
+    description:'三叠掌劲，每叠六掌。金龙沿掌路穿行，追身贯击，最后一掌在落点爆开。',
     cooldown:6.4, damage:17, radius:1.38, delay:.51, pulses:3, interval:.425, linear:true, splash:3.58,
   },
 ].map(Object.freeze));

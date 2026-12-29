@@ -1,10 +1,9 @@
 import { Group, Matrix4, Vector3 } from 'three';
 import { createSkyEffects } from './sky-combat-effects.js';
+import { sourceHeight, targetHeight } from './skills/accents.js';
 
 // The island effects use a standing actor's feet as their origin. Here the
 // caller supplies an actual world-space hand, dragon muzzle or launch rail.
-const sourceLift = { rulai:1.15, xianglong:1.15, yang:1.38, nezha:.83, qiong:1.15, huang:1.15, deng:1.44 };
-const targetLift = { yang:1.07, nezha:.83, qiong:.96, huang:.96, deng:.82, lei:.96 };
 function lower(p, amount) {
   const result = p.clone();
   result.y -= amount;
@@ -43,7 +42,7 @@ export function outdoorEffects(scene, camera) {
   let spare = null;
   function launch(shot) {
     const group = spare?.group || new Group();
-    const view = spare?.view || {position:new Vector3(),matrixWorld:camera.matrixWorld};
+    const view = spare?.view || {position:new Vector3(),matrixWorld:new Matrix4()};
     const fx = spare?.fx || createSkyEffects(group, view);
     spare = null;
     const { skill, origin, initial, links } = shot;
@@ -68,11 +67,10 @@ export function outdoorEffects(scene, camera) {
       };
     }
     scene.add(group);
-    const from = lower(origin, sourceLift[id] ?? .9);
-    const to = lower(shot.end || initial, targetLift[id] ?? shot.foot);
-    const arcs = links?.slice(1).map(a => lower(a.point, .96)) || [];
+    const from = lower(origin, sourceHeight[id] ?? .9);
+    const to = lower(shot.end || initial, targetHeight[id] ?? shot.foot);
+    const arcs = links?.slice(1).map(a => lower(a.point, targetHeight.lei)) || [];
     fx.spell(id, from, to, skill.delay, arcs);
-    if (!skill.shield && !sourceLift[id]) fx.burst(lower(origin, .72), skill.color, .68);
     shot.frame = frame;
     if (!skill.shield) follow(frame, shot);
   }
@@ -90,6 +88,11 @@ export function outdoorEffects(scene, camera) {
       const delta=frame.shift.subVectors(shot.anchor,shot.startAnchor);
       frame.view.position.sub(delta);
     }
+    // The effect can stretch and shear while following a moving bird. Both
+    // its viewpoint and billboard axes must be in that same local frame.
+    frame.view.matrixWorld.copy(camera.matrixWorld).setPosition(frame.view.position)
+      .premultiply(frame.inverse.copy(frame.group.matrix).invert());
+    frame.view.position.setFromMatrixPosition(frame.view.matrixWorld);
     frame.fx.update(dt, null, shot.skill.shield ? shot.centre : null, shield);
   }
   function finish(shot) {

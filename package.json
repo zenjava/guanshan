@@ -7,7 +7,9 @@
     "prebuild": "node chick/build.cjs",
     "build": "node build.cjs",
     "postbuild": "node intro/preview.cjs && node portraits/build.cjs",
-    "export:statues": "node tools/export-statues.cjs",
+    "preview:dragon": "node tools/dragon-reel.cjs",
+    "preview:skills": "node tools/dragon-reel.cjs --book",
+    "export:statues": "node tools/export-statues.cjs && node tools/export-statues.cjs --reference",
     "frames": "node test.cjs frames"
   },
   "keywords": [],

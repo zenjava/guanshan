@@ -588,6 +588,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
         fire: red.attempts,
         shots: red.shots.length,
         art: [...count],
+        swordCue: arts?.current ?? null,
         ...(sky?.status ? { sky: { ...sky.status } } : {}),
         cooldown: [...cooldown],
         targets: red.people.map((a) => ({

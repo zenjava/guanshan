@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { awardSkyBook, getSkySkill, currentSkySkill, skyRemaining, useSkySkill, spellPulses, spellFactor } from './sky-skills.js';
+import { BREEZE_PALM as palm, awardSkyBook, getSkySkill, currentSkySkill, skyRemaining, useSkySkill, spellPulses, spellFactor } from './sky-skills.js';
 import { createSkyEffects } from './sky-combat-effects.js';
 
 const { sin, cos, atan2, hypot, min, max, PI } = Math;
@@ -15,10 +15,6 @@ const reduce = (t, dt) => max(0, t - dt);
 const sound = (name, index = 1) =>
   globalThis.window?.dispatchEvent(new CustomEvent('guanshan-duel', { detail: { name, index } }));
 const spellSound = (id) => id === 'lei' || id === 'ziya' || id === 'rulai' ? 3 : id === 'nezha' || id === 'xianglong' ? 2 : 1;
-const palm = Object.freeze({
-  id: 'palm', name: '破风掌', color: '#80f9df', book: '', cooldown: 3,
-  damage: 26, radius: 1.7, delay: 0.22, description: '掌风远击，命中可打断近身攻击。',
-});
 const styles = {
   ziya:  { hp: 160, reach: 2.7,  speed: 2.6, range: 6,   windup: 1.14, power: 19, hint: '金印将落，离开红圈' },
   yang:  { hp: 205, reach: 3.15, speed: 4.0, range: 4.8, windup: 0.86, power: 25, hint: '神光突刺，向侧面闪避' },
@@ -89,7 +85,7 @@ function contains(zone, p) {
 
 // Snapshot each dangerous area at the start of the tell. Neither the decal
 // nor its collision follows the challenger after they start dodging.
-function zonesFor(id, from, at, reach) {
+export function zonesFor(id, from, at, reach) {
   const h = heading(from, at), side = h + PI / 2, gap = distance(from, at);
   if (id === 'melee') return [{ kind: 'fan', origin: from, radius: reach, start: h - 1.21, sweep: 2.42 }];
   if (id === 'yang') return [line(from, ahead(from, h, gap + 1.43), 1.18)];
@@ -276,10 +272,14 @@ export function createSkyCombat({ scene, camera, player, opponent, onEnd, castPa
     }
     const at = foe.clone();
     const h=player.heading;
-    effects.spell(skill.id, hero, at, skill.delay);
+    // Keep linear visuals aligned with the full duel corridor, while
+    // preserving the actual centre of techniques with a second splash.
+    const corridor=ahead(hero,h,24);
+    const ranged=(skill.linear||skill.id==='yang')&&!skill.splash;
+    effects.spell(skill.id, hero, ranged?corridor:at, skill.delay);
     for(const pulse of spellPulses(skill)){
       let zone=circle(at,pulse.radius,pulse.inner);
-      if(pulse.linear)zone=line(hero.clone(),skill.id==='xianglong'?at.clone():ahead(hero,h,24),pulse.radius);
+      if(pulse.linear)zone=line(hero.clone(),skill.id==='xianglong'?at.clone():corridor.clone(),pulse.radius);
       if(pulse.cross){
         const axis=h+pulse.index*PI*.5;
         zone=line(ahead(at,axis,-5),ahead(at,axis,5),pulse.radius);
@@ -407,9 +407,8 @@ export function createSkyCombat({ scene, camera, player, opponent, onEnd, castPa
       sound('art', spellSound(a.id));
       const target = a.landing || a.at;
       if (a.id === 'lei') {
-        for (const zone of a.zones) effects.spell(a.id, a.from, zone.origin, s.warningTime);
-      } else if (a.id === 'yun') effects.vortex(a.zones[0], s.warningTime);
-      else effects.spell(a.id, a.from, target, s.warningTime, [], a.zones);
+        for (const zone of a.zones) effects.spell(a.id, a.from, zone.origin, s.warningTime, [], [zone]);
+      } else effects.spell(a.id, a.from, target, s.warningTime, [], a.zones);
     }
     if (a.landing && t > 0.51) {
       foe.lerpVectors(a.from, a.landing, T.MathUtils.smoothstep(t, 0.51, 0.74));
@@ -501,7 +500,10 @@ export function createSkyCombat({ scene, camera, player, opponent, onEnd, castPa
     else if (input.attack) attackBuffer = 0.19;
     if (input.dodge) dodgeBuffer = 0.13;
     const steps = Math.ceil(delta * 60);
-    for (let i = 0; i < steps; i++) step(delta / steps);
+    for (let i = 0; i < steps; i++) {
+      effects.substep(delta * (i + 1) / steps);
+      step(delta / steps);
+    }
     effects.update(delta, enemyAction?.released ? null : enemyAction, hero, s.shieldTime);
     if (result && finishTime >= 1.05) {
       active = false;

@@ -343,7 +343,7 @@ export function createOutdoorSkills({ scene, camera, walker, wildlife, birds, te
         pending:active.reduce((sum, a) => sum + a.pulses.length - a.next, 0),
         active:active.length,age:last?.age||0,pulses:last?.next||0,practice:!!last?.target.practice,
         effects:last?.frame?.fx.status||null,
-        swordActive:!!blades?.active,
+        swordActive:!!blades?.active,swordCue:blades?.current??null,
       };
     },
   };

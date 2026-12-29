@@ -1,9 +1,12 @@
+import slash from './skills/art/slash.js';
+import volley from './skills/art/volley.js';
+import heaven from './skills/art/heaven.js';
 import * as T from 'three';
 import { forge } from './jian.js';
+import { bladeCue, cueSnapshot, sampleCue } from './skills/timeline.js';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
-const { sin, cos, PI, pow, abs, max, min, hypot } = Math,
-  TAU = 2 * PI;
+const { sin, cos, PI, max, min, hypot } = Math;
 const ease = (n) => min(1, max(0, n));
 const smooth = (n) => {
   const x = ease(n);
@@ -17,8 +20,16 @@ const random = (i) => {
 const mist = [0.067, 0.47, 1],
   jade = [0.064, 1, 0.75],
   gold = [1, 0.535, 0.117],
+  amber = [1, 0.328, 0.052],
   white = [0.78, 1, 1];
 const intervals = [null, [0.21, 0.74], [0.58, 1.15], [0.96, 1.98]];
+
+// Stable, cast-relative phases. Replaying a paused strike must not move
+// the glints or change the direction of individual impact fragments.
+const seeds = Array.from({length:96},(_,i)=>{
+  const a=i*2.39996323;
+  return {x:sin(a),z:cos(a),u:random(i+3),v:random(i+101),w:random(i+211)};
+});
 
 // Use the original forged jian's actual facets, brass guard, incised fuller
 // and jade fittings. Merge the decorative surfaces for one instanced draw.
@@ -58,28 +69,37 @@ function bladeBatch(count) {
   const geometry = new T.BufferGeometry();
   for (const [name, array] of Object.entries({ position: positions, normal: normals, tint: tints }))
     geometry.setAttribute(name, new T.Float32BufferAttribute(array, 3));
+  const energy=new T.InstancedBufferAttribute(new Float32Array(count*3),3);
+  geometry.setAttribute('cue',energy.setUsage(T.DynamicDrawUsage));
   const material = new T.ShaderMaterial({
-    uniforms: { clock: { value: 0 } },
     transparent: true,
     depthWrite: false,
     toneMapped: false,
     vertexShader: `
       attribute vec3 tint;
-      uniform float clock;
+      attribute vec3 cue;
       varying vec3 shade;
+      varying float visibility;
       void main(){
         mat4 view=modelViewMatrix*instanceMatrix;
         vec3 n=normalize(mat3(view)*normal);
-        float rim=1.-abs(n.z);
-        float shine=pow(max(.0,dot(n,normalize(vec3(-.24,.44,.82)))),18.);
-        float glint=.5+.5*sin(position.z*2.78-clock*13.);
-        shade=tint*(.68+.40*n.y+.19*n.z+rim*rim)+vec3(.58,.82,1.)*(shine*.8+.78*pow(glint,12.));
-        gl_Position=projectionMatrix*view*vec4(position,1.);
+        vec4 p=view*vec4(position,1.);
+        float rim=1.-abs(dot(n,normalize(-p.xyz)));
+        float shine=pow(max(.0,dot(n,normalize(vec3(-.42,.55,.71)))),23.);
+        float glint=.5+.5*cos(position.z*1.76-cue.x);
+        float blade=smoothstep(-.91,-.61,position.z);
+        vec3 metal=tint*(.53+.29*n.y+.12*n.z+rim*rim*.55);
+        vec3 polish=mix(vec3(.53,.85,1.),vec3(1.,.86,.49),cue.z);
+        shade=metal*mix(vec3(1.),vec3(1.38,1.04,.63),cue.z*blade)
+          +polish*(shine*.60+pow(glint,10.)*blade*.84+.084*rim);
+        visibility=cue.y*smoothstep(.28,.86,-p.z);
+        gl_Position=projectionMatrix*p;
       }`,
     fragmentShader: `
       varying vec3 shade;
+      varying float visibility;
       void main(){
-        gl_FragColor=vec4(shade,.96);
+        gl_FragColor=vec4(shade,.98*visibility);
         #include <colorspace_fragment>
       }`,
   });
@@ -93,8 +113,8 @@ function bladeBatch(count) {
   return batch;
 }
 
-// Camera-facing ribbons, radial flares, sparks, and the ground formation
-// share a single dynamic stream. The glow is local, independent of bloom.
+// Camera-facing sparks and actual swept surfaces share a stream. A second
+// UV band stores the two long boundaries of a ribbon in world space.
 function auraBatch(capacity) {
   const geometry = new T.BufferGeometry(),
     indices = new Uint16Array(capacity * 3);
@@ -113,25 +133,48 @@ function auraBatch(capacity) {
     transparent: true,
     toneMapped: false,
     depthWrite: false,
-    blending: T.AdditiveBlending,
+    blending: T.CustomBlending,
+    blendSrc: T.OneFactor,
+    blendDst: T.OneMinusSrcAlphaFactor,
     side: T.DoubleSide,
     vertexShader: `
      attribute vec3 tint;
      varying vec3 energy;
      varying vec2 disc;
      void main(){
-       energy=tint;disc=uv;
-       gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+       vec4 p=modelViewMatrix*vec4(position,1.);
+       energy=tint*smoothstep(.31,1.19,-p.z);disc=uv;
+       gl_Position=projectionMatrix*p;
      }`,
     fragmentShader: `
      varying vec3 energy;
      varying vec2 disc;
      void main(){
-       float d2=dot(disc,disc);
-       float soft=max(0.,1.-sqrt(d2));
-       float glow=.41*soft*soft+exp(-d2*83.)*.33+exp(-d2*405.)*.85;
-       gl_FragColor=vec4(energy*glow,1.);
+       float peak=max(max(energy.r,energy.g),energy.b);
+       // Keep the emissive weight independent of the output color space.
+       // In particular sRGB conversion must not inflate dim trailing ends.
+       vec3 hue=energy/max(peak,.001);
+       float weight;
+       if(disc.y>1.5){
+         // A polished leading bevel, jade body and brush-like thinning tail.
+         // Faint extinction keeps the body visible against daylight and snow.
+         float s=disc.x,t=disc.y-2.;
+         float f=s*7.-t*1.42+.22*sin(16.*t+3.2*s);
+         float grain=.66+.19*sin(6.28*f)+.15*sin(13.3*f+5.*t);
+         float body=pow(max(0.,1.-s),1.6)*(.46+.54*grain);
+         float silk=exp(-s*s*95.);
+         float rim=exp(-s*s*1900.);
+         weight=min(.91,peak*(.49*body+.24*silk+.32*rim));
+         gl_FragColor=vec4(mix(hue,vec3(.85,1.,1.),rim*.61),weight*.78);
+       }else{
+         float d2=dot(disc,disc);
+         float soft=max(0.,1.-sqrt(d2));
+         float glow=.27*soft*soft+exp(-d2*82.)*.32+exp(-d2*338.)*.65;
+         weight=min(.97,peak*glow);
+         gl_FragColor=vec4(hue,weight*.54);
+       }
        #include <colorspace_fragment>
+       gl_FragColor.rgb*=weight;
      }`,
   });
   material.forceSinglePass = true;
@@ -216,6 +259,17 @@ function auraBatch(capacity) {
       if (i) link();
     }
   }
+  const inner=V(),outer=V();
+  function sweep(n,sample,c,s){
+    if(s<=.001||vertices+2*(n+1)>capacity)return;
+    for(let i=0;i<=n;i++){
+      const t=i/n;
+      const weight=s*sample(t,inner,outer);
+      put(inner.x,inner.y,inner.z,0,t+2,c,weight);
+      put(outer.x,outer.y,outer.z,1,t+2,c,weight*.61);
+      if(i)link();
+    }
+  }
   function close() {
     mesh.visible = used > 0;
     geometry.setDrawRange(0, used);
@@ -226,14 +280,14 @@ function auraBatch(capacity) {
       a.needsUpdate = true;
     }
   }
-  return { mesh, open, disc, line, stroke, close };
+  return { mesh, open, disc, line, stroke, sweep, close };
 }
 
 export function createSwordArts({ scene, camera }) {
   const root = new T.Group(),
     aura = auraBatch(24576),
     blades = bladeBatch(42);
-  const { disc, stroke, line } = aura;
+  const { disc, stroke, line, sweep } = aura;
   root.name = '仙剑 · 剑法';
   root.visible = false;
   root.add(blades, aura.mesh);
@@ -241,7 +295,6 @@ export function createSwordArts({ scene, camera }) {
   const A = V(),
     B = V(),
     C = V(),
-    D = V(),
     E = V(),
     F = V();
   const X = V(),
@@ -250,12 +303,12 @@ export function createSwordArts({ scene, camera }) {
     handle = V(),
     scale = V(),
     matrix = new T.Matrix4();
+  const energy=blades.geometry.getAttribute('cue');
   let casts = [],
-    clock = 0,
     used = 0,
     current = null;
-  function sword(tip, direction, size, roll, brightness = 1) {
-    if (size < 0.001 || used >= blades.instanceMatrix.count || direction.lengthSq() < 1e-9) return;
+  function sword(tip, direction, size, roll, brightness = 1, heat=0) {
+    if (brightness<.001||size < 0.001 || used >= blades.instanceMatrix.count || direction.lengthSq() < 1e-9) return;
     Z.copy(direction).normalize();
     Y.subVectors(camera.position, tip);
     X.crossVectors(Y, Z);
@@ -270,11 +323,12 @@ export function createSwordArts({ scene, camera }) {
         .addScaledVector(Z, -1.842 * size)
         .addScaledVector(Y, 0.04 * size),
     );
+    energy.setXYZ(used,current.t*16+roll*1.7,min(1,brightness*1.6),heat);
     blades.setMatrixAt(used++, matrix);
     handle.copy(tip).addScaledVector(Z, -2.65 * size);
-    line(handle, tip, 0.31 * size, jade, 0.21 * brightness, 0.97 * brightness);
-    disc(handle, 0.23 * size, gold, 0.67 * brightness);
-    disc(tip, 0.46 * size, white, brightness);
+    line(handle, tip, .34*size, heat>.5?gold:jade, .06*brightness, .31*brightness);
+    disc(handle,.21*size,gold,.47*brightness);
+    disc(tip,.32*size,white,.78*brightness);
   }
   function local(out, x, y, z) {
     const c = current;
@@ -284,351 +338,40 @@ export function createSwordArts({ scene, camera }) {
       c.origin.z - c.fx * x + c.fz * z,
     );
   }
-  function ring(centre, r, y, w, col, power, angle = 0, arc = TAU, n = 64) {
-    stroke(
-      n,
-      (t, v) => {
-        const a = angle + arc * t;
-        v.set(centre.x + cos(a) * r, centre.y + y, centre.z + sin(a) * r);
-      },
-      w,
-      col,
-      power,
-      arc === TAU ? 0 : 1,
-    );
-  }
-  function star(o, r, power) {
-    disc(o, r, white, power * 1.8);
-    disc(o, r * 2, jade, power * 0.7);
-    for (let i = 0; i < 4; i++) {
-      const dir = F.set(i < 2 ? 1 : 0, i < 2 ? 0 : 0.66, 0).applyQuaternion(camera.quaternion);
-      E.copy(o).addScaledVector(dir, r * 1.65 * (i % 2 ? -1 : 1));
-      line(o, E, 0.075 * r, gold, power * 2, 0);
+  // Use an anisotropic flare at the tip, not a full-screen flash. The
+  // splitting sparks move ballistically from the contact point and settle.
+  function flash(p,size,power,hue){
+    if(power<.001)return;
+    disc(p,size,white,power);
+    disc(p,size*1.73,hue,power*.44);
+    for(let i=0;i<4;i++){
+      F.set(i<2?1:0,i<2?0:.47,0).applyQuaternion(camera.quaternion);
+      E.copy(p).addScaledVector(F,(i%2?-1:1)*size*1.72);
+      line(p,E,.046*size,hue,power*.84,0);
     }
   }
-  function scatter(o, t, size = 1) {
-    if (t < 0 || t >= 1) return;
-    const f = 1 - t,
-      k = out(t);
-    star(o, size * (0.4 + 0.21 * k), f ** 5 * 2.7);
-    for (let i = 0; i < Math.round(38 * size); i++) {
-      const a = i * 2.39996,
-        b = random(i + 1),
-        r = (0.33 + 0.98 * random(i + 31)) * size;
-      const x = r * sin(a),
-        z = r * cos(a),
-        h = (b - 0.23) * size * 1.72;
-      const at = (p, u) => p.set(o.x + x * out(u), o.y + h * out(u) - u * u * 0.6 * size, o.z + z * out(u));
-      at(B, t);
-      at(C, max(0, t - 0.057));
-      const color = i % 3 === 0 ? jade : i % 2 === 0 ? gold : white;
-      line(C, B, (0.013 + b * 0.025) * size, color, 0.04 * f, f * 1.72);
-      if (i % 3 === 0) disc(B, 0.072 * size, color, f);
-    }
-  }
-  function slash(t) {
-    const len = current.distance,
-      k = ease((t - 0.025) / 0.185),
-      tail = ease((t - 0.21) / 0.32);
-    const fade = smooth(t / 0.068) * (1 - smooth(tail));
-    const front = len * (0.09 + 0.91 * k) + 0.91 * out(tail),
-      angle = 1.08 - smooth(t / 0.235) * 1.45;
-    const span = 1.58 + min(len * 0.26, 1.36);
-    if (fade > 0.001) {
-      // The leading silver edge rolls across a swept jade fan.
-      const wave = (j, u, v) => {
-        const a = (u - 0.5) * 2,
-          lag = j * (0.04 + 0.095 * (1 - a * a));
-        local(
-          v,
-          a * span,
-          1.04 + a * angle + 0.16 * (1 - a * a) - 0.038 * j + 0.052 * sin(a * 3 + j * 0.39),
-          front - a * a * span * 0.39 - lag,
-        );
-      };
-      for (let j = 0; j < 6; j++) {
-        stroke(
-          56,
-          (u, v) => wave(j, u, v),
-          j === 0 ? 0.124 : 0.32,
-          j === 0 ? white : j === 5 ? gold : j < 3 ? jade : mist,
-          fade * (j === 0 ? 2.75 : j === 5 ? 0.79 : 1.05 / (j + 1)),
-          1,
-        );
-      }
-      // Loose, oblique flecks trail the cut, breaking up the smooth edge.
-      for (let i = 0; i < 43; i++) {
-        const phase = (random(i + 14) + t * 2.12) % 1;
-        const u = 0.04 + 0.91 * ((random(i + 3) + 0.6 * t) % 1);
-        const offset = random(i + 28) * 0.13;
-        wave(0.6 + phase * 7, u, B);
-        B.y += phase * (random(i + 49) - 0.27) * 0.74;
-        C.copy(B);
-        C.x += current.fz * offset;
-        C.z -= current.fx * offset;
-        C.y += 0.039;
-        const light = fade * sin(u * PI) * sin(PI * phase);
-        line(B, C, 0.041, i % 3 ? jade : gold, light * 2, 0);
-        if (i % 2 === 0) disc(B, 0.088, gold, light);
-      }
-      for (let i = 0; i < 3; i++) {
-        stroke(
-          42,
-          (u, v) => {
-            wave(2 + i, u, v);
-            v.y += sin(u * PI) * (sin(u * 4.6 - 8.7 * t + i * 0.62) * 0.33 + 0.12);
-          },
-          i ? 0.045 : 0.185,
-          i === 1 ? gold : mist,
-          fade * (i ? 0.9 : 0.44),
-          1,
-        );
-      }
-      const draw = smooth(t / 0.215),
-        spin = (draw - 0.5) * 2.83;
-      local(A, -sin(spin) * 1.56, 1.3 - 0.58 * draw + 0.28 * cos(spin), 0.38 + 1.4 * cos(spin));
-      local(B, -0.28, 1.08, 0.23);
-      sword(A, C.subVectors(A, B), 0.49 * fade * (1 - smooth((t - 0.17) / 0.11)), spin * 0.62, 1.5);
-    }
-    A.copy(current.target);
-    A.y += 1.02;
-    scatter(A, (t - 0.21) / 0.48, 1.14);
-  }
-  function volley(t) {
-    const len = current.distance;
-    const bloom = out(t / 0.19) * (1 - smooth((t - 0.23) / 0.29));
-    if (bloom > 0.001) {
-      for (let j = 0; j < 3; j++) {
-        stroke(
-          64,
-          (u, p) => {
-            const a = (u - 0.5) * 3.65,
-              r = (1.48 + 0.69 * out(t / 0.14) + j * 0.14) * (1 + 0.073 * t);
-            local(p, r * sin(a), 1.45 + 0.87 * r * cos(a), -0.42 * cos(a) + 0.38 + 0.27 * j);
-          },
-          j === 1 ? 0.058 : 0.18,
-          j === 1 ? gold : mist,
-          bloom * (j === 1 ? 1.16 : 0.51),
-          1,
-        );
-      }
-      for (let j = 0; j < 24; j++) {
-        const a = (j / 23 - 0.5) * 3.56 + 0.27 * t,
-          r = 2.49 + 0.16 * sin(4 * a + 3 * t);
-        local(A, r * sin(a), 1.45 + 0.87 * r * cos(a), -0.42 * cos(a) + 0.52);
-        disc(A, j % 4 ? 0.072 : 0.15, j % 4 ? white : gold, bloom * 1.24);
-      }
-    }
-    for (let i = -3; i <= 3; i++) {
-      const n = abs(i),
-        a = i * 0.491,
-        open = out((t - n * 0.014) / 0.147),
-        delay = 0.172 + n * 0.018;
-      const duration = 0.408 + 0.004 * i - n * 0.01,
-        k = ease((t - delay) / duration);
-      if (open <= 0 || k >= 1) continue;
-      const x = sin(a) * 2.17 * open,
-        y = 1.47 + cos(a) * 1.79 * open,
-        z = -0.43 * cos(a) + 0.42;
-      const path = (p, u) => {
-        const h = sin(u * PI),
-          dist = u * u * 0.54 + u * 0.46;
-        return local(
-          p,
-          x * (1 - u) + h * (x * 0.84 + 0.22 * sin(i * 6.4)) + 0.063 * i * u,
-          y * (1 - u) + (1.04 + 0.092 * sin(i * 4)) * u + h * (0.76 + 0.094 * min(len, 16) - 0.25 * n),
-          z + (len - z) * dist,
-        );
-      };
-      path(A, k);
-      path(B, k + 0.002);
-      C.subVectors(B, A).normalize();
-      D.set(current.fz * sin(a) * 0.46, 0.95, -current.fx * sin(a) * 0.46);
-      C.lerp(D, 1 - smooth((t - delay + 0.137) / 0.164)).normalize();
-      const fade = 1 - smooth((k - 0.86) / 0.14),
-        power = open * fade;
-      sword(A, C, (0.456 + 0.074 * (n === 0)) * power, 0.31 * i + t * 4, 1.5);
-      if (k <= 0) continue;
-      const length = min(k, 0.56);
-      const hue = i % 2 ? gold : jade;
-      stroke(28, (u, p) => path(p, k - length * (1 - u)), 0.29, hue, 1.52 * power, 2);
-      stroke(
-        28,
-        (u, p) => {
-          path(p, k - length * (1 - u));
-          const twist = 14 * u - 23 * t + 2 * i,
-            r = 0.159 * sin(PI * u);
-          p.x += current.fz * cos(twist) * r;
-          p.z -= current.fx * cos(twist) * r;
-          p.y += sin(twist) * r;
-        },
-        0.054,
-        i % 2 ? jade : gold,
-        0.91 * power,
-        1,
-      );
-      stroke(20, (u, p) => path(p, k - length * (1 - u)), 0.056, white, 1.95 * power, 2);
-      for (let j = 0; j < 5; j++) {
-        const lag = (j + 0.5) / 6,
-          phase = 31 * k + 7 * i + lag * 8;
-        path(B, k - lag * length);
-        B.y += 0.142 * sin(phase);
-        B.x += 0.134 * cos(phase);
-        B.z += 0.123 * sin(phase * 0.7);
-        disc(B, 0.074, hue, (1 - lag) * power);
-      }
-    }
-    const pulse = (t - 0.58) / 0.53;
-    A.copy(current.target);
-    A.y += 1.04;
-    scatter(A, pulse, 1.45);
-    if (pulse > 0 && pulse < 1) {
-      for (let j = -1; j <= 1; j += 2) {
-        const k = out(pulse),
-          r = 1.86 * k;
-        local(B, -r, 1.03 + j * 0.74 * r, len);
-        local(C, r, 1.03 - j * 0.74 * r, len);
-        line(A, B, 0.13, j === 1 ? gold : jade, 1.6 * (1 - pulse), 0);
-        line(A, C, 0.13, white, 1.4 * (1 - pulse), 0);
-      }
+  function scatter(o,t,size,hue,count){
+    if(t<0||t>=1)return;
+    flash(o,size*.36,current.cue.impact*1.35,hue);
+    for(let i=0;i<count;i++){
+      const {x,z,u,v,w}=seeds[i];
+      const age=t-.078*w,life=.46+.53*u;
+      if(age<0||age>=life)continue;
+      const prev=max(0,age-.039),light=(1-age/life)**1.45;
+      const distance=size*(.53+v*1.21);
+      const height=size*(.36+1.76*w);
+      const k1=distance*age*(2-age),k0=distance*prev*(2-prev);
+      B.set(o.x+x*k1,o.y+(height-size*2.04*age)*age,o.z+z*k1);
+      C.set(o.x+x*k0,o.y+(height-size*2.04*prev)*prev,o.z+z*k0);
+      const pigment=i%5===0?white:i%3===0?gold:hue;
+      line(C,B,.015+.024*u,pigment,.06*light,1.46*light);
+      if(i%4===0)disc(B,.034+.041*v,pigment,light);
     }
   }
 
-  function formation(o, t, fade) {
-    const phase = t * 0.81,
-      expand = 0.17 + 0.83 * out(t / 0.35);
-    const r = 3.8 * expand,
-      y = 0.162 + 0.046 * sin(5 * t);
-    const mark = (p, a, u, h = 0) => p.set(o.x + cos(a) * r * u, o.y + y + h, o.z + sin(a) * r * u);
-    ring(o, r, y, 0.105, jade, fade * 1.42);
-    ring(o, r * 0.954, y, 0.036, white, fade * 1.4);
-    ring(o, r * 0.72, y + 0.052, 0.057, gold, fade);
-    ring(o, r * 0.322, y, 0.108, mist, fade);
-    for (let i = 0; i < 8; i++) {
-      const a = (i * PI) / 4 + phase;
-      // Inlaid open diamonds and a rotating silk-knot pattern.
-      mark(B, a, 0.717);
-      mark(C, a + 0.076, 0.84);
-      mark(D, a, 0.952);
-      mark(E, a - 0.076, 0.84);
-      line(B, C, 0.039, gold, fade);
-      line(C, D, 0.039, gold, fade);
-      line(D, E, 0.039, gold, fade);
-      line(E, B, 0.039, gold, fade);
-      disc(D, 0.16, gold, fade * 1.3);
-      mark(B, a - 0.71 * t, 0.691);
-      mark(C, a + PI * 0.75 - 0.71 * t, 0.691);
-      line(B, C, 0.038, jade, fade * 0.78);
-      for (let k = 1; k <= 5; k++) {
-        const b = a + ((PI / 4) * k) / 6;
-        mark(B, b, k === 3 ? 0.78 : 0.85);
-        mark(C, b, 0.909);
-        line(B, C, 0.047, k === 3 ? gold : white, fade * 0.84);
-      }
-      ring(o, r * 0.795, y + 0.11, 0.105, jade, fade * 1.15, -phase + (i * PI) / 4, 0.56, 14);
-    }
-  }
-  function heaven(t) {
-    const o = current.target,
-      d = t - 0.96,
-      fade = 1 - smooth((d - 0.16) / 0.77);
-    const glow = smooth(t / 0.19) * fade;
-    if (glow > 0.001) formation(o, t, glow);
-    const rain = smooth((t - 0.16) / 0.34),
-      fall = ease((t - 0.64) / 0.32) ** 2;
-    // Eight orbiting swords are staggered around the central falling blade.
-    for (let i = 0; i < 8; i++) {
-      const lag = (i % 2) * 0.058,
-        k = ease((t - 0.63 - lag) / 0.347) ** 2;
-      const a = (i * PI) / 4 + t * 0.41 + 0.76 * smooth(t / 0.84);
-      const r = 2.49 + 0.43 * (1 - k) + 0.11 * sin(t * 3 + i);
-      const h = 0.23 + (2.55 + 0.48 * cos(i * PI) + 0.34 * sin(4 * t + i)) * (1 - k);
-      const power = rain * (1 - smooth((d - 0.14 - lag) / 0.42));
-      if (power <= 0) continue;
-      A.set(o.x + r * cos(a), o.y + h, o.z + r * sin(a));
-      B.set(-cos(a) * 0.16, -1, -sin(a) * 0.16);
-      sword(A, B, 0.5 * power, 0.12 * cos(a * 4 + t), 1.28);
-      B.copy(A);
-      B.y += 2.7 * power;
-      line(A, B, 0.265, i % 2 ? jade : gold, power * 0.66, 0);
-      if (k > 0.86) disc(A, 0.68, jade, power * 0.95);
-    }
-    const central = smooth((t - 0.22) / 0.36) * (1 - smooth((d - 0.23) / 0.49));
-    const h = 0.113 + (3.64 + 0.21 * sin(6 * t)) * (1 - fall);
-    A.set(o.x, o.y + h, o.z);
-    sword(A, B.set(0, -1, 0), 1.81 * central, 0.25 * sin(t * 4), 2.6);
-    for (let i = 0; i < 3; i++) {
-      const s = (i * TAU) / 3;
-      stroke(
-        52,
-        (u, p) => {
-          const r = (0.36 + 0.88 * u + 0.24 * sin(PI * u)) * (0.4 + 0.6 * central);
-          const a = s + u * TAU * 1.35 - 5 * t;
-          p.set(o.x + r * cos(a), o.y + 0.19 + u * 7.48, o.z + r * sin(a));
-        },
-        i ? 0.128 : 0.084,
-        i ? mist : gold,
-        central * (i ? 0.81 : 1.46),
-        1,
-      );
-    }
-    // Upward motes precede the drop. Each keeps its own phase and altitude.
-    for (let i = 0; i < 38; i++) {
-      const a = i * 2.4 + t * 0.49,
-        r = 0.56 + 2.57 * random(i * 29.31);
-      const u = (random(i + 12) + t * 0.77) % 1;
-      B.set(o.x + r * cos(a), o.y + 0.25 + u * (0.92 + 3.2 * random(i + 7)), o.z + r * sin(a));
-      C.copy(B);
-      C.y -= 0.22 + 0.19 * random(i + 61);
-      line(C, B, 0.028 + random(i + 4) * 0.027, i % 2 ? jade : gold, 0, glow * sin(PI * u) * 1.61);
-    }
-    if (d < 0) return;
-    const fx = ease(d / 0.73),
-      spread = out(fx);
-    A.copy(o);
-    A.y += 0.36;
-    scatter(A, d / 0.99, 2.9);
-    if (fx < 1) {
-      ring(o, 0.42 + 4.2 * spread, 0.23, 0.26, white, (1 - fx) * 1.65);
-      ring(o, 0.11 + 3.71 * spread, 0.38, 0.44, jade, 1 - fx);
-      A.copy(o);
-      A.y += 0.34;
-      B.copy(A);
-      B.y += 8.67;
-      line(A, B, 1.22, white, 2.13 * (1 - fx) ** 4, 0);
-      for (let j = 0; j < 14; j++) {
-        const a = (j * TAU) / 14 + 0.32;
-        B.set(o.x + cos(a) * 3.55 * spread, o.y + 0.18, o.z + sin(a) * 3.55 * spread);
-        C.copy(B);
-        C.y += 1.98 + 1.08 * sin(a * 3) + 2.01 * random(j * 8);
-        line(B, C, 0.152, j % 2 ? gold : jade, 1.2 * (1 - fx), 0);
-      }
-    }
-  }
-  // A short, fading brush flourish ties the three attacks to their hilt.
-  // The slash makes one falling stroke, the seven blades form seven lobes
-  // and the descending sword leaves an expanding twelve-point rose.
-  function flourish(t){
-    const {origin,target,index,hit,fx,fz}=current;
-    const charge=t<hit;
-    const p=charge?origin:target;
-    const u=charge?t/hit:(t-hit)/(current.end-hit);
-    const alpha=charge?sin(u*PI):1-u;
-    const radius=charge?.48+.53*u:.51+out(u)*(index===3?3.34:1.72);
-    const petals=index===1?1:index===2?7:12;
-    const base=index===1?-.8:0;
-    const width=index===1?1.62:TAU;
-    const n=index===1?22:72;
-    for(let i=0;i<=n;i++){
-      const f=i/n,a=base+width*f;
-      const rad=radius*(1-.11*sin(petals*a+u*3.8));
-      const s=sin(a)*rad,z=cos(a)*rad;
-      B.set(p.x+fz*s+fx*z,p.y+(charge?.78+.46*u:.09+.25*u)+.14*cos(a*petals),p.z-fx*s+fz*z);
-      if(i)line(A,B,.031,index===3?gold:jade,alpha*(index===1?sin(PI*f):.86));
-      if(i%6===1)disc(B,.086,white,alpha*1.22);
-      A.copy(B);
-    }
-  }
+  const toolkit={V,ease,smooth,out,seeds,mist,jade,gold,amber,white,
+    disc,stroke,line,sweep,sword,local,flash,scatter,camera};
+  const techniques=[null,slash,volley,heaven],draw=[];
   function cast(index, origin, forward, target, impact, anchor=null) {
     if (!intervals[index] || !origin || !forward || !target) return false;
     const [hit, end] = intervals[index];
@@ -640,6 +383,9 @@ export function createSwordArts({ scene, camera }) {
       fz = forward.z;
     }
     const n = hypot(fx, fz);
+    // In first person the fan would otherwise open outside the frustum.
+    // Freeze its starting plane at cast time so motion leaves smooth trails.
+    const eye = index === 2 ? hypot(camera.position.x-origin.x,camera.position.z-origin.z) : 4;
     const c = {
       index,
       origin: origin.clone(),
@@ -648,10 +394,12 @@ export function createSwordArts({ scene, camera }) {
       fz: n > 0 ? fz / n : 1,
       rise: target.y - origin.y,
       distance,
+      fanPlane: .34+smooth((3.6-eye)/2.84)*min(2.58,distance*.53),
       impact,
       t: 0,
       hit,
       end,
+      cue: bladeCue(index,hit,end),
       fired: false,
       anchor,previous:anchor?.clone(),
     };
@@ -664,7 +412,6 @@ export function createSwordArts({ scene, camera }) {
       return;
     }
     const step = Number.isFinite(dt) ? max(0, dt) : 0;
-    clock += step;
     used = 0;
     aura.open(camera);
     const callbacks = [];
@@ -684,18 +431,19 @@ export function createSwordArts({ scene, camera }) {
         casts.splice(i, 1);
         continue;
       }
-      if (current.index === 1) slash(current.t);
-      else if (current.index === 2) volley(current.t);
-      else heaven(current.t);
-      flourish(current.t);
+      sampleCue(current.cue,current.t);
+      const iArt=current.index;
+      (draw[iArt]??=techniques[iArt](toolkit))(current);
       i++;
     }
     current = null;
     aura.close();
-    blades.material.uniforms.clock.value = clock;
     blades.visible = used > 0;
     blades.count = used;
     if (used) {
+      energy.clearUpdateRanges();
+      energy.addUpdateRange(0,used*3);
+      energy.needsUpdate=true;
       blades.instanceMatrix.clearUpdateRanges();
       blades.instanceMatrix.addUpdateRange(0, used * 16);
       blades.instanceMatrix.needsUpdate = true;
@@ -719,5 +467,9 @@ export function createSwordArts({ scene, camera }) {
       m.material.dispose();
     }
   }
-  return { cast, update, clear, dispose,get active(){return casts.length>0} };
+  return {
+    cast, update, clear, dispose,
+    get active() { return casts.length > 0; },
+    get current() { return cueSnapshot(casts[casts.length-1]?.cue); },
+  };
 }

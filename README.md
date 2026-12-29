@@ -18,6 +18,8 @@
 
 [四像对照](./index.html?portraits=1#compare) · [单独看造像的离线页](./statues.html#compare) · [100 张造像实拍](./docs/han-photo-study.md) · [可编辑的四山造像](./docs/export-statues.md) · [瀑布皮筏漂流](./docs/rafting.md)
 
+村庄按 **O** 打开武学与仙法，装备「降龙十八掌」后按 **Y** 释放。运行 `npm run preview:dragon` 会生成 [金龙单招演示](./checks/降龙十八掌.html)，可以慢放、环视或切到龙首特写。运行 `npm run preview:skills` 会生成[观山武录](./checks/观山武录.html)，可查看玩家与擂台对手的不同招式。详见[技能时序与操作](./docs/martial-skills.md)。
+
 ## 村中活动
 
 | 入口 | 操作 |

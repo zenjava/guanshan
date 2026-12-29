@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover">
+<title>降龙十八掌 · 观山武录</title>
+<style>
+@font-face{font-family:Ink;src:url(data:font/woff2;base64,__FONT__) format('woff2')}
+*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;background:#050e13;color:#f4e8ce;font:15px "Songti SC","Noto Serif CJK SC",serif}
+main{width:min(100vw,calc((100svh - 80px)*16/9));max-width:1920px}
+canvas{width:100%;display:block;aspect-ratio:16/9;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+nav{display:flex;align-items:center;gap:15px;justify-content:center;flex-wrap:wrap;margin:12px 0}
+button{background:none;border:none;font:inherit;cursor:pointer;color:#b6c9c5;padding:6px 10px;letter-spacing:.05em}
+button:hover,button[aria-pressed=true]{color:#ffd789}
+button:focus-visible{outline:1px solid #dda759}
+#play{color:#071c23;background:#e9c883;border-radius:30px;padding:8px 20px;font-weight:600}
+input{width:clamp(84px,24vw,480px);accent-color:#efca81;height:4px;cursor:pointer}
+output{position:fixed;left:8px;bottom:10px;font:12px system-ui}
+@media(max-width:750px){button{font-size:14px;padding:5px}nav{gap:5px}input{width:31vw}#play{padding:6px 11px}}
+</style></head>
+<body>
+<main><canvas aria-label="降龙十八掌三维动效，拖动可环视"></canvas>
+<nav aria-label="回放控制">
+<button id="play">暂停</button><input id="seek" type="range" min="0" max="2.04" value="0" step=".001" aria-label="招式时间">
+<button data-speed="1" aria-pressed="true">原速</button><button data-speed=".25" aria-pressed="false">四倍慢放</button>
+<button id="camera">换角度</button><button id="close" aria-pressed="false">龙首特写</button><button id="again">重放</button>
+</nav></main><output></output>
+<script>__DEMO__</script></body></html>
