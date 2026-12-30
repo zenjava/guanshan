@@ -1,8 +1,8 @@
-import {createSnowRoute} from '../snow-route.js';
+import {createSnowRoute} from '../src/features/snow/domain/snow-route.js';
 import {Group,PerspectiveCamera,Scene,Vector3} from 'three';
-import {snowCarpet} from '../snow-terrain-ground.js';
-import {createSnowLift} from '../snow-lift.js';
-import {createSnowCamera} from '../snow-camera.js';
+import {snowCarpet} from '../src/features/snow/rendering/snow-terrain-ground.js';
+import {createSnowLift} from '../src/features/snow/application/snow-lift.js';
+import {createSnowCamera} from '../src/features/snow/rendering/snow-camera.js';
 
 function surveyLifts(route){
  const scene=new Scene(),camera=new PerspectiveCamera(46,16/9,.1,12000);

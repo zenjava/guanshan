@@ -12,9 +12,9 @@
 
 ## 证据与定位误差
 
-[闽南网航拍 8-0](https://www.mnw.cn/nanan/ml/2478156.html) 可见屋顶深灰、边缘泛白，屋面右部出画。用 `land.js` 中的 `plan` 反算边线两端为 (-15.39,-11.24) 和 (-25.22,-12.82)。[新华网实拍 xin](https://www.zytzb.gov.cn/zytzb/2024-12/23/article_2024122309344930724.shtml) 与[泉州网实拍 qzfb](https://www.qzwb.com/qzfb/content/2019-10/23/content_7008359.htm) 的画面右缘能看到挡墙尽头的灰墙和水平檐口。根据方向推测是同一处，未获完整立面或门牌证实。
+[闽南网航拍 8-0](https://www.mnw.cn/nanan/ml/2478156.html) 可见屋顶深灰、边缘泛白，屋面右部出画。用 `src/world/terrain/application/land.js` 中的 `plan` 反算边线两端为 (-15.39,-11.24) 和 (-25.22,-12.82)。[新华网实拍 xin](https://www.zytzb.gov.cn/zytzb/2024-12/23/article_2024122309344930724.shtml) 与[泉州网实拍 qzfb](https://www.qzwb.com/qzfb/content/2019-10/23/content_7008359.htm) 的画面右缘能看到挡墙尽头的灰墙和水平檐口。根据方向推测是同一处，未获完整立面或门牌证实。
 
-附近建筑轮廓来自 [East Asian Buildings 数据集](https://doi.org/10.5281/zenodo.8174931) 的 Overture 记录，版本 2024-11-01，许可 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，本项目对原坐标进行了旋转与平移。取 `checks/round3/dem/nearby.json` 中东、北偏移量，按 `site.js` 的正交基投影。第 0 条记录的四角依次约为 (-17.71,-5.08)、(-26.23,-4.65)、(-27.17,-17.36)、(-18.66,-17.79)，原始编号为 `589a8d04-a922-4f74-bbc0-ae8ccb06974d`。
+附近建筑轮廓来自 [East Asian Buildings 数据集](https://doi.org/10.5281/zenodo.8174931) 的 Overture 记录，版本 2024-11-01，许可 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，本项目对原坐标进行了旋转与平移。取 `checks/round3/dem/nearby.json` 中东、北偏移量，按 `src/world/village/domain/site.js` 的正交基投影。第 0 条记录的四角依次约为 (-17.71,-5.08)、(-26.23,-4.65)、(-27.17,-17.36)、(-18.66,-17.79)，原始编号为 `589a8d04-a922-4f74-bbc0-ae8ccb06974d`。
 
 航拍与该轮廓在进深方向相差约 6 米，因此只用轮廓辅助判断建筑是否存在及大致进深。模型以前檐靠挡墙端为基准，避开已建石阶。最终宽 9.08 米、深 12.68 米，两处檐角按场景平面反投影与原图相差约 14 至 17 像素。檐高、层间距、下坡面门窗、抹灰颜色、雨管及被裁切的后部均为推定。
 

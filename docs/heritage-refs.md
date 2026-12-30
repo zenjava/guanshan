@@ -1,6 +1,6 @@
 # 观山村古厝的实拍、屋址与模型坐标
 
-[静态判读图](../checks/heritage/key-preview.jpg)　[带编号悬停说明的判读图](../checks/heritage/key.html)　[查看逐栋坐标](../checks/heritage/locations.csv)　[查看模型登记表](../heritage-sites.js)　[厝名与影像补证](heritage-aliases.md)
+[静态判读图](../checks/heritage/key-preview.jpg)　[带编号悬停说明的判读图](../checks/heritage/key.html)　[查看逐栋坐标](../checks/heritage/locations.csv)　[查看模型登记表](../src/world/village/domain/heritage-sites.js)　[厝名与影像补证](heritage-aliases.md)
 
 除已单独建模的番仔楼和功藏厝，本表记录 **21 组院落**。其中四组可由多张实拍相互定位，三组可比对坡地关系但厝名仍有歧义，九组为有建筑原型的候选位置，另五组只依据卫星影像估计。H09 与球场旁的已有建筑重合，直接保留原建筑，编号留空。表内没有实测坐标。定位把握与形制把握分开判读。
 
@@ -78,6 +78,6 @@
 
 ## 复核方法
 
-在项目根目录执行 `python3 checks/heritage/register.py`。脚本用 `site.js` 的 `geo()` 把模型坐标反投到图上，再比对 [原始判读坐标](../checks/heritage/centres.json)、朝向和檐口尺寸，检查各屋顶矩形有无重叠，重新输出判读图和 CSV。小数位用于复算，实际精度仍受影像分辨率与遮挡限制。当前 21 组屋顶矩形两两分离，最紧邻的是 H03 和 H04，沿两栋的面宽方向相距约 1.32 米。检查仅覆盖登记表中的名义矩形，院前台阶、挡墙、道路、外挑装饰和既有场景建筑留给合模时核查。
+在项目根目录执行 `python3 checks/heritage/register.py`。脚本用 `src/world/village/domain/site.js` 的 `geo()` 把模型坐标反投到图上，再比对 [原始判读坐标](../checks/heritage/centres.json)、朝向和檐口尺寸，检查各屋顶矩形有无重叠，重新输出判读图和 CSV。小数位用于复算，实际精度仍受影像分辨率与遮挡限制。当前 21 组屋顶矩形两两分离，最紧邻的是 H03 和 H04，沿两栋的面宽方向相距约 1.32 米。检查仅覆盖登记表中的名义矩形，院前台阶、挡墙、道路、外挑装饰和既有场景建筑留给合模时核查。
 
 原始新闻图片和地图仅供研究。南安电视台画面链接按[报道](../checks/heritage/reports.json)和[细节](../checks/heritage/details.json)分开，开馆照片见[来源表](../checks/heritage/family.json)，清新眉山考察照片见[原图清单](../checks/provincial/addresses.txt)。判读图引用本地 `hill.jpg`，与这些照片一起保留在检查目录。网页模型无需请求底图或新闻图片。

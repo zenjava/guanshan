@@ -5,7 +5,7 @@ const {buildSync}=require('esbuild');
 const fs=require('fs'),THREE=require('three');
 const order=['putuo','emei','jiuhua','wutai'];
 const {min,max,cos,sin,sqrt,PI,round,floor,ceil}=Math;
-const source=buildSync({entryPoints:['atlas/gold.js'],bundle:true,platform:'node',format:'cjs',external:['three'],write:false}).outputFiles[0].text;
+const source=buildSync({entryPoints:['src/world/atlas/rendering/statues/gold.js'],bundle:true,platform:'node',format:'cjs',external:['three'],write:false}).outputFiles[0].text;
 const mod={exports:{}};
 new Function('module','exports','require',source)(mod,mod.exports,require);
 const {makeGold}=mod.exports;
@@ -97,7 +97,7 @@ function bake(kind){
   return {count,data:packed.toString('base64')};
 }
 function absSmall(d){return d>-.000001&&d<.000001}
-const path='atlas/statue-visibility.js';
+const path='src/world/atlas/rendering/statues/statue-visibility.js';
 const key='export const visibility=';
 const output=JSON.parse(fs.readFileSync(path,'utf8').split(key)[1].trim().replace(/;$/,''));
 const chosen=process.argv.slice(2).filter(s=>s!=='--reference');

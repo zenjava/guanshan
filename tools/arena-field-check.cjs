@@ -5,9 +5,9 @@ const T = require('three');
 const script = require('esbuild').buildSync({
   stdin: {
     contents: [
-      "export {opponents} from './arena-opponents.js';",
-      "export {confineStep,atField,inCover,arenaSite} from './arena-field.js';",
-      "export {radius} from './walker-world.js';",
+      "export {opponents} from './src/features/arena/application/arena-opponents.js';",
+      "export {confineStep,atField,inCover,arenaSite} from './src/features/arena/application/arena-field.js';",
+      "export {radius} from './src/features/player/application/walker-world.js';",
     ].join('\n'),
     resolveDir: process.cwd(),
   },
@@ -15,7 +15,7 @@ const script = require('esbuild').buildSync({
   platform: 'node',
   format: 'cjs',
   write: false,
-  external: ['three', './arena-actors.js'],
+  external: ['three', '*/arena-actors.js'],
 }).outputFiles[0].text;
 const bundle = { exports: {} };
 new Function('module', 'exports', 'require', script)(bundle, bundle.exports, (path) =>

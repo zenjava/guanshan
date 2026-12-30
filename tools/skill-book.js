@@ -1,11 +1,11 @@
 // This is a camera and training stage. All the artwork and motion comes
 // from the same emitters the hero and NPCs use in the main scene.
 import * as T from 'three';
-import { createSkyEffects } from '../sky-combat-effects.js';
-import { createSwordArts } from '../immortal-sword.js';
-import { PALM_ARTS, SKY_SKILLS, BREEZE_PALM, spellPulses } from '../sky-skills.js';
-import { spellCue } from '../skills/timeline.js';
-import { zonesFor } from '../sky-combat.js';
+import { createSkyEffects } from '../src/features/sky/rendering/sky-combat-effects.js';
+import { createSwordArts } from '../src/features/skills/rendering/immortal-sword.js';
+import { PALM_ARTS, SKY_SKILLS, BREEZE_PALM, spellPulses } from '../src/features/skills/storage/sky-skills.js';
+import { spellCue } from '../src/features/skills/application/timeline.js';
+import { zonesFor } from '../src/features/sky/application/sky-combat.js';
 import { createStage } from './skill-stage.js';
 
 const $=s=>document.querySelector(s),C=$('canvas'),seek=$('#seek'),out=$('output');

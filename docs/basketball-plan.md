@@ -10,9 +10,9 @@
 
 ## 1. 球场在哪儿
 
-现有 [导览数据](../tour-places.js) 的 `#court-ground` 指向红绿相间的「山间球场」。[球场配准](court.md) 和 [小学附近影像复核](schoolyard.md) 显示球场中圈在用户圈选地块以南约 44–49 米。保留 `#school` 的「原观山小学线索」名称，场边长屋用途和旧校舍身份仍未确认。[walker.js](../walker.js) 里的 `court` 指番仔楼前埕，不能用作篮球出生点。
+现有 [导览数据](../src/features/tour/application/tour-places.js) 的 `#court-ground` 指向红绿相间的「山间球场」。[球场配准](court.md) 和 [小学附近影像复核](schoolyard.md) 显示球场中圈在用户圈选地块以南约 44–49 米。保留 `#school` 的「原观山小学线索」名称，场边长屋用途和旧校舍身份仍未确认。[walker.js](../src/features/player/application/walker.js) 里的 `court` 指番仔楼前埕，不能用作篮球出生点。
 
-[land.js](../land.js) 已调用 [court.js](../court.js) 的 `courtTerrain` 和 `buildCourt` 建场。[map-ground.js](../map-ground.js) 使用 `courtBlocked` 避开长屋与篮架底座。篮球复用原场地、两只篮架和场线，新增的球、球员与界面只在活动期间可见。几何以当前模型为准，实际球场尺寸未经测绘。
+[land.js](../src/world/terrain/application/land.js) 已调用 [court.js](../src/features/basketball/rendering/court.js) 的 `courtTerrain` 和 `buildCourt` 建场。[map-ground.js](../src/world/terrain/application/map-ground.js) 使用 `courtBlocked` 避开长屋与篮架底座。篮球复用原场地、两只篮架和场线，新增的球、球员与界面只在活动期间可见。几何以当前模型为准，实际球场尺寸未经测绘。
 
 | 从现有模型读取 | 建议的统一坐标与用途 |
 | --- | --- |
@@ -21,11 +21,11 @@
 | 绿面 28 × 15 米，外层红色场坪 35.22 × 18.82 米 | 半场白线范围为 0 ≤ x ≤ 14、−7.5 ≤ z ≤ 7.5。人物中心向内留 0.35 米，边界处保留切向移动。 |
 | 篮架基准高出基台 0.16 米，圈心再高 3.05 米 | 目标圈心为 (12.425, 3.039, 0)，世界 Y = −19.93。圈管中心半径 0.231 米，管半径 0.012 米。球半径取 0.12 米。 |
 
-实施时将原有常量和变换抽到纯数据模块 `court-layout.js`，导出 `courtLayout` 给建模、碰撞、AI、镜头和测试共用。保留 `court.js` 现有导出。令 c = cos(π/10)、s = sin(π/10)，`courtToWorld(x,y,z)` 得到 (−175.62 + cx + sz, −22.969 + y, −5.47 − sx + cz)。`worldToCourt` 先减场心，再用逆旋转。方向向量只旋转。活动对象挂在同一变换组下，禁止重复变换。
+实施时将原有常量和变换抽到纯数据模块 `src/features/basketball/domain/court-layout.js`，导出 `courtLayout` 给建模、碰撞、AI、镜头和测试共用。保留 `src/features/basketball/rendering/court.js` 现有导出。令 c = cos(π/10)、s = sin(π/10)，`courtToWorld(x,y,z)` 得到 (−175.62 + cx + sz, −22.969 + y, −5.47 − sx + cz)。`worldToCourt` 先减场心，再用逆旋转。方向向量只旋转。活动对象挂在同一变换组下，禁止重复变换。
 
 ## 2. 从入场到退场
 
-1. **主动入场。** 在 [guide.js](../guide.js) 的 `visit` 显示球场详情时，为 [page.html](../page.html) 的 `#tour-actions` 增加「打篮球」。在场坪内或外缘 1 米内步行、双脚着地且距绿面高差小于 0.6 米时，也显示同名按钮。开镜、飞行、装备面板、地图、讲解和演武场期间隐藏。路过不会开局。新增 `#basketball` 直达选择页，原导览仍可自由观景。
+1. **主动入场。** 在 [guide.js](../src/features/tour/application/guide.js) 的 `visit` 显示球场详情时，为 [page.html](../page.html) 的 `#tour-actions` 增加「打篮球」。在场坪内或外缘 1 米内步行、双脚着地且距绿面高差小于 0.6 米时，也显示同名按钮。开镜、飞行、装备面板、地图、讲解和演武场期间隐藏。路过不会开局。新增 `#basketball` 直达选择页，原导览仍可自由观景。
 2. **三项选择。** 「半场单挑」「自由练投」「我的场次」。只有确认开始才创建场次。单挑由玩家先攻，每次开球攻方站 (4.50, 0, 0)，守方站 (6.50, 0, 0)，球员位置都指脚下。练投从 (8.19, 0, 0) 开始，没有对手或进攻倒计时，下一球回到刚才的投篮位置，另有「回罚球线」。练投可主动收工，满 100 次实际出手自动结算，不计胜负。
 3. **画面只提示当下需要的操作。** 顶部显示「你 2 · 阿榕 1」「你的球」「还剩 8 秒」，最后 3 秒加数字提醒。脚下短弧标识玩家，头顶球标指示球权。进攻时显示出手时机条和文字「松开投篮」，防守时换为「站到对方面前举手」。练投显示命中数、出手数以及「偏早」「偏晚」「命中」等反馈。单挑可再提示「有干扰」。暂停和退出始终有可点按钮。
 
@@ -104,18 +104,18 @@ AI 在本地运行，只提交与玩家相同的移动、投篮、跳投、举�
 
 | 负责人 | 新增模块 | 交接边界 |
 | --- | --- | --- |
-| 总控与界面 | `court-layout.js`、`basketball.js`、`basketball-ui.js` | 共享场地数据、入口、模式、输入和根运动。向动作层交付双方真实位置、速度、朝向及动作意图。 |
-| 球友 AI | `basketball-ai.js` | 输入延迟后的场上观察、种子和进攻钟，输出与玩家同形的移动向量、动作按下或松开。无权改变球、比分或姿态。 |
-| 裁判与记录 | `basketball-referee.js`、`basketball-history.js` | 裁判接收物理事件，唯一发布 `basketScored`。记录模块单独管理场次、进球及片段写入，不能触发判球。 |
-| [关节动作](basketball-dribble.md) | `basketball-rig.js`、`basketball-dribble.js` | 独立实现骨架、五指接触、换手、收球与起落。每手提交 `HandFrame`，按实际接触修正展示姿态。 |
-| [篮球物理](basketball-physics.md) | `basketball-physics.js`、`basketball-collision.js`、`basketball-shot.js` | 独占 `BallState` 和出手、反弹、碰撞、穿圈事件。运球离掌仍保留控制人，防止误判丢球。 |
-| [镜头和集锦](basketball-camera.md) | `basketball-camera.js`、`basketball-replay.js` | 消费同一时刻的双方姿态、球、篮网和判分事件，生成镜头及片段。独立回放组不注册裁判或碰撞。 |
+| 总控与界面 | `src/features/basketball/domain/court-layout.js`、`src/features/basketball/application/basketball.js`、`src/features/basketball/ui/basketball-ui.js` | 共享场地数据、入口、模式、输入和根运动。向动作层交付双方真实位置、速度、朝向及动作意图。 |
+| 球友 AI | `src/features/basketball/domain/basketball-ai.js` | 输入延迟后的场上观察、种子和进攻钟，输出与玩家同形的移动向量、动作按下或松开。无权改变球、比分或姿态。 |
+| 裁判与记录 | `src/features/basketball/domain/basketball-referee.js`、`src/features/basketball/storage/basketball-history.js` | 裁判接收物理事件，唯一发布 `basketScored`。记录模块单独管理场次、进球及片段写入，不能触发判球。 |
+| [关节动作](basketball-dribble.md) | `src/features/basketball/rendering/basketball-rig.js`、`src/features/basketball/domain/basketball-dribble.js` | 独立实现骨架、五指接触、换手、收球与起落。每手提交 `HandFrame`，按实际接触修正展示姿态。 |
+| [篮球物理](basketball-physics.md) | `src/features/basketball/domain/basketball-physics.js`、`src/features/basketball/domain/basketball-collision.js`、`src/features/basketball/domain/basketball-shot.js` | 独占 `BallState` 和出手、反弹、碰撞、穿圈事件。运球离掌仍保留控制人，防止误判丢球。 |
+| [镜头和集锦](basketball-camera.md) | `src/features/basketball/rendering/basketball-camera.js`、`src/features/basketball/domain/basketball-replay.js` | 消费同一时刻的双方姿态、球、篮网和判分事件，生成镜头及片段。独立回放组不注册裁判或碰撞。 |
 
-**主循环。** [main.js](../main.js) 的 `match` 是照片索引，`duel` 已代表真人 CS。新增独立 `basketball` 实例，`basketball.mode === 'duel'` 仅表示单挑。篮球分支在通常的 `elapsed += dt`、`walker.update`、`flight.update`、`pose` 之前分流。保留一个渲染器和相机。篮球与村庄角色、装备、拾取、讲解和演武场互斥，活动期间不推进村庄的角色逻辑。实况仍通过原有天气、光影和渲染路径绘制场地，阴影中心改为半场中心，禁用仅覆盖一个行人的局部裁剪。
+**主循环。** [main.js](../src/main.js) 的 `match` 是照片索引，`duel` 已代表真人 CS。新增独立 `basketball` 实例，`basketball.mode === 'duel'` 仅表示单挑。篮球分支在通常的 `elapsed += dt`、`walker.update`、`flight.update`、`pose` 之前分流。保留一个渲染器和相机。篮球与村庄角色、装备、拾取、讲解和演武场互斥，活动期间不推进村庄的角色逻辑。实况仍通过原有天气、光影和渲染路径绘制场地，阴影中心改为半场中心，禁用仅覆盖一个行人的局部裁剪。
 
-**每步顺序。** 将有时间戳的输入按模拟时间排到对应步，由 [physics.js](../physics.js) 的 `createStepper(120,24)` 每步推进 1/120 秒，篮球分支统一使用上限 0.19 秒的帧间隔。每步依次处理玩家与 AI 意图、人物运动和碰撞、预测手掌、球物理、裁判、最终骨架和录制。物理事件用 `matchId, shotId, tick, subTick, seq` 定位。按渲染余量统一插值人和球，再由镜头读取。失焦暂停后重置上一帧时间，不补算后台时长。回放与暂停覆盖当前比赛阶段，暂停停绘，回放只推进播放游标，禁止重算比赛。
+**每步顺序。** 将有时间戳的输入按模拟时间排到对应步，由 [physics.js](../src/world/weather/application/physics.js) 的 `createStepper(120,24)` 每步推进 1/120 秒，篮球分支统一使用上限 0.19 秒的帧间隔。每步依次处理玩家与 AI 意图、人物运动和碰撞、预测手掌、球物理、裁判、最终骨架和录制。物理事件用 `matchId, shotId, tick, subTick, seq` 定位。按渲染余量统一插值人和球，再由镜头读取。失焦暂停后重置上一帧时间，不补算后台时长。回放与暂停覆盖当前比赛阶段，暂停停绘，回放只推进播放游标，禁止重算比赛。
 
-**输入与返回。** `guide.visit` 现会先重置导览，`anchor` 也可能先关闭照片。进球场须在这些操作前仅保存一次 `rememberView`，地址跳转取旧地址，补存照片对照分界和原焦点。释放装备鼠标锁、指针和按键，隐藏并停用原 `main` 操作层，篮球控件放在它外面。用早于 [walker.js](../walker.js) 和 [equipment.js](../equipment.js) 的窗口捕获监听接管按下与松开。屏蔽空格跑步、J 地图、K 跳跃、G 装备、B 导览、V 御剑、拾取、换景、画布缩放和双击聚焦，保留浏览器组合键与面板原生操作。路由变化不能绕过暂停退出。重开保留最初的返回点。
+**输入与返回。** `guide.visit` 现会先重置导览，`anchor` 也可能先关闭照片。进球场须在这些操作前仅保存一次 `rememberView`，地址跳转取旧地址，补存照片对照分界和原焦点。释放装备鼠标锁、指针和按键，隐藏并停用原 `main` 操作层，篮球控件放在它外面。用早于 [walker.js](../src/features/player/application/walker.js) 和 [equipment.js](../src/features/equipment/application/equipment.js) 的窗口捕获监听接管按下与松开。屏蔽空格跑步、J 地图、K 跳跃、G 装备、B 导览、V 御剑、拾取、换景、画布缩放和双击聚焦，保留浏览器组合键与面板原生操作。路由变化不能绕过暂停退出。重开保留最初的返回点。
 
 离场先解除互斥与事件拦截，再恢复原人物、装备、相机、导览、地址和焦点，清空残留输入，刷新阴影。若首屏直接打开 `#basketball`，此时 `main` 仍隐藏，`rememberView` 可能为空，离场返回 `#court-ground`。按 [build.cjs](../build.cjs) 从源文件生成页面，保持单文件离线可用。
 

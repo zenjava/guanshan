@@ -1,7 +1,7 @@
 import {chapters,stages,PER_CHAPTER} from './levels';
 import {inProgress} from './saves';
 import {paintChapter} from './chapters';
-import {savePref,readPref} from './audio';
+import {savePref,readPref} from './preferences.js';
 import {savedIndex} from './village';
 
 const $=id=>document.getElementById(id);

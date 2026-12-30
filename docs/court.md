@@ -4,7 +4,7 @@
 
 ## 方位核对
 
-参考 [Esri World Imagery 球场图幅](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/18/112203/217235) 和[周边影像](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=118.3241,25.0682,118.3291,25.0735&bboxSR=4326&imageSR=4326&size=960,1024&format=jpg&f=image)。图幅为 256×256 像素，北向上，以左上角为原点。在约北纬 25° 处每像素约 0.54 米。先换算为相对番仔楼的东、北偏移，再用 `site.js` 的正交基转入场景。图幅在 [checks/court/tile.jpg](../checks/court/tile.jpg) 中可复核。图像只用于定位和判断形状，网页场景中使用项目已有的物理材质。
+参考 [Esri World Imagery 球场图幅](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/18/112203/217235) 和[周边影像](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=118.3241,25.0682,118.3291,25.0735&bboxSR=4326&imageSR=4326&size=960,1024&format=jpg&f=image)。图幅为 256×256 像素，北向上，以左上角为原点。在约北纬 25° 处每像素约 0.54 米。先换算为相对番仔楼的东、北偏移，再用 `src/world/village/domain/site.js` 的正交基转入场景。图幅在 [checks/court/tile.jpg](../checks/court/tile.jpg) 中可复核。图像只用于定位和判断形状，网页场景中使用项目已有的物理材质。
 
 | 地物 | 图幅像素 (u,v) | 场景中心 (x,z) | 近似轮廓与走向 |
 | --- | --- | --- | --- |

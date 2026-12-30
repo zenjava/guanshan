@@ -1,11 +1,12 @@
 {
   "name": "3d",
   "version": "1.0.0",
-  "main": "main.js",
+  "main": "src/main.js",
   "scripts": {
     "test": "node test.cjs ui",
     "prebuild": "node chick/build.cjs",
     "build": "node build.cjs",
+    "prebuild:web": "node chick/build.cjs",
     "build:web": "node build.cjs --web",
     "postbuild": "node intro/preview.cjs && node portraits/build.cjs",
     "preview:dragon": "node tools/dragon-reel.cjs",

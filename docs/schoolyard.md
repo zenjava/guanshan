@@ -6,11 +6,11 @@
 
 采用 Esri World Imagery 的[番仔楼图幅](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/18/112202/217234)、[溪桥图幅](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/18/112202/217235)、[球场与长屋图幅](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/18/112203/217235)和[东侧接幅](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/18/112203/217236)，与[闽南网的 8-0 航拍](https://www.mnw.cn/nanan/ml/2478156.html)交叉判断。
 
-场景原点是 `site.js` 采用的估测参考坐标。按项目[卫星图](../checks/school/study.jpg)的显示范围，原点约落在 (499,197)，主楼屋顶视觉中心约为 (514,203)，存在约 8 至 9 米偏差。以主楼、功藏厝和桥头粗配准，航拍横轴在正北向地图上的顺时针转角约 117°，项目使用约 118°。只用两处屋顶拟合约 120°。由于拍摄透视、地面与屋顶高差及图幅投影，不能将这些数字作为测绘结果。按原点和按屋顶中心起算，红绿球场中心都在框南约 44–49 米，配准偏差无法把球场中心移到标记处。
+场景原点是 `src/world/village/domain/site.js` 采用的估测参考坐标。按项目[卫星图](../checks/school/study.jpg)的显示范围，原点约落在 (499,197)，主楼屋顶视觉中心约为 (514,203)，存在约 8 至 9 米偏差。以主楼、功藏厝和桥头粗配准，航拍横轴在正北向地图上的顺时针转角约 117°，项目使用约 118°。只用两处屋顶拟合约 120°。由于拍摄透视、地面与屋顶高差及图幅投影，不能将这些数字作为测绘结果。按原点和按屋顶中心起算，红绿球场中心都在框南约 44–49 米，配准偏差无法把球场中心移到标记处。
 
 ## 已补几何
 
-为保持与球场和地形基准一致，`schoolyard.js` 继续使用现有坐标基准。图像坐标以第 18 级第 112203 行、第 217235 列图幅左上角为零点，越界点按相邻图幅顺延。场景坐标采用 (x,z)。
+为保持与球场和地形基准一致，`src/world/village/rendering/schoolyard.js` 继续使用现有坐标基准。图像坐标以第 18 级第 112203 行、第 217235 列图幅左上角为零点，越界点按相邻图幅顺延。场景坐标采用 (x,z)。
 
 | 图上特征 | 图幅像素 | 场景位置 | 屋面估计宽 × 深（米） |
 | --- | --- | --- | --- |

@@ -1,12 +1,14 @@
 // Run the old and new samplers over the exact same generated terrain. An optional
 // source folder (a checkout of the old revision) enables a differential check.
 const fs=require('node:fs'),path=require('node:path'),zlib=require('node:zlib');
-const other=process.argv[2],entry=other?path.resolve(other,'map-ground.js'):path.resolve('map-ground.js');
+const other=process.argv[2],groundFile='src/world/terrain/application/map-ground.js';
+const entry=other && !fs.existsSync(path.resolve(other,groundFile))
+  ? path.resolve(other,'map-ground.js') : path.resolve(other || '.',groundFile);
 const code=require('esbuild').buildSync({stdin:{resolveDir:process.cwd(),contents:`
-export {scene,flush,startLandscape} from './model.js';
-export {garden,ground} from './land.js';
-export {tiles} from './surfaces.js';
-export {mapGround} from './map-ground.js';
+export {scene,flush,startLandscape} from './src/world/graphics/model.js';
+export {garden,ground} from './src/world/terrain/application/land.js';
+export {tiles} from './src/world/graphics/surfaces.js';
+export {mapGround} from './src/world/terrain/application/map-ground.js';
 export {mapGround as original} from ${JSON.stringify(entry)};
 `},bundle:true,platform:'node',write:false}).outputFiles[0].text;
 const m={exports:{}};new Function('module','require',code)(m,require);

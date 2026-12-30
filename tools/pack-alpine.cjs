@@ -9,7 +9,7 @@ const blend=(a,b,t)=>a+(b-a)*t;
 const ease=(a,b,t)=>(t=clamp((t-a)/(b-a)),t*t*(3-2*t));
 const higher=(a,b,r)=>max(a,b)+max(0,r-abs(a-b))**2/(4*r);
 const model=require('esbuild').buildSync({
-  stdin:{contents:"export {createSnowRoute} from './snow-route.js';export {apronBounds} from './snow-terrain-ground.js';",
+  stdin:{contents:"export {createSnowRoute} from './src/features/snow/domain/snow-route.js';export {apronBounds} from './src/features/snow/rendering/snow-terrain-ground.js';",
     resolveDir:process.cwd()},bundle:true,write:false,platform:'node',external:['three']
 }).outputFiles[0].text;
 const mod={exports:{}};

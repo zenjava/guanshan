@@ -1,6 +1,6 @@
 import {Match,STEP,A,PULL,stages,canPierce} from './physics';
 import {IDS,ATTACKS,stock,validPair,drawPair} from './items';
-import {readPref,savePref} from './audio';
+import {readPref,savePref} from './preferences.js';
 
 // A run is local to one level. Store resting transforms, not references to
 // Cannon bodies. Only an interrupted shot needs any physics work on resume.

@@ -1,6 +1,6 @@
 # 四尊金像的 GLB 导出与编辑
 
-在已安装项目依赖的工作区运行 `npm run export:statues`，脚本按顺序导出两组共八个 GLB，重新运行会覆盖同名导出物。`models/statues/` 中是百米立像，`models/statues/reference/` 中是按实景比例雕刻的版本。要单独更新地藏，可运行 `node tools/export-statues.cjs jiuhua`，末尾加 `--reference` 可生成实景版。脚本在本地调用 `atlas/gold.js` 的 `makeGold(..., true)`，无需启动游戏或连接素材网站。
+在已安装项目依赖的工作区运行 `npm run export:statues`，脚本按顺序导出两组共八个 GLB，重新运行会覆盖同名导出物。`models/statues/` 中是百米立像，`models/statues/reference/` 中是按实景比例雕刻的版本。要单独更新地藏，可运行 `node tools/export-statues.cjs jiuhua`，末尾加 `--reference` 可生成实景版。脚本在本地调用 `src/world/atlas/rendering/statues/gold.js` 的 `makeGold(..., true)`，无需启动游戏或连接素材网站。
 
 打开分发包中的 `statues.html` 即可离线观察两组造型。只有「到山中看」需要同目录的村庄主页 `index.html`，模型包不含整座村庄。网站资料链接需联网。
 

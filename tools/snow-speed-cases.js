@@ -1,8 +1,8 @@
 // Browser-only calibration. Measure actual flow down the black course and
 // through the next turn, including braking and the controller's snow contact.
-import { createSnowRoute } from '../snow-route.js';
-import { createSnowContact } from '../snow-contact.js';
-import { createSnowSurface } from '../snow-surface.js';
+import { createSnowRoute } from '../src/features/snow/domain/snow-route.js';
+import { createSnowContact } from '../src/features/snow/domain/snow-contact.js';
+import { createSnowSurface } from '../src/features/snow/rendering/snow-surface.js';
 
 const dt = 1 / 120, plan = { black: true, blue: false };
 const f = x => +x.toFixed(4);

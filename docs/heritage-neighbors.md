@@ -13,7 +13,7 @@
 
 ## 接入和复核
 
-- 在 `mountains.js` 的 `distantHomes` 遍历原始轮廓时用 `replaceNearHome(ring)` 跳过这四栋，勿在 `relief.js` 删除轮廓。
+- 在 `src/world/terrain/rendering/mountains.js` 的 `distantHomes` 遍历原始轮廓时用 `replaceNearHome(ring)` 跳过这四栋，勿在 `src/world/terrain/application/relief.js` 删除轮廓。
 - 在 `buildHeritage({ground})` 后调用 `buildHeritageNeighbors({ground})` 一次。
 - `node --no-warnings checks/neighbors/verify.mjs` 验证四栋匹配、6,084 个屋顶采样点、几何属性及道路和古厝院落缓冲范围。当前独立结果为 29,768 个三角面、11 个材质批次，采样屋面距地最小 0.94 米，0.215 米缓冲范围内道路与院落相交计数均为零。
 - `node checks/neighbors/check.cjs` 使用离线 Chromium 单独渲染民居和古厝。可看 [白楼正面](../checks/neighbors/front.jpg)、[红瓦粉楼](../checks/neighbors/rose.jpg)、[另一栋白楼](../checks/neighbors/white.jpg)、[背坡](../checks/neighbors/rear.jpg) 和 [H03 视角](../checks/neighbors/H03.jpg)。这些检查图未叠加全部植被、远山和道路。

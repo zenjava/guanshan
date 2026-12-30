@@ -23,7 +23,7 @@ module.exports=function packSky(bytes){
   }
   const packet=Buffer.concat([header,table,planes].map(x=>Buffer.from(x.buffer)));
   // Reject a build if this loader version changes its half-float convention.
-  const {decodeSky}=require('../sky-pack.js');
+  const {decodeSky}=require('../src/world/graphics/sky-pack.js');
   const restored=decodeSky(packet.buffer.slice(packet.byteOffset,packet.byteOffset+packet.byteLength));
   if(width!==restored.width||height!==restored.height||
     !Buffer.from(data.buffer).equals(Buffer.from(restored.data.buffer)))throw Error('Sky pixels changed');

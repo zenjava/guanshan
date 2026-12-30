@@ -44,10 +44,10 @@
 
 ## 开发与检查
 
-- `drift/course.js` 按水平弧长积分道路切线，每 2 米保存一行中心线、坡度、曲率和横向基向量。弯道两端通过渐变曲率过渡。
-- `drift/handling.js` 用固定 1/120 秒步长积分简化自行车模型，考虑坡度、车速阻力、油门与制动时的横向抓地、手刹降低后轮抓地和车身滑角。键盘保留少量方向辅助，碰撞边界按车身投影宽度计算。长帧最多补算 0.25 秒运动，比赛时钟单独按可玩时间计时。
-- `drift/pass.js` 按 80 米区块载入附近路段，同时保留不超过 6 段。护栏、植被、标线分材质合批，岩壁使用实例几何。沿用村庄 HDR 和已有植物、岩石纹理。
-- `drift/cars.js`、`drift/mesh.js` 生成车身曲面、轮拱、车胎和仪表。`drift/stage.js` 使用独立相机与场景、村庄现有 WebGL 渲染器和后处理。车库静止、暂停及结算时按需重绘，退出后释放独有资源。
-- `drift/index.js` 管理入口、时钟、输入、状态和技能兼容，`drift/interface.js` 提供触屏与键盘界面，`drift/sound.js` 处理发动机和摩擦声。
+- `src/features/drift/domain/course.js` 按水平弧长积分道路切线，每 2 米保存一行中心线、坡度、曲率和横向基向量。弯道两端通过渐变曲率过渡。
+- `src/features/drift/domain/handling.js` 用固定 1/120 秒步长积分简化自行车模型，考虑坡度、车速阻力、油门与制动时的横向抓地、手刹降低后轮抓地和车身滑角。键盘保留少量方向辅助，碰撞边界按车身投影宽度计算。长帧最多补算 0.25 秒运动，比赛时钟单独按可玩时间计时。
+- `src/features/drift/rendering/pass.js` 按 80 米区块载入附近路段，同时保留不超过 6 段。护栏、植被、标线分材质合批，岩壁使用实例几何。沿用村庄 HDR 和已有植物、岩石纹理。
+- `src/features/drift/rendering/cars.js`、`src/features/drift/rendering/mesh.js` 生成车身曲面、轮拱、车胎和仪表。`src/features/drift/rendering/stage.js` 使用独立相机与场景、村庄现有 WebGL 渲染器和后处理。车库静止、暂停及结算时按需重绘，退出后释放独有资源。
+- `src/features/drift/application/index.js` 管理入口、时钟、输入、状态和技能兼容，`src/features/drift/ui/interface.js` 提供触屏与键盘界面，`src/features/drift/audio/sound.js` 处理发动机和摩擦声。
 - 本地浏览器扩展检查页中点击「验收漂移」可用相同固定步长代码加速走完五分钟。检查五车选择、双向共用路形、按键和多点触控、视角、漂移、暂停、复位、计时、护栏、重赛和退出。另有车库、驾驶舱、追车三个画面按钮。检查脚本 `tools/drift-checks.cjs` 不随产品页面载入。
 - 仅带 `inspect` 的页面提供只读快照 `window.villageStatus().drift`。加速接口 `window.driftStep(seconds)` 仅出现在同时带 `inspect` 和 `qa=hydro` 的检查 iframe 中，不写入比赛最高分。

@@ -1,7 +1,7 @@
 // Chrome extension only. Break work up so no long synchronous descent
 // competes with the user's own tabs. No renderer or real input is used.
-import {createSnowRoute} from '../snow-route.js';
-import {createSnowContact} from '../snow-contact.js';
+import {createSnowRoute} from '../src/features/snow/domain/snow-route.js';
+import {createSnowContact} from '../src/features/snow/domain/snow-contact.js';
 const {abs,max,min}=Math;
 const round=x=>Math.round(x*1000)/1000;
 const yieldToBrowser=()=>new Promise(done=>setTimeout(done,18));

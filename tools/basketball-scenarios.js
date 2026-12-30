@@ -1,12 +1,12 @@
 // Standalone entry for the Chrome extension's isolated page. Nothing here
 // runs at import time. Do not import this file from the village entry point.
-import { createBasketballSimulation } from '../basketball-simulation.js';
-import { createBasketballReferee } from '../basketball-referee.js';
-import { createBasketballHistory } from '../basketball-history.js';
-import { createBasketballRig } from '../basketball-rig.js';
-import { courtLayout } from '../court-layout.js';
-import { createBall } from '../basketball-physics.js';
-import { createBasketballRecorder, createBasketballReplay, basketballHighlights } from '../basketball-replay.js';
+import { createBasketballSimulation } from '../src/features/basketball/domain/basketball-simulation.js';
+import { createBasketballReferee } from '../src/features/basketball/domain/basketball-referee.js';
+import { createBasketballHistory } from '../src/features/basketball/storage/basketball-history.js';
+import { createBasketballRig } from '../src/features/basketball/rendering/basketball-rig.js';
+import { courtLayout } from '../src/features/basketball/domain/court-layout.js';
+import { createBall } from '../src/features/basketball/domain/basketball-physics.js';
+import { createBasketballRecorder, createBasketballReplay, basketballHighlights } from '../src/features/basketball/domain/basketball-replay.js';
 import { retention, archiveSize, failedWrite, hundredShots, interrupted } from './basketball-storage-scenarios.js';
 
 const testDatabase = 'guanshan-basketball-scenarios-v1';

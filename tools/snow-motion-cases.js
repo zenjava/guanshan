@@ -1,9 +1,9 @@
 // Chrome acceptance panel only. Run the same public controller, contact
 // solver, route and fixed-step driver as gameplay, without a renderer or RAF.
-import { createStepper } from '../physics.js';
-import { createSnowContact } from '../snow-contact.js';
-import { createSnowRoute } from '../snow-route.js';
-import { createSnowSurface } from '../snow-surface.js';
+import { createStepper } from '../src/world/weather/application/physics.js';
+import { createSnowContact } from '../src/features/snow/domain/snow-contact.js';
+import { createSnowRoute } from '../src/features/snow/domain/snow-route.js';
+import { createSnowSurface } from '../src/features/snow/rendering/snow-surface.js';
 import { speedCases } from './snow-speed-cases.js';
 import {parkCases} from './snow-park-cases.js';
 

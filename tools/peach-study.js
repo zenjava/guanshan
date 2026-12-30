@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {createPeachSpecimen} from '../spring-peach-flower.js';
+import {createPeachSpecimen} from '../src/world/flora/rendering/spring-peach-flower.js';
 
 // Render the same single-flower mesh and material used in the grove. Scale the
 // lens, not the blossom. No interpolation between poses for the photographs.

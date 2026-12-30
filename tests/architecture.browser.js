@@ -1,9 +1,10 @@
+import {portChecks} from './ports.browser.js';
 import {technicalChecks} from './technical-layers.browser.js';
 import {worldChecks} from './world-modes.browser.js';
-import {createActivityHost} from '../runtime/activity-host.js';
-import {venues, waterways} from '../app/activity-adapters.js';
-import {createNavigation} from '../app/navigation.js';
-import {readPack, binary, eachLimit} from '../resources/pack-reader.js';
+import {createActivityHost} from '../src/engine/runtime/activity-host.js';
+import {venues, waterways} from '../src/app/routing/activity-adapters.js';
+import {createNavigation} from '../src/app/routing/navigation.js';
+import {readPack, binary, eachLimit} from '../src/engine/resources/pack-reader.js';
 
 const report = document.querySelector('pre');
 let passed = 0, failed = 0;
@@ -52,6 +53,7 @@ function fixture() {
 }
 
 const cases = {
+  ...portChecks(equal),
   ...technicalChecks(equal),
   ...worldChecks(equal),
   '未注册和受限入口不改动现场'({host,village,log}) {

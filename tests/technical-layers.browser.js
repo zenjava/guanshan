@@ -1,15 +1,15 @@
 import {BoxGeometry, PerspectiveCamera} from 'three';
 import {checkLayers} from '../tools/technical-layers.cjs';
-import {createStepper} from '../core/fixed-step.js';
-import {createTimeline} from '../core/timeline.js';
-import {createWorkQueue} from '../core/work-queue.js';
-import {createFrameLoop} from '../runtime/frame-loop.js';
-import {createStartupScheduler} from '../runtime/startup-scheduler.js';
-import {createPackReader} from '../runtime/pack-reader.js';
-import {createBackgroundJobs} from '../runtime/background-jobs.js';
-import {packGeometry, unpackGeometry} from '../rendering/geometry-packet.js';
-import {createWarmup} from '../rendering/warmup.js';
-import {arenaPacing} from '../arena-pacing.js';
+import {createStepper} from '../src/engine/core/fixed-step.js';
+import {createTimeline} from '../src/engine/core/timeline.js';
+import {createWorkQueue} from '../src/engine/core/work-queue.js';
+import {createFrameLoop} from '../src/engine/runtime/frame-loop.js';
+import {createStartupScheduler} from '../src/engine/runtime/startup-scheduler.js';
+import {createPackReader} from '../src/engine/runtime/pack-reader.js';
+import {createBackgroundJobs} from '../src/engine/runtime/background-jobs.js';
+import {packGeometry, unpackGeometry} from '../src/engine/rendering/geometry-packet.js';
+import {createWarmup} from '../src/engine/rendering/warmup.js';
+import {arenaPacing} from '../src/features/arena/application/arena-pacing.js';
 
 function failure(run) {
   try { run() } catch (error) { return error.message }

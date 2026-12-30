@@ -1,6 +1,6 @@
 # 四处民居的实拍对应与场景限制
 
-[清新眉山的古厝照片](https://www.sohu.com/a/147018120_761456)按图注区分四栋建筑。[东南网的石印厝图文](https://qz.fjsen.com/wap/2020-12/11/content_30573238_0.htm)补充了转角、墙脚石雕和内部视角。[南安融媒的航拍](https://www.sohu.com/a/350470863_673065)可辨石印厝主门及邻近屋顶的相对位置。坐标沿用 [heritage-sites.js](../heritage-sites.js)，其中八角楼、雨伞厝和永胜居的具体位置待核。
+[清新眉山的古厝照片](https://www.sohu.com/a/147018120_761456)按图注区分四栋建筑。[东南网的石印厝图文](https://qz.fjsen.com/wap/2020-12/11/content_30573238_0.htm)补充了转角、墙脚石雕和内部视角。[南安融媒的航拍](https://www.sohu.com/a/350470863_673065)可辨石印厝主门及邻近屋顶的相对位置。坐标沿用 [heritage-sites.js](../src/world/village/domain/heritage-sites.js)，其中八角楼、雨伞厝和永胜居的具体位置待核。
 
 | 建筑 | 直接依据 | 建模细节与推定范围 |
 | --- | --- | --- |

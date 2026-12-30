@@ -72,8 +72,8 @@ module.exports=function publish({config,font,template,notices,noPhotos}){
   if(firstSky>=0)terrain.splice(3,0,...terrain.splice(firstSky,2));
   // Keep the large per-vertex tables out of the main JS parse. Only
   // download the set appropriate to the selected model. Keep all vertices.
-  const {visibility}=require('../atlas/statue-visibility.js');
-  const {palmVertices,palmTriangles}=require('../atlas/dayuan-palm-data.js');
+  const {visibility}=require('../src/world/atlas/rendering/statues/statue-visibility.js');
+  const {palmVertices,palmTriangles}=require('../src/world/atlas/rendering/statues/dayuan-palm-data.js');
   function artPack(reference){
     const entries=[['palmVertices',palmVertices],['palmTriangles',palmTriangles]];
     for(const [key,{count,data}] of Object.entries(visibility)){
@@ -91,7 +91,7 @@ module.exports=function publish({config,font,template,notices,noPhotos}){
   }
   const targets=[script(false),script(true)];
   const worker=add('js',buildChecked(esbuild,{
-    stdin:{contents:"import './geometry-sky.js';import './geometry-worker.js';",resolveDir:process.cwd()},
+    stdin:{contents:"import './src/app/startup/geometry-sky.js';import './src/app/startup/geometry-worker.js';",resolveDir:process.cwd()},
     minify:true,bundle:true,write:false,target:'es2020'
   }).contents);
   const starter=buildChecked(esbuild,{...config,entryPoints:['tools/web-starter.cjs'],

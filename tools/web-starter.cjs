@@ -1,6 +1,6 @@
 // Start transferring and decoding original assets as the program downloads.
 // The application claims these same promises, including any retry or failure.
-const {streamMaterials}=require('../scene-resources.js');
+const {streamMaterials}=require('../src/world/graphics/scene-resources.js');
 const screen=document.getElementById('loading');
 const studio=new URLSearchParams(location.search).get('portraits')==='1';
 const [url,integrity]=SCENE_TARGETS[+studio];
@@ -21,7 +21,7 @@ function load(attempt){
 load(0);
 if(!studio){
   const el=document.getElementById('materials');
-  const {cloudSeed}=require('../climate-cloud.js');
+  const {cloudSeed}=require('../src/world/weather/rendering/climate-cloud.js');
   screen.cloudSeed=cloudSeed;
   // Also release the helper when WebGL or the application fails before
   // the normal geometry job shutdown.
@@ -39,7 +39,7 @@ if(!studio){
     });
     worker.addEventListener('error',()=>{worker.terminate();screen.geometryWorker=null});
     worker.postMessage({kind:'sky',seed:cloudSeed});
-    screen.earlyGeometry=require('../geometry-queue.js').queueGeometry(screen);
+    screen.earlyGeometry=require('../src/app/startup/geometry-queue.js').queueGeometry(screen);
   }catch{/* file, CSP or browser restrictions: use the in-thread path */}
   el.stream=streamMaterials(JSON.parse(el.textContent).terrain);
 }

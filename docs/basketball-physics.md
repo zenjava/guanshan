@@ -4,7 +4,7 @@
 
 ## 1. 从现有模型取得尺寸
 
-采用[球场源码](../court.js)的可见几何，地理依据见[山间球场](court.md)。所有计算使用场地局部坐标 `(x,y,z)`，单位为米、秒、弧度，`+y` 向上，`x` 沿长轴。绿色场面为 `y=0`。比赛使用 `plusX` 篮，另一个篮保留同构碰撞和独立传感器。统一从拟新增的 `court-layout.js` 导出 `courtLayout`、`courtToWorld`、`worldToCourt`，绘制、人物、物理和回放读同一份数据。
+采用[球场源码](../src/features/basketball/rendering/court.js)的可见几何，地理依据见[山间球场](court.md)。所有计算使用场地局部坐标 `(x,y,z)`，单位为米、秒、弧度，`+y` 向上，`x` 沿长轴。绿色场面为 `y=0`。比赛使用 `plusX` 篮，另一个篮保留同构碰撞和独立传感器。统一从拟新增的 `src/features/basketball/domain/court-layout.js` 导出 `courtLayout`、`courtToWorld`、`worldToCourt`，绘制、人物、物理和回放读同一份数据。
 
 | 几何 | 从源码读出或换算的值 | 对物理的影响 |
 | --- | --- | --- |
@@ -15,7 +15,7 @@
 | 支撑结构 | 立柱、横梁、底座和斜撑取 `hoop(s)` 的 `box/cut/rod` 参数 | 杆用胶囊体，底座用外包盒。篮架局部点 `(u,h,w)` 转成 `(s·(12.425+u),h−0.011,s·w)`，负端同时反转两条水平轴 |
 | 球网 | 从圈面向下每 0.128 一层，半径依次为 0.222、0.189、0.148、0.141，下口 `y=2.655` | 球网可变形，当前细绳属静态几何批次。不能把下口当成第二道刚性篮圈 |
 
-令 `c=cos θ, k=sin θ`。根据 [model.js 的 origin 与 push](../model.js)，场地到世界为 `(X+c·x+k·z, Y+y, Z−k·x+c·z)`。反算先减中心得到 `(a,b,d)`，再取 `(c·a−k·d, b, k·a+c·d)`。速度和法线只旋转。现有 [map-ground.js](../map-ground.js) 采样道路等表面，[walker-world.js](../walker-world.js) 在此处使用远地形采样。篮球激活后，脚底和球改用局部统一地板，退出恢复漫游。二维 `courtBlocked` 用于人物避障，球需要独立的三维碰撞。
+令 `c=cos θ, k=sin θ`。根据 [model.js 的 origin 与 push](../src/world/graphics/model.js)，场地到世界为 `(X+c·x+k·z, Y+y, Z−k·x+c·z)`。反算先减中心得到 `(a,b,d)`，再取 `(c·a−k·d, b, k·a+c·d)`。速度和法线只旋转。现有 [map-ground.js](../src/world/terrain/application/map-ground.js) 采样道路等表面，[walker-world.js](../src/features/player/application/walker-world.js) 在此处使用远地形采样。篮球激活后，脚底和球改用局部统一地板，退出恢复漫游。二维 `courtBlocked` 用于人物避障，球需要独立的三维碰撞。
 
 ## 2. 模块和每一步的所有权
 
@@ -23,9 +23,9 @@
 
 | 模块 | 职责 | 可独立验证的接口 |
 | --- | --- | --- |
-| `basketball-physics.js` | 维护唯一球状态、手部接触、传感器和发射次序 | `createBall(layout,config)`，实例提供 `step(tick,input)`、`snapshot()`、`reset(context)` |
-| `basketball-shot.js` | 解离手初值、干扰和瞄准误差 | `solveShot(releaseFrame,target,config)` 返回初速、自旋、目标和诊断量 |
-| `basketball-collision.js` | 静态几何预构建、动态手代理、连续扫掠、冲量 | `sweep(state,dt,geometry)` 返回最早接触及同时参与的表面，`resolve` 返回碰后速度 |
+| `src/features/basketball/domain/basketball-physics.js` | 维护唯一球状态、手部接触、传感器和发射次序 | `createBall(layout,config)`，实例提供 `step(tick,input)`、`snapshot()`、`reset(context)` |
+| `src/features/basketball/domain/basketball-shot.js` | 解离手初值、干扰和瞄准误差 | `solveShot(releaseFrame,target,config)` 返回初速、自旋、目标和诊断量 |
+| `src/features/basketball/domain/basketball-collision.js` | 静态几何预构建、动态手代理、连续扫掠、冲量 | `sweep(state,dt,geometry)` 返回最早接触及同时参与的表面，`resolve` 返回碰后速度 |
 
 `BallState` 包含 `matchId, shotId, phase, ownerId, controllerId, hand, p, v, q, omega`。其中 `p,v` 为球心和线速度，`q` 为朝向四元数，`omega` 为角速度。另存两篮的穿越状态、接触缓存、上一手帧、当前出手人、出手 tick 和单调事件号。渲染网格始终读这一颗球，不在离手时另造一颗。比赛的进攻方由裁判指定，`ownerId` 表示当前手部约束者，`controllerId` 表示当前实际控球人。漏接后原进攻方仍可追球，防守者不能凭距离得到球权。
 
@@ -37,7 +37,7 @@
 | `shot` | 已离手，本次投篮尚在飞行或保留结算后的落球画面 | 均为 `null`，出手人另存，碰圈不转移归属 |
 | `dead` | 回合清场、无效数据隔离、退出 | 均为 `null`，不接收接球和出手 |
 
-比赛主循环复用 [physics.js 的 createStepper](../physics.js)，为篮球单独创建 `createStepper(120,24)`。一个 tick 为 1/120 秒，保留小数余时。与 [main.js](../main.js) 漫游帧上限 0.19 秒相容。玩法只用这一只时钟，人物根、关节目标、AI 和裁判均在同一 tick 更新。篮球接管时停用原人物 60 Hz 位移和跳跃驱动，保留漫游恢复点。暂停、页面隐藏、回放期间冻结物理与回合时限，恢复重置上一帧时间，丢弃后台长间隔。渲染按余时插值，不能触发物理事件。
+比赛主循环复用 [physics.js 的 createStepper](../src/world/weather/application/physics.js)，为篮球单独创建 `createStepper(120,24)`。一个 tick 为 1/120 秒，保留小数余时。与 [main.js](../src/main.js) 漫游帧上限 0.19 秒相容。玩法只用这一只时钟，人物根、关节目标、AI 和裁判均在同一 tick 更新。篮球接管时停用原人物 60 Hz 位移和跳跃驱动，保留漫游恢复点。暂停、页面隐藏、回放期间冻结物理与回合时限，恢复重置上一帧时间，丢弃后台长间隔。渲染按余时插值，不能触发物理事件。
 
 1. 收集本 tick 的按下、松开、取消及裁判指令。优先执行退出或已确认的重置，再取根位置、跳跃、动作与双手目标。
 2. `planHands` 先给出可达手位，物理保存前后两帧手代理，求接触与持球约束。若满足真实离手标记，冻结该时刻的初值并消费本次请求一次。
@@ -46,7 +46,7 @@
 
 ## 3. 从掌心到地面，再回到双手
 
-[walker-visitor.js](../walker-visitor.js) 现有肩、肘、腕、指根、指尖骨链和两段式 `reach`。人物局部前方为 `+Z`、右侧为 `−X`。现有 `createVisitor` 没有导出掌心采样，需要补篮球专用适配层，将可达手位一次转换到球场坐标。不要用武器挂点或镜头位置代替手掌。每只手每步交一份 `HandFrame`。
+[walker-visitor.js](../src/features/player/rendering/walker-visitor.js) 现有肩、肘、腕、指根、指尖骨链和两段式 `reach`。人物局部前方为 `+Z`、右侧为 `−X`。现有 `createVisitor` 没有导出掌心采样，需要补篮球专用适配层，将可达手位一次转换到球场坐标。不要用武器挂点或镜头位置代替手掌。每只手每步交一份 `HandFrame`。
 
 | 字段 | 约定 |
 | --- | --- |
@@ -84,7 +84,7 @@
 | `J+36=T+54` | 手指拨离，站投球心高暂以 1.92–1.97 m 为动作目标 | 离地 0.300 秒，按 `2.90t−gt²/2` 根约高 0.429 m，竖速 −0.043 m/s，刚越过最高点，使用当步真实掌指位置 |
 | 放球后 | 随球、收臂 | 随球、落地、屈膝吸收，球独立飞行 |
 
-[walker.js](../walker.js) 的漫游跳跃初速是 3.48 m/s，保留原值。篮球用较小的专用起跳速度，使近身举手和跳防都能影响出手。出手标记到来时，须仍有持球约束、真实掌指接触且处于允许出手的回合。命令失效、重复输入、超时或退出时不分配新投篮编号。约束受阻时使用最后连续可达的握球点，若仍无法安全离手，上报失败并保留实际球态。
+[walker.js](../src/features/player/application/walker.js) 的漫游跳跃初速是 3.48 m/s，保留原值。篮球用较小的专用起跳速度，使近身举手和跳防都能影响出手。出手标记到来时，须仍有持球约束、真实掌指接触且处于允许出手的回合。命令失效、重复输入、超时或退出时不分配新投篮编号。约束受阻时使用最后连续可达的握球点，若仍无法安全离手，上报失败并保留实际球态。
 
 ### 出手只改变初值
 

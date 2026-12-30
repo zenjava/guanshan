@@ -1,7 +1,7 @@
 // Geometry and coarse diffuse reflectances for the offline light transport pass.
 const fs=require('node:fs');
 const src=require('esbuild').buildSync({
- stdin:{contents:"export {mountFanzai} from './fanzai.js';export {garden} from './land.js';export {scene,flush} from './model.js';",resolveDir:process.cwd()},
+ stdin:{contents:"export {mountFanzai} from './src/world/village/rendering/fanzai.js';export {garden} from './src/world/terrain/application/land.js';export {scene,flush} from './src/world/graphics/model.js';",resolveDir:process.cwd()},
  bundle:true,write:false,platform:'node',
 }).outputFiles[0].text;
 const moduleOut={exports:{}};

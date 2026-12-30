@@ -45,7 +45,7 @@ function provenance(site, measurements) {
 function loadSculptor() {
   // Use the same ESM sources as the game, without changing the package's module type.
   const code = buildSync({
-    absWorkingDir: root, entryPoints: ['atlas/gold.js'], bundle: true, platform: 'node',
+    absWorkingDir: root, entryPoints: ['src/world/atlas/rendering/statues/gold.js'], bundle: true, platform: 'node',
     format: 'cjs', external: ['three'], write: false,
   }).outputFiles[0].text;
   const mod = {exports: {}};

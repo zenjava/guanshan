@@ -1,19 +1,19 @@
 // Run at /unit in the browser extension, served from tools/hydro-preview.cjs.
 // No other game assets, scene loop, pointer capture or saved player data.
 import * as T from 'three';
-import {moveDrop} from '../hydro/splash.js';
-import {parcel,plungeImpact,ejection,arcAt,sprayBands,arcTime,sprayGLSL} from '../hydro/plunge.js';
-import {G,RHO,TAU,dischargeAt,hydrostaticPressure,angularFrequency,groupSpeed,flightTime,section,BANDS,waveBand} from '../hydro/mechanics.js';
-import {disturbance,DX,WAKE_SIDE,WAKE_K,STEP} from '../hydro/disturbance.js';
-import {thinFilm} from '../hydro/film.js';
-import {jetAt} from '../hydro/jet.js';
-import {villageLip,channelAt,BASE_Q,lateralSpeed,cascadeAt,balanceSection,sprayRate,toe} from '../hydro/channel.js';
-import {lake,lakeRadius,inlet,mouth,falls,spring,springLip,springStart,outlet} from '../watershed.js';
-import {mountainPoolDepth,flights,channelSteps,highSection,highWater,jetPoint,joinX,cascadeRows} from '../hydro/highland.js';
-import {fallClock,sheetScale,sheetGLSL,mountainSheet,villageSheet,peakFactor,windLimit,sheetDrag} from '../hydro/fall-profile.js';
-import {createClimate} from '../physics.js';
-import {currentAt,hydroUniforms,advanceWater,waveAt,sampleGLSL,waterImpact} from '../hydro/basin.js';
-import {prepareWater} from '../hydro/gpu.js';
+import {moveDrop} from '../src/world/water/rendering/splash.js';
+import {parcel,plungeImpact,ejection,arcAt,sprayBands,arcTime,sprayGLSL} from '../src/world/water/domain/plunge.js';
+import {G,RHO,TAU,dischargeAt,hydrostaticPressure,angularFrequency,groupSpeed,flightTime,section,BANDS,waveBand} from '../src/world/water/domain/mechanics.js';
+import {disturbance,DX,WAKE_SIDE,WAKE_K,STEP} from '../src/world/water/domain/disturbance.js';
+import {thinFilm} from '../src/world/water/rendering/film.js';
+import {jetAt} from '../src/world/water/domain/jet.js';
+import {villageLip,channelAt,BASE_Q,lateralSpeed,cascadeAt,balanceSection,sprayRate,toe} from '../src/world/water/domain/channel.js';
+import {lake,lakeRadius,inlet,mouth,falls,spring,springLip,springStart,outlet} from '../src/world/water/domain/watershed.js';
+import {mountainPoolDepth,flights,channelSteps,highSection,highWater,jetPoint,joinX,cascadeRows} from '../src/world/water/domain/highland.js';
+import {fallClock,sheetScale,sheetGLSL,mountainSheet,villageSheet,peakFactor,windLimit,sheetDrag} from '../src/world/water/domain/fall-profile.js';
+import {createClimate} from '../src/world/weather/application/physics.js';
+import {currentAt,hydroUniforms,advanceWater,waveAt,sampleGLSL,waterImpact} from '../src/world/water/application/basin.js';
+import {prepareWater} from '../src/world/water/rendering/gpu.js';
 
 const pre=document.querySelector('pre');
 const {abs,sqrt,max,min,hypot,sin,cos,exp}=Math;

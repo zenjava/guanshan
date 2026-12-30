@@ -1,19 +1,48 @@
 // Check esbuild's resolved graph, including re-exports and dynamic imports.
 // No additional parser or client-side runtime dependency is required.
 const allowed = {
+  domain: ['core', 'domain'],
   core: ['core'],
   runtime: ['core', 'runtime'],
   platform: ['core', 'platform'],
   rendering: ['core', 'rendering'],
+  presentation: ['core', 'platform', 'presentation'],
   resources: ['core', 'runtime', 'platform', 'resources'],
 };
 const normalize = path => path.replaceAll('\\', '/').replace(/^\.\//, '');
-const layer = file => file.split('/')[0];
+const roles = new Set(['application','audio','domain','input','rendering','storage','ui']);
+function layer(file) {
+  const [root, group, name, role] = file.split('/');
+  if (root !== 'src') return root;
+  if (group === 'engine') return name;
+  if ((group === 'features' || group === 'world') && role === 'domain') return 'domain';
+  return group;
+}
 
 function checkLayers(inputs) {
   const graph = new Map(), violations = [];
   for (const [source, {imports}] of Object.entries(inputs)) {
     const from = normalize(source), area = layer(from);
+    const [, group, name, role] = from.split('/');
+    if (/^[^/]+\.js$/.test(from)) violations.push('根目录源码 ' + from);
+    if (from.startsWith('src/')) {
+      const valid = group === 'features' || group === 'world'
+        ? (group === 'world' && name === 'graphics') || roles.has(role)
+        : group === 'engine'
+          ? name !== 'domain' && Object.hasOwn(allowed, name)
+          : group === 'app'
+            ? ['audio','input','routing','startup'].includes(name)
+            : ['main.js','village-entry.js'].includes(group);
+      if (!valid) violations.push('未归层文件 ' + from);
+    }
+    if (area === 'features' || area === 'world') {
+      for (const entry of imports) {
+        const to = normalize(entry.path);
+        if (['app','main.js','village-entry.js','tests','tools'].includes(layer(to)))
+          violations.push(from + ' → ' + to);
+      }
+      continue;
+    }
     if (!Object.hasOwn(allowed, area) && area !== 'app') continue;
     const edges = [];
     graph.set(from, edges);
@@ -27,7 +56,7 @@ function checkLayers(inputs) {
       const permitted = area === 'app'
         ? !['main.js','village-entry.js','tests','tools'].includes(target)
         : allowed[area].includes(target) ||
-          (area === 'rendering' && three) || (area === 'platform' && gzip);
+          ((area === 'rendering' || area === 'domain') && three) || (area === 'platform' && gzip);
       if (!permitted) violations.push(from + ' → ' + to);
       edges.push(to);
     }

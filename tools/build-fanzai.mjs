@@ -9,7 +9,7 @@ import {compile} from '../sculta/compile.mjs';
 const require=createRequire(import.meta.url);
 const assembly=await compile();
 const src=buildSync({
- stdin:{contents:"export {buildHouse} from './house.js';export {scene,flush} from './model.js';",resolveDir:process.cwd()},
+ stdin:{contents:"export {buildHouse} from './src/world/village/rendering/house.js';export {scene,flush} from './src/world/graphics/model.js';",resolveDir:process.cwd()},
  bundle:true,write:false,platform:'node',
 }).outputFiles[0].text;
 const mod={exports:{}};

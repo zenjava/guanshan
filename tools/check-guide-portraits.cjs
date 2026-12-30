@@ -8,11 +8,11 @@ const target=process.argv[2]||'all';
 const maps=Object.fromEntries(['guide-faces','guide-linen'].map(k=>[k,'data:image/webp;base64,'+fs.readFileSync('assets/'+k+'.webp').toString('base64')]));
 const preview=require('esbuild').buildSync({stdin:{resolveDir:process.cwd(),contents:`
   import * as T from 'three';
-  import {tiles} from './surfaces.js';
-  import {createVisitor} from './walker-visitor.js';
-  import {hostModels,animateHost} from './heritage-host-model.js';
-  import {sites} from './tour-places.js';
-  import {stories} from './heritage-host-stories.js';
+  import {tiles} from './src/world/graphics/surfaces.js';
+  import {createVisitor} from './src/features/player/rendering/walker-visitor.js';
+  import {hostModels,animateHost} from './src/features/tour/rendering/heritage-host-model.js';
+  import {sites} from './src/features/tour/application/tour-places.js';
+  import {stories} from './src/features/tour/domain/heritage-host-stories.js';
   window.inspect=async({maps,target})=>{
     const loader=new T.TextureLoader();
     for(const [k,url] of Object.entries(maps)){

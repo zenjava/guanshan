@@ -1,8 +1,8 @@
 import { createStage } from './skill-stage.js';
 import * as T from 'three';
-import { createSkyEffects } from '../sky-combat-effects.js';
-import { getSkySkill, spellPulses } from '../sky-skills.js';
-import { spellCue } from '../skills/timeline.js';
+import { createSkyEffects } from '../src/features/sky/rendering/sky-combat-effects.js';
+import { getSkySkill, spellPulses } from '../src/features/skills/storage/sky-skills.js';
+import { spellCue } from '../src/features/skills/application/timeline.js';
 
 // The studio owns the stage and camera only. Every visible stroke of the
 // dragon, the fan of palms and the contact bursts comes from the game.

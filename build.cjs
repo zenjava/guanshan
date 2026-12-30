@@ -22,7 +22,7 @@ const chickVersion = require('node:crypto').createHash('sha256')
   .update(fs.readFileSync('chick/index.html')).digest('hex').slice(0,12);
 const web = process.argv.includes('--web');
 const config = {
-  entryPoints: ['village-entry.js'],
+  entryPoints: ['src/village-entry.js'],
   loader: {'.html':'text','.css':'text'},
   bundle: true,
   minify: true,

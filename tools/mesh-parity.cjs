@@ -2,14 +2,14 @@
 // changes. Compare all draw attributes, instance positions and support spans.
 const fs=require('fs'),assert=require('node:assert/strict'),path=require('path'),zlib=require('zlib');
 const esbuild=require('esbuild'),{createHash}=require('node:crypto');
-const [before='checks/sculta/model-before-buffer.js',after='model.js']=process.argv.slice(2);
+const [before='checks/sculta/model-before-buffer.js',after='src/world/graphics/model.js']=process.argv.slice(2);
 async function measure(source){
  const bundle=await esbuild.build({stdin:{contents:`
-   export {scene,flush,startLandscape,rnd} from './model.js';
-   export {garden} from './land.js';
-   export {tiles} from './surfaces.js';
+   export {scene,flush,startLandscape,rnd} from './src/world/graphics/model.js';
+   export {garden} from './src/world/terrain/application/land.js';
+   export {tiles} from './src/world/graphics/surfaces.js';
  `,resolveDir:process.cwd()},bundle:true,platform:'node',write:false,plugins:[{name:'shape',setup(b){
-    b.onLoad({filter:/\/model\.js$/},()=>({contents:fs.readFileSync(source,'utf8'),resolveDir:process.cwd(),loader:'js'}));
+    b.onLoad({filter:/\/model\.js$/},()=>({contents:fs.readFileSync(source,'utf8'),resolveDir:path.dirname(path.resolve(source)),loader:'js'}));
  }}]});
  const out={exports:{}};new Function('module','require',bundle.outputFiles[0].text)(out,require);
  const {scene,flush,startLandscape,rnd,garden,tiles}=out.exports;

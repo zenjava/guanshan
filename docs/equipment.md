@@ -35,13 +35,13 @@
 
 ## 实现
 
-- `equipment.js` 负责人物装备、输入、使用间隔、消耗、补给和命中反馈。使用事件为 `guanshan-attack`，`detail.kind` 给出对应装备。
-- `equipment-models.js` 创建四件原创 Three.js 道具，按材质合批。每件道具约 1,600 至 3,900 个三角形。木纹和金属纹理在本地程序生成。
-- `equipment-hud.js` 管理触屏、键盘、鼠标通用的面板、提示和瞄准标记。
-- `walker.js` 与 `walker-visitor.js` 控制镜头与握持姿态。道具通过 `walker.weaponSocket` 挂接。
-- `equipment-projectiles.js` 从实际箭头和枪口出发，使用 `render.pick(0.5, 0.5)` 返回的准星深度来校正视差。每帧将飞行路径分段，按同一时间区间检查动物和飞鸟的相对运动、近处障碍、地面和屋顶。命中或到达最远距离时触发 `guanshan-impact`，使用 `detail.id` 关联发射事件。山刀沿用近身距离判定。
-- `equipment-trails.js` 复用同一批三维弹体、箭、尾迹与落点扬尘。速度和亮度是便于观察的游戏参数。
-- `immortal-sword.js` 使用原青锋剑的几何体，按实例合批。横斩、飞剑和落阵分别在 0.21、0.58 和 0.96 秒触发一次打击回调。可同时播放多招，调用 `clear()` 会取消未结束的技能。
+- `src/features/equipment/application/equipment.js` 负责人物装备、输入、使用间隔、消耗、补给和命中反馈。使用事件为 `guanshan-attack`，`detail.kind` 给出对应装备。
+- `src/features/equipment/rendering/equipment-models.js` 创建四件原创 Three.js 道具，按材质合批。每件道具约 1,600 至 3,900 个三角形。木纹和金属纹理在本地程序生成。
+- `src/features/equipment/ui/equipment-hud.js` 管理触屏、键盘、鼠标通用的面板、提示和瞄准标记。
+- `src/features/player/application/walker.js` 与 `src/features/player/rendering/walker-visitor.js` 控制镜头与握持姿态。道具通过 `walker.weaponSocket` 挂接。
+- `src/features/equipment/rendering/equipment-projectiles.js` 从实际箭头和枪口出发，使用 `render.pick(0.5, 0.5)` 返回的准星深度来校正视差。每帧将飞行路径分段，按同一时间区间检查动物和飞鸟的相对运动、近处障碍、地面和屋顶。命中或到达最远距离时触发 `guanshan-impact`，使用 `detail.id` 关联发射事件。山刀沿用近身距离判定。
+- `src/features/equipment/rendering/equipment-trails.js` 复用同一批三维弹体、箭、尾迹与落点扬尘。速度和亮度是便于观察的游戏参数。
+- `src/features/skills/rendering/immortal-sword.js` 使用原青锋剑的几何体，按实例合批。横斩、飞剑和落阵分别在 0.21、0.58 和 0.96 秒触发一次打击回调。可同时播放多招，调用 `clear()` 会取消未结束的技能。
 
 ## 验收
 

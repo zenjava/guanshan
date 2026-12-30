@@ -7,11 +7,11 @@ if(!/^[a-z0-9-]+$/.test(label))throw Error('label');
 const dir='checks/sculta/guide-bench';fs.mkdirSync(dir,{recursive:true});
 const code=require('esbuild').buildSync({stdin:{resolveDir:process.cwd(),contents:`
 import * as T from 'three';
-import {tiles} from './surfaces.js';
-import {createVisitor} from './walker-visitor.js';
-import {hostModels} from './heritage-host-model.js';
-import {sites} from './tour-places.js';
-import {stories} from './heritage-host-stories.js';
+import {tiles} from './src/world/graphics/surfaces.js';
+import {createVisitor} from './src/features/player/rendering/walker-visitor.js';
+import {hostModels} from './src/features/tour/rendering/heritage-host-model.js';
+import {sites} from './src/features/tour/application/tour-places.js';
+import {stories} from './src/features/tour/domain/heritage-host-stories.js';
 window.run=async()=>{
  const player=createVisitor({}).mesh;
  const answers=[];

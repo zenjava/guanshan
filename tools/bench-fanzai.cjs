@@ -6,10 +6,12 @@ const assert=require('node:assert/strict');
 const [baseline,times='13',output='checks/sculta/house.json']=process.argv.slice(2);
 if(!baseline||+times<3||+times%2!==1)throw Error('Pass the old source folder and an odd trial count >=3.');
 function prepare(dir,file,method){
+ const base=fs.existsSync(path.resolve(dir,'src/world/village/rendering',file+'.js'))?'./src/world/village/rendering/':'./';
+ const model=base==='./'?'./model.js':'./src/world/graphics/model.js';
  const code=esbuild.buildSync({
    stdin:{resolveDir:path.resolve(dir),contents:
-    'export {'+method+' as mount} from "./'+file+'.js";export {scene,rnd} from "./model.js";'+
-      (file==='fanzai'?'export {prepareFanzai} from "./fanzai-pack.js";':'')},
+    'export {'+method+' as mount} from "'+base+file+'.js";export {scene,rnd} from "'+model+'";'+
+      (file==='fanzai'?'export {prepareFanzai} from "'+base+'fanzai-pack.js";':'')},
    external:['three','cannon-es'],bundle:true,platform:'node',write:false}).outputFiles[0].text;
  const setup=new Function('module','require',code);
  return ()=>{const mod={exports:{}};setup(mod,require);return mod.exports};

@@ -5,7 +5,7 @@ const errors = [];
 // Sample the full walk independently of the browser's animation speed.
 function checkWalk() {
   const code = require('esbuild').buildSync({
-    entryPoints: ['land.js'],
+    entryPoints: ['src/world/terrain/application/land.js'],
     platform: 'node',
     bundle: true,
     write: false,

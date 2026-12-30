@@ -1,19 +1,13 @@
+import {openAudio} from '../../src/engine/platform/browser/audio-context.js';
 // Original short foley only. The AudioContext starts after a gesture.
-export function readPref(k,def){
- try{return localStorage.getItem('guguchick.'+k)??def}catch{return def}
-}
-export function savePref(k,v){
- try{localStorage.setItem('guguchick.'+k,String(v));return true}catch{return false}
-}
+import {readPref,savePref} from './preferences.js';
 export class Sound {
  enabled=readPref('sound','1')!=='0';
  init(){
   if(!this.enabled)return;
   try{
    if(!this.ac){
-    const AC=window.AudioContext||window.webkitAudioContext;
-    if(!AC)return;
-    const ac=this.ac=new AC();
+    const ac=this.ac=openAudio();
     this.out=ac.createGain();this.out.gain.value=.55;this.out.connect(ac.destination);
     this.rustle=ac.createBuffer(1,Math.floor(ac.sampleRate*.59),ac.sampleRate);
     const a=this.rustle.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1;

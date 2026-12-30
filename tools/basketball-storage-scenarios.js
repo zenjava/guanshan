@@ -1,8 +1,8 @@
 // Browser-only isolation. Every scenario owns a fresh name on the loopback
 // test origin. No user history or production database is touched.
-import { createBasketballHistory } from '../basketball-history.js';
-import { createBasketballReferee } from '../basketball-referee.js';
-import { createBasketballReplay } from '../basketball-replay.js';
+import { createBasketballHistory } from '../src/features/basketball/storage/basketball-history.js';
+import { createBasketballReferee } from '../src/features/basketball/domain/basketball-referee.js';
+import { createBasketballReplay } from '../src/features/basketball/domain/basketball-replay.js';
 
 function expect(ok, message) {
   if (!ok) throw new Error(message);

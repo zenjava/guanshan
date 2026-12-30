@@ -1,8 +1,8 @@
 import {PerspectiveCamera, Vector3} from 'three';
-import {createArenaMarkers} from '../arena-markers.js';
-import {createWorldModes} from '../app/world-modes.js';
-import {createSkillSession} from '../app/skill-session.js';
-import {directMatch} from '../arena-layouts.js';
+import {createArenaMarkers} from '../src/features/arena/ui/arena-markers.js';
+import {createWorldModes} from '../src/app/routing/world-modes.js';
+import {createSkillSession} from '../src/features/skills/application/skill-session.js';
+import {directMatch} from '../src/features/arena/domain/arena-layouts.js';
 
 // Live test doubles let these checks exercise the real transitions without
 // starting another renderer or requesting pointer lock.

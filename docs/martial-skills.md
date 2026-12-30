@@ -27,11 +27,11 @@
 
 ## 实现约束与浏览器验证
 
-`skills/timeline.js` 按游戏时钟计算蓄势、释放、传播、命中和余韵。两门掌法和十五本天书从 `spellPulses` 读取命中时刻。横斩、七剑、天剑把原有的命中秒数和结束秒数传给 `bladeCue`。天宫对手的招式按红色区域的剩余预警时间落下，同一帧模拟多步时只推进出手后的时间。战斗场景继续负责伤害、遮挡和冷却。
+`src/features/skills/application/timeline.js` 按游戏时钟计算蓄势、释放、传播、命中和余韵。两门掌法和十五本天书从 `spellPulses` 读取命中时刻。横斩、七剑、天剑把原有的命中秒数和结束秒数传给 `bladeCue`。天宫对手的招式按红色区域的剩余预警时间落下，同一帧模拟多步时只推进出手后的时间。战斗场景继续负责伤害、遮挡和冷却。
 
-`skills/strokes.js` 把掌法和天书写进实体色和加色光两条顶点流。四边形用四个顶点和六个索引，绘制时只上传本帧使用的部分。`skills/accents.js` 用相同的缓冲绘制聚气、星芒、雾尘和命中光晕，环形冲击的高光沿着有效范围推进。仙剑保留一批实例剑身和一批扫掠曲面。各组都使用场景深度，靠近镜头时逐渐隐去。
+`src/features/skills/rendering/strokes.js` 把掌法和天书写进实体色和加色光两条顶点流。四边形用四个顶点和六个索引，绘制时只上传本帧使用的部分。`src/features/skills/rendering/accents.js` 用相同的缓冲绘制聚气、星芒、雾尘和命中光晕，环形冲击的高光沿着有效范围推进。仙剑保留一批实例剑身和一批扫掠曲面。各组都使用场景深度，靠近镜头时逐渐隐去。
 
-新增招式时，在 `sky-skills.js` 定义数值和命中段，再将造型和运动写进对应的绘制模块。每次出招只创建一份时间轴。各层读取同一份 `cue`，用 `cue.pulseIndex` 和 `cue.impact` 表现每一段命中。`inspect` 下可读取 `skills.outdoor.effects.cue`、`skills.outdoor.swordCue` 或 `duel.swordCue`。`effects.droppedQuads` 记录上一帧超出容量的四边形数，正常应为零。
+新增招式时，在 `src/features/skills/storage/sky-skills.js` 定义数值和命中段，再将造型和运动写进对应的绘制模块。每次出招只创建一份时间轴。各层读取同一份 `cue`，用 `cue.pulseIndex` 和 `cue.impact` 表现每一段命中。`inspect` 下可读取 `skills.outdoor.effects.cue`、`skills.outdoor.swordCue` 或 `duel.swordCue`。`effects.droppedQuads` 记录上一帧超出容量的四边形数，正常应为零。
 
 金掌横截面和金龙模型按首次施法需要建立，后续反复利用。野外收招时移除场景组并保留可复用的缓冲，切场景时释放。移动载具上的演练可以随载具平移。战斗中，野外移动目标只跟踪到首次命中，余波停在该落点。
 
@@ -41,6 +41,6 @@
 
 运行 `npm run preview:skills` 可生成离线的 `checks/观山武录.html`。包含 20 个玩家可选技能和擂台备用的破风掌。下拉菜单或左右箭头换招，拖动画面环视，滚轮缩放。十五本天书支持切换「看对手招式」，预警采用擂台同一组区域。演练不写入玩家存档。
 
-掌法和天书由 `martial/treasure-strokes.js` 注册，`sky-treasures.js` 按场景首次使用时创建并复用。三式仙剑共用剑身和光效缓冲，各招的调度和形状分别放在 `skills/art/`。带有独立立体网格的招式还会注册模型清理函数，清场时需要同时隐藏各自的网格。
+掌法和天书由 `src/features/skills/rendering/martial/treasure-strokes.js` 注册，`src/features/sky/rendering/sky-treasures.js` 按场景首次使用时创建并复用。三式仙剑共用剑身和光效缓冲，各招的调度和形状分别放在 `skills/art/`。带有独立立体网格的招式还会注册模型清理函数，清场时需要同时隐藏各自的网格。
 
 本地浏览器验收夹具 `tools/martial-checks.cjs` 通过游戏公开按键和实际按钮工作。载入可操作场景后点「技能位置」检查触控区，点「掌法快检」再点「收招检查」。另可在新页面点「定格金掌」或「定格金龙」逐帧查看。「剑诀快检」检查拔剑、横斩、主招保留和菜单返回。「分镜存档」建立独立的演练档案，可从下拉菜单选择每一式，依次检查定格、命中和收招。夹具只在 inspect 模式运行，不会写普通玩家存档。

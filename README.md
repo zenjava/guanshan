@@ -1,12 +1,14 @@
 # 观山村番仔楼
 
+[源码目录导航](./src/README.md) · [玩法系统](./src/features/) · [世界场景](./src/world/) · [技术引擎](./src/engine/) · [应用装配](./src/app/)
+
 项目原创代码和随附文档使用 [MIT 许可证](./LICENSE)，版权所有 © 2026 zenjava。
 
 第三方内容沿用各自的许可和署名。马善政字体按 [SIL OFL 1.1](./intro/OFL.txt) 分发。可查阅[材质与环境](./assets/credits.json)、[山地和地形](./assets/geo-sources.json)、[林下植被](./assets/understory-sources.json)和[村落纹理](./assets/valley-sources.json)的来源记录。外部照片、音视频及链接内容的权利归各自权利人。独立 HTML 在文件末尾保留许可说明。
 
 使用 Node.js 20 或更高版本。先运行 `npm ci`，再运行 `npm run build`，最后用支持 WebGL 2 的浏览器打开 [index.html](./index.html)。构建同时生成 [小鸡](./chick/index.html)、[开场动画](./intro.html)和[四山造像](./statues.html)三个独立页面。生成页面可离线运行，原报道链接需要联网。
 
-公开仓库保留[照片出处](./photos.js)、[古厝资料](./tour-places.js)和[相机参数](./sculta/views.json)。44 张取景照片未随仓库分发。如有授权，按对应的照片键名把主相册放到 `photos/<键名>.jpg`，把院落照片放到 `photos/courts/<键名>.jpg`，重新构建即可启用实拍对照。无本地照片时保留场景视角、说明与来源链接。
+公开仓库保留[照片出处](./src/features/tour/ui/photos.js)、[古厝资料](./src/features/tour/application/tour-places.js)和[相机参数](./sculta/views.json)。44 张取景照片未随仓库分发。如有授权，按对应的照片键名把主相册放到 `photos/<键名>.jpg`，把院落照片放到 `photos/courts/<键名>.jpg`，重新构建即可启用实拍对照。无本地照片时保留场景视角、说明与来源链接。
 
 如需通过局域网提供服务，可参考 [服务文件](./tools/guanshan-view.service)。默认只监听本机，可在 `~/.config/guanshan-view.env` 中单独配置 `GUANSHAN_HOST` 和 `PORT`。
 
@@ -113,7 +115,7 @@
 
 ## 照片能核对哪些地方
 
-以南安眉山乡观山村池塘湖番仔楼为对象。以下列出最早的 8 个机位，完整清单和各栋房屋的机位说明见 [photos.js](./photos.js)。
+以南安眉山乡观山村池塘湖番仔楼为对象。以下列出最早的 8 个机位，完整清单和各栋房屋的机位说明见 [photos.js](./src/features/tour/ui/photos.js)。
 
 | 编号 | 参考 | 建模依据与局限 |
 | --- | --- | --- |
@@ -128,6 +130,6 @@
 
 ## 本地开发
 
-使用 Node.js 20 运行 `npm ci`，再运行 `npm run build`。安装 Chrome 后可用 `npm test` 在断网浏览器中验证交互。页面模板为 `page.html`，交互与镜头在 `main.js`，图片来源与机位在 `photos.js`，建筑在 `house.js`，材质、地形与光影分别在 `model.js`、`land.js` 和 `atmosphere.js`。字体及 Three.js 许可在 HTML 末尾。
+使用 Node.js 20 运行 `npm ci`，再运行 `npm run build`。安装 Chrome 后可用 `npm test` 在断网浏览器中验证交互。页面模板为 `page.html`，交互与镜头在 `src/main.js`，图片来源与机位在 `src/features/tour/ui/photos.js`，建筑在 `src/world/village/rendering/house.js`，材质、地形与光影分别在 `src/world/graphics/model.js`、`src/world/terrain/application/land.js` 和 `src/world/graphics/atmosphere.js`。字体及 Three.js 许可在 HTML 末尾。
 
 专项检查包括 `node test.cjs complete`、`node test.cjs gates`、`node test.cjs scope`、`node test.cjs huntplay`。另见[对战回归](./docs/arena.md)和[性能实测](./docs/scene-performance.md)。

@@ -1,3 +1,4 @@
+import {saves} from '../../src/engine/resources/saves.js';
 // Both standalone pages share the same origin on the scene viewer.
 // Only a version ID travels in the URL. The level and backpack stay local.
 const version=/^[a-f0-9]{12}$/;
@@ -16,15 +17,12 @@ export function bindChickEntrance(link){
  if(village&&version.test(game)&&game!==village){
   // No level parameter. The game resolves the latest save on arrival.
   link.href='/v/'+game+'/?village='+village;
-  try{localStorage.setItem(homeKey,village)}catch{}
+  saves.write(homeKey,village);
  }
  const badge=link.querySelector('span');
  function update(){
-  let level;
-  try{
-   const index=savedIndex(JSON.parse(localStorage.getItem(campaignKey)),108);
-   if(index!==null)level=index+1;
-  }catch{}
+  const index=savedIndex(saves.load(campaignKey),108);
+  const level=index===null?0:index+1;
   const text=level?'继续第 '+level+' 关':'开始游戏';
   link.title='气鼓鼓小鸡 · '+text;
   link.setAttribute('aria-label','气鼓鼓小鸡，'+text);
@@ -33,9 +31,7 @@ export function bindChickEntrance(link){
  }
  update();
  window.addEventListener('pageshow',event=>{if(event.persisted)update()});
- window.addEventListener('storage',event=>{
-  if(event.key===campaignKey||event.key===null)update();
- });
+ saves.watch(campaignKey,update);
 }
 
 export function villageDestination(fallback){
@@ -47,8 +43,7 @@ export function villageDestination(fallback){
  const home=new URL(fallback,location.href);
  if(home.origin===location.origin&&home.pathname==='/')return '/#orbit';
  const from=new URLSearchParams(location.search).get('village');
- let last;
- try{last=localStorage.getItem(homeKey)}catch{}
+ const last=saves.read(homeKey);
  const id=[from,last].find(value=>version.test(value)&&value!==game);
  return (id?'/v/'+id+'/':home.pathname)+'#orbit';
 }

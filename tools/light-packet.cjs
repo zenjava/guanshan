@@ -1,5 +1,5 @@
 const {gzipSync,gunzipSync}=require('node:zlib');
-const {restoreLight}=require('../light-packet.js');
+const {restoreLight}=require('../src/world/graphics/light-packet.js');
 
 // Adjacent irradiance probes have similar brightness and colour. Difference
 // G, R-G, B-G and coverage independently, with wraparound in each byte.

@@ -18,8 +18,8 @@ async function lifecycle(browser){
   const script=require('esbuild').buildSync({
     stdin:{resolveDir:path.resolve(__dirname,'..'),contents:`
       import * as T from 'three';
-      import {createVisitor} from './walker-visitor.js';
-      import {createHeritageHosts} from './heritage-hosts.js';
+      import {createVisitor} from './src/features/player/rendering/walker-visitor.js';
+      import {createHeritageHosts} from './src/features/tour/application/heritage-hosts.js';
       window.fixture=()=>{
         const scene=new T.Scene(),camera=new T.PerspectiveCamera(62,1.6,.05,150);
         const canvas=document.querySelector('canvas');
@@ -73,8 +73,8 @@ async function lifecycle(browser){
 }
 
 (async()=>{
-  const {sites}=await import('../tour-places.js');
-  const {stories}=await import('../heritage-host-stories.js');
+  const {sites}=await import('../src/features/tour/application/tour-places.js');
+  const {stories}=await import('../src/features/tour/domain/heritage-host-stories.js');
   const names=new Set(),topics=new Set();
   assert.deepEqual(Object.keys(stories).sort(),sites.map(s=>s.id).sort());
   for(const site of sites){

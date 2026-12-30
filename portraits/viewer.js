@@ -1,8 +1,8 @@
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import {makeGold} from '../atlas/gold.js';
-import {statueLinks} from '../atlas/photo-links.js';
+import {makeGold} from '../src/world/atlas/rendering/statues/gold.js';
+import {statueLinks} from '../src/world/atlas/rendering/statues/photo-links.js';
 
 const sites=[
   {id:'putuo',kind:0,saint:'南海观音',province:'浙江舟山',name:'普陀山',

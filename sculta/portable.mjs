@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import {GLTFExporter} from 'three/examples/jsm/exporters/GLTFExporter.js';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
-import {scene,textures} from '../model.js';
-import {mountFanzai} from '../fanzai.js';
+import {scene,textures} from '../src/world/graphics/model.js';
+import {mountFanzai} from '../src/world/village/rendering/fanzai.js';
 
 // Core glTF restricts factors to [0,1]. Bake the site's linear albedo
 // calibration into base-colour maps, keeping every vertex colour and UV.

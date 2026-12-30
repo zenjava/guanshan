@@ -51,13 +51,13 @@ function rideProof(optimized,render,renderer,sun,stats) {
 module.exports=function attach(html){
   const fs=require('node:fs');
   const needle='drawArena=()=>ridge(camera,drawField);';
-  const source=fs.readFileSync('main.js','utf8');
+  const source=fs.readFileSync('src/main.js','utf8');
   if(!source.includes(needle))throw Error('Ride draw setup was not found');
   delete require.cache[require.resolve('./water-section.cjs')];
   const sections=require('./water-section.cjs');
   const entry=source.replace(needle,()=>needle+'\n  drawRide=('+rideProof+')(drawRide,render,renderer,sun,vehicleShadows.stats);'+
     '\n  if(new URLSearchParams(location.search).get("qa")?.startsWith("section-"))window.waterSection=('+sections+')(scene,terrain);');
-  const bundle=require('esbuild').buildSync({stdin:{contents:entry,resolveDir:process.cwd(),sourcefile:'main.js'},
+  const bundle=require('esbuild').buildSync({stdin:{contents:entry,resolveDir:require('node:path').resolve('src'),sourcefile:'src/main.js'},
     bundle:true,write:false,minify:true,target:'es2020'}).outputFiles[0].text;
   const start=html.lastIndexOf('<script>'),end=html.indexOf('</script>',start);
   if(start===-1||end<0)throw Error('Cannot find application bundle');

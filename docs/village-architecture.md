@@ -1,25 +1,25 @@
 # 村庄的启动和活动调度
 
-底层时间、资源、Worker 和渲染能力的依赖方向与释放时机见[技术架构](./technical-architecture.md)。
+[源码目录导航](../src/README.md)按玩法与职责列出入口。底层时间、资源、Worker 和渲染能力的依赖方向与释放时机见[技术架构](./technical-architecture.md)。
 
 ## 从哪里改起
 
 | 要改的行为 | 负责模块 | 边界 |
 | --- | --- | --- |
-| 资源传输、重试、拆包、解压、图片解码 | [资源装配](../resources/pack-reader.js)、[读取策略](../runtime/pack-reader.js)、[浏览器实现](../platform/browser/asset-io.js) | 不依赖场景、活动或材质名称 |
-| 资源用途、材质并发、哪些资源必须提前到齐 | [scene-resources](../scene-resources.js) | 继续导出原读取接口，供启动脚本和离线包复用 |
-| 渲染器、阴影、灯光、后处理 | [village-renderer](../app/village-renderer.js) | 只在启动时创建，特写焦距通过回调实时读取 |
-| 海拔、山溪、建筑、植被、游览点 | [build-landscape](../app/build-landscape.js) | 复用已提交的几何任务，缺少结果时走原有回退路径 |
-| 地址变化与当前场景的优先级 | [navigation](../app/navigation.js) | 处理面板、地图和活动对地址的占用，剩余地址交给村庄 |
-| 活动创建、按钮、直链、调试状态 | [activities](../app/activities.js) | 组合实际控制器和适配器，保留既有外部名称 |
-| 每项活动的步长、转场、特殊按键和技能 | [activity-adapters](../app/activity-adapters.js) | 只依赖注入的控制器，可独立验证 |
-| 互斥、保存、退出、恢复、输入分发 | [activity-host](../runtime/activity-host.js) | 不依赖浏览器、Three.js 或具体玩法 |
-| 标识、别名与活动状态 | [mode-registry](../runtime/mode-registry.js) | 两类活动共用，只在装配时建立索引 |
-| 天宫、篮球、真人 CS 和载具 | [world-systems](../app/world-systems.js) 与 [world-modes](../app/world-modes.js) | 前者连接实际控制器，后者选择当前帧、导航与输入的处理者 |
-| 技能窗口和场景间的操作交接 | [skill-session](../app/skill-session.js) | 分离技能界面和战斗暂停、装备、飞行及坐骑状态 |
-| 附近球场入口 | [court-presence](../app/court-presence.js) | 处理球场局部坐标、进入范围和提示可见性 |
-| 对战快捷键和名牌 | [arena-input](../app/arena-input.js) 与 [arena-markers](../arena-markers.js) | 分离对战按键、坐标投影和遮挡筛选 |
-| 应用装配、村庄镜头和每帧调用次序 | [main](../main.js) | 持有共享时钟、主循环和视角快照 |
+| 资源传输、重试、拆包、解压、图片解码 | [资源装配](../src/engine/resources/pack-reader.js)、[读取策略](../src/engine/runtime/pack-reader.js)、[浏览器实现](../src/engine/platform/browser/asset-io.js) | 不依赖场景、活动或材质名称 |
+| 资源用途、材质并发、哪些资源必须提前到齐 | [scene-resources](../src/world/graphics/scene-resources.js) | 继续导出原读取接口，供启动脚本和离线包复用 |
+| 渲染器、阴影、灯光、后处理 | [village-renderer](../src/app/startup/village-renderer.js) | 只在启动时创建，特写焦距通过回调实时读取 |
+| 海拔、山溪、建筑、植被、游览点 | [build-landscape](../src/app/startup/build-landscape.js) | 复用已提交的几何任务，缺少结果时走原有回退路径 |
+| 地址变化与当前场景的优先级 | [navigation](../src/app/routing/navigation.js) | 处理面板、地图和活动对地址的占用，剩余地址交给村庄 |
+| 活动创建、按钮、直链、调试状态 | [activities](../src/app/routing/activities.js) | 组合实际控制器和适配器，保留既有外部名称 |
+| 每项活动的步长、转场、特殊按键和技能 | [activity-adapters](../src/app/routing/activity-adapters.js) | 只依赖注入的控制器，可独立验证 |
+| 互斥、保存、退出、恢复、输入分发 | [activity-host](../src/engine/runtime/activity-host.js) | 不依赖浏览器、Three.js 或具体玩法 |
+| 标识、别名与活动状态 | [mode-registry](../src/engine/runtime/mode-registry.js) | 两类活动共用，只在装配时建立索引 |
+| 天宫、篮球、真人 CS 和载具 | [world-systems](../src/app/routing/world-systems.js) 与 [world-modes](../src/app/routing/world-modes.js) | 前者连接实际控制器，后者选择当前帧、导航与输入的处理者 |
+| 技能窗口和场景间的操作交接 | [skill-session](../src/features/skills/application/skill-session.js) | 分离技能界面和战斗暂停、装备、飞行及坐骑状态 |
+| 附近球场入口 | [court-presence](../src/features/basketball/application/court-presence.js) | 处理球场局部坐标、进入范围和提示可见性 |
+| 对战快捷键和名牌 | [arena-input](../src/features/arena/input/arena-input.js) 与 [arena-markers](../src/features/arena/ui/arena-markers.js) | 分离对战按键、坐标投影和遮挡筛选 |
+| 应用装配、村庄镜头和每帧调用次序 | [main](../src/main.js) | 持有共享时钟、主循环和视角快照 |
 
 启动时，地形构建先等待 CPU 要采样的数据。其余材质可以在装配角色期间继续解码。第一帧前仍等待 materials.complete。几何任务在完成或启动异常后关闭。
 
