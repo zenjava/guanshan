@@ -1,10 +1,9 @@
-import {origin,box,quad,rod,patch,ring,disk,sides,tint,mats,paint,flush,markDeck} from './model.js';
+import {origin,box,quad,rod,patch,ring,disk,sides,tint,mats,paint,markDeck} from './mesh-core.js';
 import {heritagePlots} from './heritage-ground.js';
 import {place,colour,hash,tileRoof} from './heritage-roof.js';
 import {layout} from './heritage-plan.js';
 import {buildChengqi} from './chengqi.js';
 import {buildPlatform} from './heritage-base.js';
-import {entrance} from './heritage-doors.js';
 import {buildDaqian} from './heritage-daqian.js';
 import {buildSpecial} from './heritage-special.js';
 const {PI,sin,cos,abs,min,max}=Math;
@@ -13,7 +12,7 @@ const bone=0xddd0b8, pale=0xe4decc, slate=0x818477, wood=0x503128,ink=0x211915;
 function face(x,y,z,w,h,col,mat='',u=1,v=1){
  quad([x-w*.5,y-h*.5,z],[x+w*.5,y-h*.5,z],[x+w*.5,y+h*.5,z],[x-w*.5,y+h*.5,z],col,mat,u,v);
 }
-function panels(){
+export function panels(){
  // Local relief patterns in a single atlas. Pigment, rosettes and hand-cut
  // lattice are procedural interpretations of the same village's ornament.
  mats['old-decoration']=paint(1536,384,(c,W,H)=>{
@@ -92,7 +91,7 @@ function lantern(x,y,z){
  }
  rod([x,y-.227,z],[x,y-.416,z],.014,0xb95337,.027,6);
 }
-function portal(h,p,s){
+function portal(h,p,s,entrance){
  const {e,main,x,entry}=s,f=p.f;
  const depth=main?1.67:.88,z=f-depth,dk=main?.93:.631,lint=e-.67;
  const top=main?2.92:2.56,bottom=.5;
@@ -199,7 +198,7 @@ function rails(h,p){
    }
  }
 }
-function courtyard(h){
+function courtyard(h,entrance){
  const p=layout(h),{f,b,d0,d1,front,back,shift,annex}=p;
  place(h);
  const width=h.w-.54;
@@ -216,7 +215,7 @@ function courtyard(h){
       chamber(h,p,dx,dw-m,e,f-dep*.5,dep,main&&(!p.wide||h.id==='H11')?2:1);
       box(x+side*(entry*.5-.1),1.84,front+dep*.37,.15,2.741,dep*.742,0xa18c75,'stone');
     }
-    portal(h,p,s);
+    portal(h,p,s,entrance);
   }else chamber(h,p,x,w-.1,e,f-dep*.5,dep,1);
   const backHeight=p.rear-(main?0:.539),backDepth=d1-.414;
   chamber(h,p,x,w-2*m,backHeight,back-backDepth*.5,backDepth,main?0:2);
@@ -267,8 +266,7 @@ function courtyard(h){
  for(let j=0;j<7;j++)grille((j-3)*(h.w-annex-2.3)/7-shift,2.31,.027,.57,.726);
  place(h);rails(h,p);
 }
-export function* buildHeritage({ground}){
- panels();
+export function* buildHeritage({ground,entrance,flush}){
  // Spatial batches let the shadow frustum cull distant villages as a unit.
  for(const group of [['H06'],['H01','H02','H10'],['H03','H04','H05','H19'],['H07','H08','H15'],
                       ['H11','H12'],['H13','H14'],['H16','H17','H18'],['H20','H21','H22']]){
@@ -280,7 +278,7 @@ export function* buildHeritage({ground}){
      buildPlatform(h);
      if(id==='H19'){
        buildDaqian(h);entrance(h,0,h.d/2-1.2,1.84,.361,2.277);
-     }else if(h.special)buildSpecial(h);else courtyard(h);
+     }else if(h.special)buildSpecial(h);else courtyard(h,entrance);
     }
     origin();markDeck();
   }

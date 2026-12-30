@@ -8,7 +8,8 @@ const canCast=mode=>!!mode&&mode!=='arena'&&mode!=='fight';
 const mounted=new Set(['ride','dragon','dragon-hunt','range']);
 const separateClock=new Set(['lake','deep','ski','lookout','court','cave','raft','race','drift']);
 export function createBattleSkills({scene,camera,canvas,walker,terrain,wildlife,birds,
-  flight,rides,duel,journey,equipment,pauseWorld,notice,getMode,getStage,clearStage}){
+  equipment,notice,session}){
+  const {getMode,getStage,timers}=session;
   const dock=document.createElement('div');
   dock.id='spell-dock';dock.hidden=true;
   dock.innerHTML='<button data-skill-open aria-keyshortcuts="O" title="选择技能 (O)">技能 <kbd>O</kbd></button>'+
@@ -20,27 +21,16 @@ export function createBattleSkills({scene,camera,canvas,walker,terrain,wildlife,
   dock.append(feedback);
   const gearDock=document.getElementById('gear-dock');
   const picker=makeSkillPicker(restore,castBlade);
-  let from='',paused=false,outdoor,lastMode='',shown='',countdown='',timer=0,feedbackTime=0;
+  let from='',outdoor,lastMode='',shown='',countdown='',timer=0,feedbackTime=0;
   function announce(msg){
-    if(rides.active)return rides.showSkillHint(msg);
+    if(session.hint(msg))return;
     if(lastMode!=='hunt')return notice(msg);
     feedback.textContent=msg;feedback.hidden=false;feedbackTime=1.4;
   }
   function restore(){
-    const arena=from==='arena';
+    const mode=from;
     from='';
-    if(arena){
-      if(duel.active){
-        duel.refreshSkill();
-        if(!paused)duel.pause(false);
-      }
-    }else{
-      if(journey.active)journey.clearSkillInput(false);
-      clearStage();
-      if(!journey.active&&!rides.active&&equipment.aiming!==walker.aiming)walker.setAim(equipment.aiming);
-      canvas.focus({preventScroll:true});
-      pauseWorld(false);
-    }
+    session.resume(mode);
     draw(getMode());
   }
   function open(){
@@ -48,39 +38,27 @@ export function createBattleSkills({scene,camera,canvas,walker,terrain,wildlife,
     const mode=getMode();
     if(!mode)return;
     from=mode;
-    if(from==='arena'){
-      paused=duel.paused;
-      if(!paused)duel.pause(true,{silent:true});
-    }else{
-      equipment.pauseInput();
-      walker.clearInput();
-      if(flight.active)flight.clear();
-      if(rides.active)rides.clearSkillInput();
-      if(journey.active)journey.clearSkillInput(true);
-      clearStage();
-      pauseWorld(true);
-    }
+    const paused=session.pause(mode);
     picker.open({
-      timers:duel.bladeSkills,
+      timers,
       switchGear:mode!=='walk'&&mode!=='fight'&&equipment.kind!=='sword',
       blocked:mode==='arena'&&paused?'请先继续对战':'',
     });
   }
   function launch(mode,index){
     switchStage(mode);
-    const stage=getStage(mode),provider=mounted.has(mode)?rides.spellProvider:undefined;
+    const stage=getStage(mode),provider=mounted.has(mode)?session.provider:undefined;
     outdoor??=createOutdoorSkills({scene:stage?.scene||scene,camera:stage?.camera||camera,walker,terrain,wildlife,birds,
       notice:announce});
-    if(index)outdoor.blade(mode,provider,stage,index,duel.bladeSkills);
+    if(index)outdoor.blade(mode,provider,stage,index,timers);
     else outdoor.cast(mode,provider,stage);
   }
   // Quick sword buttons are one-shot actions. They never change the equipped
   // book, or bind Q/E/X over flight, movement or vehicle controls.
   function castBlade(index){
     const mode=getMode();
-    if(!mode||picker.visible||!duel.bladeSkills.ready(index-1))return;
-    if(mode==='walk'||mode==='fight')return journey.castBlade(index);
-    if(mode==='arena'||mode==='hunt'&&!walker.portrait)return duel.cast(index,true);
+    if(!mode||picker.visible||!timers.ready(index-1))return;
+    if(session.castBlade(mode,index))return;
     if(equipment.kind!=='sword'&&!equipment.travellingGear.select('sword'))return;
     launch(mode,index);
   }
@@ -159,7 +137,7 @@ export function createBattleSkills({scene,camera,canvas,walker,terrain,wildlife,
     switchStage(mode);
     if(mode&&!picker.visible&&dt>0){
       tickSkySkills(dt);
-      if(separateClock.has(mode))duel.bladeSkills.tick(dt);
+      if(separateClock.has(mode))timers.tick(dt);
       if(feedbackTime>0&&(feedbackTime-=dt)<=0)feedback.hidden=true;
       outdoor?.update(dt,mode);
     }
@@ -171,7 +149,7 @@ export function createBattleSkills({scene,camera,canvas,walker,terrain,wildlife,
       const saved=readSkySkills();
       return {...saved,mode:getMode(),open:picker.visible,selected:picker.visible?picker.selected:'',
         available:[...PALM_ARTS.map(s=>s.id),...saved.learned],
-        blades:{cooldown:[...duel.bladeSkills.cooldown],count:[...duel.bladeSkills.count]},
+        blades:{cooldown:[...timers.cooldown],count:[...timers.count]},
         cooldown:skyRemaining(saved.equipped),outdoor:outdoor?.status};
     }};
 }

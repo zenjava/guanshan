@@ -1,3 +1,4 @@
+const {buildChecked}=require('./technical-layers.cjs');
 // Online companion to the self-contained HTML. Small files travel together,
 // large resources stay independently cacheable across village revisions.
 // Only manifest entries are deployed. No photographs are stored in Git.
@@ -41,9 +42,23 @@ module.exports=function publish({config,font,template,notices,noPhotos}){
     pieces=[];size=0;
   }
   const filesIn=fs.readdirSync('assets').filter(name=>/\.(webp|hdr|gz)$/.test(name)).sort();
-  const priority=['relief.gz','sky.hdr','fanzai.gz','lightField.gz'];
+  const priority=['relief.gz','fanzai.gz','lightField.gz','understory.gz','sapling.gz','canopy.gz','plantLevels.gz',
+    'bark.webp',...['sapling-leaves','shrub_02','shrub_03'].flatMap(k=>[k+'.webp',k+'-alpha.webp']),'sky.hdr'];
   for(const name of [...priority,...filesIn.filter(name=>!priority.includes(name))]){
-    const id=name.split('.')[0],bytes=read('assets/'+name);
+    const id=name.split('.')[0],raw=read('assets/'+name);
+    const bytes=id==='sky'?require('./sky-pack.cjs')(raw):
+      id==='lightField'?require('./light-packet.cjs')(raw):raw;
+    if(id==='sky'){
+      flush();
+      // Split on colour plane boundaries. One very long request used to
+      // monopolize its connection and delay the reflection probe bake.
+      const stride=bytes.readUInt16LE(2)*bytes.readUInt16LE(4)*2;
+      for(let i=0;i<3;i++){
+        const part=bytes.subarray(i?bytes.length-(3-i)*stride:0,bytes.length-(2-i)*stride);
+        terrain.push([add('bin',part),[['sky'+i,part.length]]]);
+      }
+      continue;
+    }
     if(id==='alpine'||id==='alpine-sun-n'){
       snow.push([add('bin',bytes),[[id,bytes.length]]]);continue;
     }
@@ -51,19 +66,52 @@ module.exports=function publish({config,font,template,notices,noPhotos}){
     pieces.push({id,bytes});size+=bytes.length;
   }
   flush();
+  // Start the first two sky bands alongside the model. The third follows
+  // the smaller CPU texture inputs, ahead of GPU-only albedos.
+  const firstSky=terrain.findIndex(([,items])=>items[0][0]==='sky0');
+  if(firstSky>=0)terrain.splice(3,0,...terrain.splice(firstSky,2));
+  // Keep the large per-vertex tables out of the main JS parse. Only
+  // download the set appropriate to the selected model. Keep all vertices.
+  const {visibility}=require('../atlas/statue-visibility.js');
+  const {palmVertices,palmTriangles}=require('../atlas/dayuan-palm-data.js');
+  function artPack(reference){
+    const entries=[['palmVertices',palmVertices],['palmTriangles',palmTriangles]];
+    for(const [key,{count,data}] of Object.entries(visibility)){
+      if(key.startsWith('reference-')===reference)entries.push([key,data,count]);
+    }
+    const pieces=entries.map(([,b64])=>Buffer.from(b64,'base64'));
+    return [add('bin',Buffer.concat(pieces)),entries.map(([key,,count],i)=>[key,pieces[i].length,count])];
+  }
+  const art=[artPack(false),artPack(true)];
   const moon=add('jpg',read('assets/lroc_color_2k.jpg'));
   function script(studio){
-    const bundle=esbuild.buildSync({...config,define:{STUDIO_ONLY:String(studio)}}).outputFiles[0].text;
+    const bundle=buildChecked(esbuild,{...config,define:{STUDIO_ONLY:String(studio),SPLIT_ART:String(!studio)}}).text;
     const data=Buffer.from(bundle.replace('data:image/jpeg;base64,__LUNAR_MAP__',moon));
     return [add('js',data),'sha256-'+Buffer.from(hash(data),'hex').toString('base64')];
   }
   const targets=[script(false),script(true)];
-  const starter=esbuild.transformSync('('+require('./web-starter.cjs').toString()+')('+JSON.stringify(targets)+')',
-    {minify:true,target:'es2020'}).code;
+  const worker=add('js',buildChecked(esbuild,{
+    stdin:{contents:"import './geometry-sky.js';import './geometry-worker.js';",resolveDir:process.cwd()},
+    minify:true,bundle:true,write:false,target:'es2020'
+  }).contents);
+  const starter=buildChecked(esbuild,{...config,entryPoints:['tools/web-starter.cjs'],
+    define:{WORKER_URL:JSON.stringify(worker),SCENE_TARGETS:JSON.stringify(targets)}}).text.replaceAll('</script','<\\/script');
+  // Start the integrity-checked entry while the rest of the HTML streams.
+  // Portrait URLs request their own bundle and never download the village.
+  function preload(targets,initial){
+    const studio=new URLSearchParams(location.search).get('portraits')==='1';
+    const [href,integrity]=targets[+studio];
+    const link=attrs=>document.head.append(Object.assign(document.createElement('link'),{rel:'preload'},attrs));
+    link({href,integrity,as:'script',fetchPriority:'high'});
+    if(!studio)for(const url of initial)link({href:url,as:'fetch',crossOrigin:'anonymous'});
+  }
+  const hints=JSON.stringify(terrain.slice(0,3).map(([url])=>url));
+  const early='<script>('+preload.toString()+')('+JSON.stringify(targets)+','+hints+')</script>';
   const html=template
+    .replace('</title>',()=>'</title>'+early)
     .replace(/<style id="village-brush">[^]*?<\/style>/,()=>'<style id="village-brush">'+css+'</style>')
     .replace(/<script>document.getElementById\('loading'\)\.stage\([^)]+\)<\/script>/g,'')
-    .replace('__MATERIALS__',()=>JSON.stringify({terrain,snow}))
+    .replace('__MATERIALS__',()=>JSON.stringify({terrain,snow,art}))
     .replace('__AUDIO__',()=>directory('assets/sound','mp3'))
     .replace('__REFS__',()=>directory('photos','jpg'))
     .replace('__COURT_PHOTOS__',()=>directory('photos/courts','jpg'))

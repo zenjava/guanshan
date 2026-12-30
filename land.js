@@ -1,18 +1,23 @@
 import {recordPlant,samplePlant} from './flora/catalogue.js';
 import * as T from 'three';
-import {heritageTerrain,heritageOccupied} from './heritage-ground.js';
-import {chengqiTerrain} from './chengqi.js';
+import {heritageTerrain,heritageOccupied,heritagePlots} from './heritage-ground.js';
+import {chengqiTerrain,prepareLettering} from './chengqi.js';
+import {unpackGeometry} from './rendering/geometry-packet.js';
+import {attachGeometry} from './model.js';
 import {roadTerrain} from './village-roads.js';
 import {buildVillageRoads,roadOccupied} from './village-roads.js';
 import {buildHeritageNeighbors} from './heritage-neighbors.js';
-import {buildHeritage} from './heritage.js';
+import {buildHeritage,panels} from './heritage.js';
+import {entrance} from './heritage-doors.js';
 const builtLot=(x,z,m=1.72)=>heritageOccupied(x,z,m)||schoolOccupied(x,z,m)||roadOccupied(x,z,.87);
 import {buildSchoolyard,schoolTerrain,schoolOccupied} from './schoolyard.js';
 import {buildCourt,courtTerrain} from './court.js';
 import {buildLeftbank,leftHome} from './leftbank.js';
 import {buildNeighbor} from './neighbor.js';
 import {reliefHeight} from './relief.js';
-import {buildValley,valleyGround,laneHomestead} from './valley.js';
+import {valleyStages,valleyGround,laneHomestead} from './valley.js';
+import {writeField} from './field-grid.js';
+import {terrainBounds} from './terrain-index.js';
 import {plant,finishPlanting,updateUnderstory} from './understory.js';
 import {woodland} from './woodland.js';
 import {basinTerrain} from './watershed.js';
@@ -55,8 +60,8 @@ function shadeTree(x, y, z, h, soil=ground) {
   orchard.push({x,z,meshes});
 }
 // Offline mesh exporters consume the same ordered operations synchronously.
-export function garden(step,elevation) {
-  const build=gardenStages(elevation);
+export function garden(step,elevation,jobs) {
+  const build=gardenStages(elevation,jobs);
   if(step)return run();
   for(let state;;){
     state=build.next();
@@ -70,15 +75,19 @@ export function garden(step,elevation) {
     }
   }
 }
-function* gardenStages(elevation) {
+function* gardenStages(elevation,jobs) {
 
   nursery();
 
-  hillside(elevation);
+  hillside(elevation,jobs?.take('field'));
   yield ['hillside',.74,'正在搭建街巷与古厝'];
-  yield* landscape();
+  yield* landscape(jobs);
   yield ['plots',.768,'正在铺设山林与田野'];
-  mountains(scene,ground);
+  const hills=mountains(scene,ground);
+  if(hills&&jobs?.terrain){
+    const bounds=terrainBounds(hills);
+    if(bounds)jobs.terrain(bounds);
+  }
   yield ['ridges',.775];
   buildVillageRoads({ground});origin();flush();
   const lily=buildWatercourse(scene,ground);
@@ -125,7 +134,12 @@ const stone = 0xada89c,
 function terrace(x) {
   return 51 + 0.85 * Math.max(0, x + 16) + 1.3 * Math.sin(0.2 * x) + 0.32 * Math.sin(0.61 * x);
 }
+// Reuse the very same doubles at exact grid vertices only. Fractional
+// samples and locations beyond the village keep the continuous terrain.
+let sampledGrid;
 export function ground(x,z){
+  if(sampledGrid&&Math.abs(x)<=154&&Math.abs(z)<=154&&Number.isInteger(x/2)&&Number.isInteger(z/2))
+    return sampledGrid[(x/2+77)*155+z/2+77];
   const y=heritageTerrain(x,z,chengqiTerrain(x,z,schoolTerrain(x,z,baseGround(x,z))));
   return heritageOccupied(x,z)?y:basinTerrain(x,z,roadTerrain(x,z,y));
 }
@@ -291,36 +305,18 @@ export function walkingPose(s) {
 // These heights are independent of materials, plant placement and the
 // random sequence. Preserve double precision through the face writer.
 export async function sampleGround(step){
+  sampledGrid=null;
   const elevation=new Float64Array(155*155);
   for(let j=0;j<155;j++){
     for(let i=0;i<155;i++)elevation[j*155+i]=ground(j*2-154,i*2-154);
     if((j&7)===7)await step();
   }
+  sampledGrid=elevation;
   return elevation;
 }
-function hillside(elevation) {
-  // Each grid corner is shared by up to four quads. Keep two rows of
-  // samples rather than evaluating the entire terrain chain four times.
-  const column = x => Array.from({length:155},(_,i)=>{
-    const z=i*2-154;
-    return [x,elevation?elevation[((x+154)/2)*155+i]:ground(x,z),z];
-  });
-  let left=column(-154);
-  for (let x = -154; x < 154; x += 2){
-    const right=column(x+2);
-    for (let z = -154, i=0; z < 154; z += 2,i++) {
-      quad(
-        left[i],right[i],right[i+1],left[i+1],
-        0xb6cf95,
-        'field',
-        0.166,
-        0.166,
-        x / 12,
-        z / 12,
-      );
-    }
-    left=right;
-  }
+function hillside(elevation,packet) {
+  if(packet)attachGeometry('field',unpackGeometry(packet));
+  else writeField(elevation,ground);
   path(road, 2.91);
   path(
     [
@@ -364,21 +360,31 @@ function hillside(elevation) {
   path([[26.506,24],[30.216,23.117],[34.441,22.94],[42.981,20.678],[52.13,17.766]],2.313);
   flush();
 }
-function* landscape() {
-  buildValley({ground,creek,terrace,road,plan,path});origin();flush();
+function* landscape(jobs) {
+  yield* valleyStages({ground,creek,terrace,road,plan,path});origin();flush();
   yield ['valley',.748];
   buildCourt({ground});
   origin();flush();
   buildSchoolyard({ground});
   origin();flush();
   yield ['schoolyard',.753];
-  yield* buildHeritage({ground});
+  panels();
+  const prepared=jobs?.take('courts');
+  if(prepared){
+    for(const args of prepared.letters)prepareLettering(...args);
+    for(const group of prepared.groups){
+      for(const [id,...args] of group.gates)entrance(heritagePlots.find(h=>h.id===id),...args);
+      for(const [mat,packet,roofs] of group.meshes)attachGeometry(mat,unpackGeometry(packet),roofs);
+      yield [group.name];
+    }
+  }else yield* buildHeritage({ground,entrance,flush});
   buildHeritageNeighbors({ground});
   origin();flush();
   yield ['houses',.761];
   buildLeftbank({ground});
   buildNeighbor({ground});
   flush();
+  yield ['forecourt'];
   for (let i = 0; i < 137; i++) {
     const x = range(-91, 93),
       z = pick([range(-70, -36), range(107, 132)]);

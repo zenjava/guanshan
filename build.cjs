@@ -29,7 +29,7 @@ const config = {
   write: false,
   target: 'es2020',
 };
-const code = require('esbuild').buildSync(config).outputFiles[0].text;
+const code = require('./tools/technical-layers.cjs').buildChecked(require('esbuild'), config).text;
 const intro = require('./intro/build.cjs')();
 const template = read('page.html')
   .replace('<!-- VILLAGE_INTRO -->',()=>intro)

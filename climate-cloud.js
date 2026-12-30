@@ -9,7 +9,7 @@ export function chooseCloudSeed(search = globalThis.location?.search, random = M
   for (const ch of token) key = Math.imul(key ^ ch.codePointAt(0), 16777619);
   return key >>> 0;
 }
-export const cloudSeed = chooseCloudSeed();
+export const cloudSeed = globalThis.document?.getElementById('loading')?.cloudSeed ?? chooseCloudSeed();
 const N = 256;
 let cache;
 const mix = (a, b, t) => a + (b - a) * t;

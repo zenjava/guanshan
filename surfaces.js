@@ -2,7 +2,7 @@
 // Textures are decoded locally even when index.html is opened via file://.
 import * as T from 'three';
 import {air, gustGLSL, wetnessGLSL} from './weather.js';
-import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
+import {decodeSky} from './sky-pack.js';
 import {prepareFanzai} from './fanzai-pack.js';
 import {leafCoverage,leafRelief} from './plant-optics.js';
 
@@ -33,48 +33,53 @@ const codec={
  bark:['bark',[.91,1.06,1.53],.95,.78],
  moss:['moss',[1.14,1.45,1.09],.98,0]
 };
-import {readMaterials,decodeImage,inflate} from './scene-resources.js';
+import {sculpture} from './atlas/art-data.js';
+import {readMaterials,compressed,loadSculpture} from './scene-resources.js';
 export {unpack} from './scene-resources.js';
-const compressed=new Set(['plantLevels','fanzai','canopy','sapling','lightField','relief','understory']);
-const canvasSources=new Set(['bark','sapling-leaves','shrub_02','shrub_03','sapling-leaves-alpha','shrub_02-alpha','shrub_03-alpha']);
 export async function loadMaps(scene,mats,onRelief){
  const el=document.getElementById('materials');
  const data=JSON.parse(el.textContent);el.remove();
  tiles.alpine=data.snow?{packs:data.snow}:{mesh:data.alpine,field:data['alpine-sun-n']};
  delete data.alpine;delete data['alpine-sun-n'];
  performance.mark('guanshan:manifest');
- await readMaterials(data,async(id,bits)=>{
+ // The sky and reflection probe share their source, including the UV
+ // clone in createSky. Geometry can be built while the HDR packet arrives.
+ const panorama=new T.DataTexture(null,0,0,T.RGBAFormat,T.HalfFloatType);
+ panorama.colorSpace=T.LinearSRGBColorSpace;
+ panorama.flipY=true;
+ panorama.mapping=T.EquirectangularReflectionMapping;
+ panorama.minFilter=panorama.magFilter=T.LinearFilter;
+ scene.background=panorama;
+ scene.backgroundIntensity=1.67;
+ scene.backgroundRotation.y=-1.55;
+ scene.environment=panorama;
+ scene.environmentIntensity=.365;
+ scene.environmentRotation.y=-1.55;
+ const artwork=data.art?loadSculpture(data.art).then(assets=>Object.assign(sculpture,assets)):null;
+ artwork?.catch(()=>{});
+ const loading=await readMaterials(data,async(id,bits)=>{
    if(id==='sky'){
-     const buffer=bits.byteOffset||bits.length!==bits.buffer.byteLength?bits.slice().buffer:bits.buffer;
-     const hdr=new HDRLoader().parse(buffer);
-     const panorama=new T.DataTexture(hdr.data,hdr.width,hdr.height,T.RGBAFormat,hdr.type);
-     panorama.colorSpace=T.LinearSRGBColorSpace;
-     panorama.flipY=true;
-     panorama.mapping=T.EquirectangularReflectionMapping;
-     panorama.minFilter=panorama.magFilter=T.LinearFilter;
+     const hdr=decodeSky(
+       bits.byteOffset||bits.length!==bits.buffer.byteLength?bits.slice().buffer:bits.buffer);
+     panorama.image={data:hdr.data,width:hdr.width,height:hdr.height};
      panorama.needsUpdate=true;
-     scene.background=panorama;
-     scene.backgroundIntensity=1.67;
-     scene.backgroundRotation.y=-1.55;
-     scene.environment=panorama;
-     scene.environmentIntensity=.365;
-     scene.environmentRotation.y=-1.55;
      performance.mark('guanshan:hdr');
      return;
    }
    if(compressed.has(id)){
-     tiles[id]=await inflate(bits);
+     tiles[id]=bits;
      if(id==='relief'&&onRelief)await onRelief(tiles[id]);
      if(id==='fanzai'){prepareFanzai(tiles[id]);performance.mark('guanshan:building')}
      return;
    }
-   const img=await decodeImage(bits,!canvasSources.has(id));
-   const tex=new T.Texture(img);
+   tiles[id].image=bits;
+   tiles[id].needsUpdate=true;
+ },el.stream,id=>{
+   const tex=new T.Texture();
    tex.name=id;
    tex.colorSpace= /-n$|-alpha$|-arm$/.test(id)?T.NoColorSpace:T.SRGBColorSpace;
    tex.anisotropy=4;
    tex.wrapS=tex.wrapT=T.RepeatWrapping;
-   tex.needsUpdate=true;
    tiles[id]=tex;
  });
  if(tiles.lightField){
@@ -83,6 +88,7 @@ export async function loadMaps(scene,mats,onRelief){
    field.unpackAlignment=1;field.needsUpdate=true;tiles.lightField=field;
  }
  for(const [k,[name]] of Object.entries(codec))mats[k]=tiles[name]
+ return artwork?{complete:Promise.all([loading.complete,artwork])}:loading;
 }
 const common=`
 ${wetnessGLSL}
@@ -324,7 +330,11 @@ export function surface(mat,mats){
      leafRelief(shader,'.00031*dot(diffuseColor.rgb,vec3(.26,.62,.12))');
    }
  };
- material.customProgramCacheKey=()=>mat;
+ // Share only identical shader source. Three also keys native defines
+ // (including maps, instancing and shadows) and binds uniforms per draw.
+ const program=foliage||grime[mat]||/^(fanBond|fanClay|fanPillar|fanTile)$/.test(mat)
+    ? mat : cfg?'site-standard':'site-lambert';
+ material.customProgramCacheKey=()=>program;
  shared.set(mat,material);
  return material
 }

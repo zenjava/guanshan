@@ -1,5 +1,5 @@
 import {Group} from 'three';
-import {visibility} from './statue-visibility.js';
+import {sculpture} from './art-data.js';
 import {kit} from './mesh.js';
 import {jinding} from './jinding.js';
 import {shuxiang} from './shuxiang.js';
@@ -19,14 +19,14 @@ const supports=['海莲座','六牙白象座','大愿莲座与锡杖','青狮莲
 // The support kit uses the court datum and may include a staff, lions or
 // a nimbus beyond the physical height of the standing figure.
 function ambient(kind,image,support,reference){
-  const data=visibility[(reference?'reference-':'')+['putuo','emei','jiuhua','wutai'][kind]];
+  const data=sculpture.visibility[(reference?'reference-':'')+['putuo','emei','jiuhua','wutai'][kind]];
   const a=image.geometry.attributes.color,b=support.geometry.attributes.color;
   if(!data||data.count!==a.count+b.count)return;
   let j=0;
-  const packed=atob(data.data);
+  const packed=data.data instanceof Uint8Array?data.data:Uint8Array.from(atob(data.data),c=>c.charCodeAt(0));
   for(const {array:rgb} of [a,b]){
     for(let i=0;i<rgb.length;i+=3,j++){
-      const v=((packed.charCodeAt(j>>1)>>(4*(j&1)))&15)/15;
+      const v=((packed[j>>1]>>(4*(j&1)))&15)/15;
       const intensity=.24+.76*v;
       rgb[i]*=intensity;rgb[i+1]*=intensity*(.929+.071*v);rgb[i+2]*=intensity*(.864+.136*v);
     }

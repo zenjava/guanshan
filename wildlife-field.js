@@ -290,14 +290,16 @@ export function fieldDetail(scene, terrain, x, z) {
   let built = false,
     seed = 11795;
   const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-  const plan=tuftPlan(x,z,random), grassTiles=[],y=meadowHeight(x,z);
-  return (position) => {
+  let plan;
+  const grassTiles=[],y=meadowHeight(x,z);
+  const prepare=()=>plan??=tuftPlan(x,z,random);
+  function update(position) {
     const d = (x - position.x) ** 2 + (z - position.z) ** 2 + (y-position.y)**2;
     root.visible = d < (huntRadius+110)**2;
     if(!root.visible)return;
     if (!built && root.visible) {
       floorLayer(root, hills, x, z);
-      for(const cell of plan.values())grassTiles.push(grass(root,terrain,cell));
+      for(const cell of prepare().values())grassTiles.push(grass(root,terrain,cell));
       plan.clear();
       stones(root, terrain, x, z, random);
       built = true;
@@ -306,5 +308,7 @@ export function fieldDetail(scene, terrain, x, z) {
       const b=m.geometry.boundingSphere;
       m.visible=position.distanceToSquared(b.center)<(b.radius+36)**2;
     }
-  };
+  }
+  update.prepare=prepare;
+  return update;
 }

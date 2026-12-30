@@ -495,6 +495,9 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     const show = playing && !suspend && !gear.open,
       near = atField(p.x, p.z, 2.5);
     const sword = !mounted && (gear.kind === 'sword' || (active && !gear.aiming)) && !mode;
+    // The village also ticks combat cooldowns outside a match. Do not
+    // build a roster, read spell status or touch the DOM for a hidden HUD.
+    if (!show || !(active || near || sword)) return hud.hide();
     let info = timeout > 0 ? summary : '';
     if (active && !mode) {
       if (intermission) info = '第 ' + wave + ' 波已清除 · ' + Math.ceil(intermission) + ' 秒后增援到达';
@@ -509,7 +512,6 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     hud.update({
       active,
       firstPerson:mounted?.first ?? walker.firstPerson,
-      visible: show && (active || near || sword),
       near,
       sword,
       n: total,

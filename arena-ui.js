@@ -1,6 +1,4 @@
-// Keep information near the edge of the view. Only project labels for
-// opponents visible above cover, and sort by range before resolving overlaps.
-import * as T from 'three';
+import {createArenaMarkers} from './arena-markers.js';
 import {arenaSite} from './arena-field.js';
 import { setupSensitivity } from './arena-sensitivity.js';
 import { sigil } from './skill-picker.js';
@@ -218,8 +216,7 @@ export function duelUi({ camera, restart, choose:selectMatch, leave, pause, cast
     pauseBtn = $('pause'),
     skills = root.querySelector('#sword-casts');
   const buttons = [...skills.querySelectorAll('button')],
-    pins = $('pins'),
-    markers = [];
+    renderPins = createArenaMarkers(camera, $('pins'));
   let pick = 8,
     clock = 0;
   $('options').onclick=()=>selectMatch();
@@ -275,70 +272,6 @@ export function duelUi({ camera, restart, choose:selectMatch, leave, pause, cast
     if (!panel.open) panel.showModal();
     $(paused ? 'resume' : 'ready').focus({preventScroll:true});
   }
-  const pt = new T.Vector3();
-  let marked;
-  function renderPins(list, lockId) {
-    let target;
-    const entries = [],
-      coords = [];
-    const w = innerWidth,
-      h = innerHeight;
-    const crowd = list.length > 16;
-    let full = 0;
-    const cap = w < 740 ? 4 : 7;
-    for (const a of list) {
-      if (!a.hp || !a.showLabel) continue;
-      pt.copy(a.p);
-      pt.y += 1.99 - 0.45 * a.low;
-      const d = pt.distanceToSquared(camera.position);
-      pt.project(camera);
-      if (pt.z < 0 || pt.z > 1 || Math.abs(pt.x) > 0.96 || Math.abs(pt.y) > 0.93) continue;
-      const offset = pt.x * pt.x + pt.y * pt.y;
-      const important = a.id === lockId || a.hp < 100 || d < 17 * 17 || offset < .027;
-      const rank = a.id === lockId ? -1 : !crowd ? d :
-        (important ? 0 : 100000) + d + offset * 1150;
-      entries.push({ a, x: 0.5 * w * (pt.x + 1), y: 0.5 * h * (1 - pt.y), d: rank, important });
-    }
-    entries.sort((a, b) => a.d - b.d);
-    const used = new Set();
-    for (const { a, x, y, important } of entries) {
-      const small = crowd && (!important || full >= cap);
-      if (y < 52) continue;
-      const overlap = coords.some(c => Math.abs(c.x - x) <
-        (small && c.small ? 13 : w < 740 ? 46 : 61) &&
-        Math.abs(c.y - y) < (small && c.small ? 12 : 32));
-      if (overlap) continue;
-      const i = a.index,
-        tag = markers[i] ?? document.createElement('div');
-      if (!markers[i]) {
-        markers[i] = tag;
-        tag.className = 'rival-tag';
-        tag.innerHTML =
-          '<span></span><progress value="100" max="100" aria-label="' + a.name + '的生命"></progress>';
-        pins.append(tag);
-      }
-      coords.push({ x, y, small });
-      used.add(i);
-      if (lockId === a.id) target = tag;
-      tag.toggleAttribute('data-far', small);
-      if (!small) {
-        full++;
-        text(tag.firstChild, a.name + (a.hp < 100 ? ' ' + a.hp : ''));
-        if (tag.lastChild.value !== a.hp) tag.lastChild.value = a.hp;
-      }
-      tag.style.transform =
-        'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%,-100%)';
-      tag.hidden = false;
-    }
-    markers.forEach((m, i) => {
-      if (!used.has(i)) m.hidden = true;
-    });
-    if (marked !== target) {
-      marked?.removeAttribute('data-target');
-      target?.setAttribute('data-target','');
-      marked = target;
-    }
-  }
   function renderMagic(skill, alongside, intermission) {
     if (!skill && magic.hidden && wardText.hidden) return;
     magic.toggleAttribute('hidden', !skill);
@@ -372,20 +305,23 @@ export function duelUi({ camera, restart, choose:selectMatch, leave, pause, cast
       shade.style.setProperty('--cool', ((t / skill.cooldownMax) * 100).toFixed(1) + '%');
     }
   }
+  function hide() {
+    if (!root.hidden) root.hidden = true;
+  }
   function update(s) {
-    const { active, visible, sword, near, hp, n, remaining, roster, info, flash, angle, cooldown, delay } = s;
-    root.hidden = !visible;
-    if (!visible) return;
-    centre.hidden = !s.sight;
-    meter.hidden = controls.hidden = !active;
-    join.hidden = active || !near;
-    skills.hidden = !sword;
+    const { active, sword, near, hp, n, remaining, roster, info, flash, angle, cooldown, delay } = s;
+    if (root.hidden) root.hidden = false;
+    if (centre.hidden !== !s.sight) centre.hidden = !s.sight;
+    if (meter.hidden === active) meter.hidden = !active;
+    if (controls.hidden === active) controls.hidden = !active;
+    if (join.hidden !== (active || !near)) join.hidden = active || !near;
+    if (skills.hidden === sword) skills.hidden = !sword;
     renderMagic(s.sky, sword, s.intermission);
-    sign.hidden = !info;
+    if (sign.hidden !== !info) sign.hidden = !info;
     if (info) text(sign, info);
     const strength = active ? flash : 0;
     pulse.style.opacity = String(strength);
-    bearing.hidden = strength < 0.02;
+    if (bearing.hidden !== (strength < 0.02)) bearing.hidden = strength < 0.02;
     if (strength) {
       bearing.style.transform = 'rotate(' + angle + 'rad)';
       bearing.style.opacity = String(Math.min(1, strength * 2));
@@ -397,10 +333,10 @@ export function duelUi({ camera, restart, choose:selectMatch, leave, pause, cast
       }
       if (self.value !== hp) self.value = hp;
       text(value, String(hp));
-      meter.dataset.low = String(hp <= 30);
+      if (meter.dataset.low !== String(hp <= 30)) meter.dataset.low = String(hp <= 30);
       text(pauseBtn, '第' + s.wave + '波 ' + remaining + '/' + n + ' ⏸');
     }
-    renderPins(active ? roster : [], s.lockId);
+    renderPins(active ? roster : undefined, s.lockId);
     if (sword)
       for (const [i, btn] of buttons.entries()) {
         const t = Math.max(cooldown[i], s.freeze || 0),
@@ -416,5 +352,5 @@ export function duelUi({ camera, restart, choose:selectMatch, leave, pause, cast
       }
   }
   root.hidden = true;
-  return { prompt, update, renderMagic };
+  return { prompt, update, hide, renderMagic };
 }

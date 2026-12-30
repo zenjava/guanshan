@@ -12,7 +12,7 @@ import { tiles } from './surfaces.js';
 const { sin, cos, PI, atan2, hypot, min, max, abs, exp } = Math;
 const { clamp, smoothstep } = T.MathUtils;
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
-import {gameSpecies,meadow,meadowHeight,huntingSpot,inRange,waterDistance,huntArea,huntRadius,outposts,populateRange,habitats} from './wildlife-range.js';
+import {gameSpecies,meadow,meadowHeight,huntingSpot,inRange,waterDistance,huntArea,huntRadius,outposts,populateRange,habitats,pond} from './wildlife-range.js';
 import {ecology} from './wildlife-ecology.js';
 import {createPond,pondLevel} from './wildlife-pond.js';
 export {huntingSpot};
@@ -112,7 +112,24 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
   const harvest = createHarvest({ scene, terrain, walker });
   const foodWeb=ecology(animals,terrain,consumePrey,scatter);
   const meadowY=meadowHeight(meadow.x,meadow.z);
-  const pondTick=createPond(scene,terrain);
+  // The reflection skyline samples the remote terrain and indexes many
+  // distant cells. Build it only for cameras that can see the pond.
+  let pondTick,planted=false;
+  const pondBounds=new T.Sphere(V(pond.x,pondLevel(),pond.z),42);
+  const clip=new T.Matrix4(),frustum=new T.Frustum();
+  function pondSurface(){
+    if(!pondTick){
+      pondTick=createPond(scene,terrain);
+      performance.mark('guanshan:pond');
+    }
+    return pondTick;
+  }
+  function plantMeadow(){
+    if(planted)return;
+    planted=true;
+    plantEdge(scene,terrain);
+    performance.mark('guanshan:meadow');
+  }
   let clock = 0,
     score = 0;
   const renderGroup = new T.Group();
@@ -237,26 +254,62 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
     foodWeb.join(a);
     reset(a, 2 + a.rand() * 4);
   }
-  residents.forEach(spawn);
+  // The animals in the courtyard cast shadows in the opening shot.
+  // Camp animals have their own seeds and are over 400 m away. Keep
+  // their original spawn order but wait to skin them until a visitor
+  // approaches (even a scoped camera only sees them out to 204 m).
+  const locals=residents.findIndex(row=>gameSpecies[row[0]]);
+  for(let i=0;i<locals;i++)spawn(residents[i]);
+  performance.mark('guanshan:residents');
+  let primary;
+  function camp(){
+    if(primary)return primary;
+    for(let i=locals;i<residents.length;i++){
+      spawn(residents[i]);
+      const a=animals[animals.length-1];
+      // Before the first view these residents never leave home. Their
+      // original idle deadlines still run from the start of the scene.
+      a.until-=clock;a.held-=clock;
+      a.root.visible=false;
+    }
+    primary=animals[locals];
+    return primary;
+  }
   // Do not allocate any of the additional skeletons while exploring a
   // distant village, temple, ski run or the other self-contained scenes.
   let settled=false;
   function populate(){
     if(settled)return;
+    camp();
     settled=true;
     for(const row of populateRange(terrain,seeded(81463)))spawn(row);
   }
   scene.add(renderGroup);
-  plantEdge(scene, terrain);
   const edgeDetail = fieldDetail(scene, terrain, meadow.x, meadow.z);
+  function preparePlants(){
+    plantMeadow();
+    pondSurface();
+    edgeDetail.prepare?.();
+  }
+  function prepareField(view){
+    const eye=view.position;
+    // The largest shrub range is 104 m times the 2.4x zoom cap,
+    // plus the clearing radius, wind and cell padding.
+    if(!planted&&(view.isOrthographicCamera||near(eye,meadow.x,meadow.z)<386))plantMeadow();
+    if(!pondTick){
+      view.updateMatrixWorld();
+      frustum.setFromProjectionMatrix(clip.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse));
+      if(frustum.intersectsSphere(pondBounds))pondSurface();
+    }
+  }
+  scene.userData.prepareField=prepareField;
 
-  const primary = animals.find((a) => a.id === 'forest-boar');
   const cat = animals.find((a) => a.id === 'court-cat');
   // A mounted visitor uses the same clearing, but must not relocate the
   // walking avatar or reactivate an animal that is still down.
   function prepareAnimals(wild) {
     if(wild)populate();
-    const target = wild ? primary : cat;
+    const target = wild ? camp() : cat;
     const current = target.alive ? target : animals.find((a) => a.huntable === wild && a.alive);
     for (const a of animals) {
       if (a.huntable === wild && a.alive && a.zone==='camp') reset(a, a === current ? 11 : 2.35 + 3.4 * a.rand());
@@ -265,7 +318,7 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
   }
   function startVisit(wild, kind) {
     const site = wild ? huntingSpot : animalsSpot;
-    const target = wild ? primary : cat;
+    const target = wild ? camp() : cat;
     const y = support(wild, site.x, site.z);
     if (walker.dropAt(site.x, site.z, y, false, true) === false) return false;
     const current = prepareAnimals(wild) || target;
@@ -453,10 +506,12 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
     clock += dt;
     harvest.update(dt);
     const fieldDistance=hypot(camera.position.x-meadow.x,camera.position.z-meadow.z,camera.position.y-meadowY);
+    if(!primary&&fieldDistance<268)camp();
     if(!settled&&fieldDistance<224)populate();
     if(settled&&fieldDistance<224)foodWeb.tick(dt,clock);
     edgeDetail(camera.position);
-    pondTick(camera.position,animals,t);
+    prepareField(camera);
+    pondTick?.(camera.position,animals,t);
     for (const a of animals) {
       if (!a.alive && clock >= a.reappear) {
         reset(a, 2.1);
@@ -549,6 +604,7 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
     }
   }
   function hit({ kind, id, point, direction }) {
+    if(!primary&&id?.startsWith?.('forest-'))camp();
     const a = animals.find((a) => a.id === id);
     if (!a?.alive || !point) return { hit: false, score };
     const data = { id, name: a.name, point: point.clone(), score, protected: !a.huntable };
@@ -622,12 +678,13 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
   }
   return {
     update,
+    preparePlants,
     prepareHunt: () => prepareAnimals(true)?.point.clone(),
     enterPost,
     enter: (kind = walker.equipped || 'bow') => startVisit(true, kind),
     explore: () => startVisit(false),
     strike,
-    animals,
+    get animals(){camp();return animals},
     trace,
     alarm,
     hit,
@@ -648,7 +705,7 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
         ...harvest.status,
         nearCamp: inRange(walker.position.x,walker.position.z),
         range:{area:huntArea,radius:huntRadius,settled,center:meadow,food:foodWeb.status},
-        targets: animals.map((a) => ({
+        get targets(){camp();return animals.map((a) => ({
           id: a.id,
           name: a.name,
           alive: a.alive,
@@ -658,7 +715,7 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
           moving: a.speed > 0.025,
           alert: a.alert > 0.6,
           species:a.kind,home:a.home.toArray(),swim:a.swim,triangles:a.rig.geometry.index.count/3,
-        })),
+        }))},
       };
     },
   };

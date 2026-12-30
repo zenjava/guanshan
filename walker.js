@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { createStepper } from './physics.js';
+import { createStepper } from './core/fixed-step.js';
 import { climate } from './weather.js';
 import { isBrook } from './valley.js';
 import { createWalkerWorld, withRoofSupport, radius, height } from './walker-world.js';
@@ -484,13 +484,30 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt 
       if (portraitDistance() > 0.46) break;
     }
   }
+  // The orbit shot only probes the cats, hens and squirrel on the
+  // apron. Build the same triangle index for their entire range, then
+  // release that small index on the first walk, jump or outlying query.
+  let apron;
+  const terrace={left:-10,right:10,back:9,front:14};
+  const orbitEntry=!globalThis.location?.hash||globalThis.location?.hash==='#orbit';
+  function collisionWorld(){
+    if(!world){
+      apron=null;
+      world=withRoofSupport(createWalkerWorld(scene, ground, isBrook, isBlocked),roofAt);
+      performance.mark('guanshan:collision');
+    }
+    return world;
+  }
   function ensure() {
     if (initialized) return;
-    world = withRoofSupport(createWalkerWorld(scene, ground, isBrook, isBlocked), roofAt);
+    // Courtyard animals need a floor probe long before a player asks
+    // for a rig, skin, portrait, clothing, or the first-person camera.
+    collisionWorld();
     visitor = createVisitor(world, weaponSocket);
     visitor.group.visible = false;
     scene.add(visitor.group);
     initialized = true;
+    performance.mark('guanshan:visitor');
   }
   function teleport(key = 'court') {
     if (combat || !Object.hasOwn(places, key)) return false;
@@ -501,14 +518,20 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt 
     return place(key, x, floor, z, direction, tilt);
   }
   function supportAt(x, z) {
-    ensure();
-    return world.supportAt(x, z);
+    if(orbitEntry&&!world&&x>terrace.left&&x<terrace.right&&z>terrace.back&&z<terrace.front){
+      if(!apron){
+        apron=createWalkerWorld(scene,ground,isBrook,isBlocked,terrace);
+        performance.mark('guanshan:apron');
+      }
+      return apron.supportAt(x,z);
+    }
+    return collisionWorld().supportAt(x,z);
   }
   // Read-only probe for a map destination. Don't change the active roof,
   // animation, view or flight until a safe candidate has actually been found.
   function landingAt(x, z, roof) {
     if (combat) return null;
-    ensure();
+    collisionWorld();
     if (roof) return world.roofLanding(x, z);
     const p = world.groundLanding(x, z);
     if (!p) return null;
@@ -579,6 +602,12 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt 
   // The arena borrows the village visitor. Restore the controls that own the
   // camera, not just the camera matrix (follow() recomputes it every frame).
   function rememberView() {
+    // A floor probe can exist before the first spawn. An orbit-only return
+    // must not build a visitor or place it at the uninitialized (0,0,0).
+    // If the activity borrowed a visitor, restore the normal first spawn.
+    if (!advance) return () => {
+      if (advance) teleport('court');
+    };
     const saved = {
       location, position:position.clone(), support:support.clone(), roof:world?.roofId,
       yaw, pitch, heading, range, viewLocked, scopeFov, stance, level,

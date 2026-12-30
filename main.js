@@ -1,59 +1,50 @@
+import {createTimeline} from './core/timeline.js';
+import {createFrameLoop} from './runtime/frame-loop.js';
+import {browserFrames} from './platform/browser/timing.js';
+import {createNavigation} from './app/navigation.js';
+import {createActivities} from './app/activities.js';
+import {buildLandscape} from './app/build-landscape.js';
 import {createGallery} from './flora/gallery.js';
 import {startup} from './startup.js';
 import * as T from 'three';
-import { weather,air,climate } from './weather.js';
+import { air,climate } from './weather.js';
 import {createRigidWorld} from './rigid.js';
 import {createWalker} from './walker.js';
 import {wayfinder} from './atlas/navigation.js';
-import {makeAtlas} from './atlas/index.js';
-import {sampleLand} from './atlas/ranges.js';
-import {mapGround} from './map-ground.js';
+import {geometryJobs} from './geometry-jobs.js';
 import {tourGuide} from './guide.js';
 import {bindChickEntrance} from './chick/src/village.js';
 import {createHeritageHosts} from './heritage-hosts.js';
-import {createEquipment} from './equipment.js';
 import {updateDoors,gateState} from './heritage-doors.js';
-import {createArena} from './arena.js';
+import {createWorldSystems} from './app/world-systems.js';
+import {createSkillSession} from './app/skill-session.js';
+import {createCourtPresence} from './app/court-presence.js';
 import {createBattleSkills} from './battle-skills.js';
 import {directMatch} from './arena-layouts.js';
-import {lakeWorld,isLakeRoute} from './lake-world.js';
-import {createRaft,isRaftRoute} from './rafting/index.js';
 import {isLake} from './watershed.js';
 import {createBasketball} from './basketball.js';
 import {createFireworks} from './fireworks.js';
 import {stormDanger} from './storm-danger.js';
-import {courtLayout,courtToWorld,worldToCourt} from './court-layout.js';
 import {lootUi} from './loot-ui.js';
-import {plantHeritage} from './heritage-garden.js';
 import {updateCanola} from './canola.js';
-import {createOrchards} from './spring-orchards.js';
-import {createBamboo} from './spring-bamboo.js';
 import {findSite} from './tour-places.js';
 import {orientStars} from './night-ephemeris.js';
 import {createWildlife} from './wildlife.js';
 import {inRange,outposts} from './wildlife-range.js';
 import {cameraHandoff} from './camera-handoff.js';
 import {swordFlight} from './sword.js';
-import {createRides,rideIds} from './rides.js';
-import {createSkyJourney} from './sky-journey.js';
-import {createSnowWorld} from './snow-world.js';
-import {createDrift} from './drift/index.js';
-import {snowTarget} from './snow-lookout.js';
-import {createRaceWorld} from './race/index.js';
 import {dropMap} from './cartography.js';
 import {inspector} from './focus.js';
-import { atmosphere } from './atmosphere.js';
+import {createVillageRenderer} from './app/village-renderer.js';
 import {shadowRegion} from './shadow-region.js';
 import {rideShadow} from './ride-shadow.js';
 import {arenaRidge} from './arena-ridge.js';
-import {arenaPacing} from './arena-pacing.js';
 import {arenaCover} from './arena-cover.js';
-import { scene, V, textures, flush, pi, tau } from './model.js';
-import {mountFanzai} from './fanzai.js';
+import { scene, V, pi, tau } from './model.js';
 import { views, album } from './photos.js';
 import {photoRegister} from './photo-register.js';
 import {soundWorld} from './soundscape.js';
-import { creek,birds, garden, animate, walkingPose, stages, ground, walkLane, stairPoint, sampleGround } from './land.js';
+import { creek,birds, animate, walkingPose, stages, ground, walkLane, stairPoint } from './land.js';
 const $ = (s) => document.querySelector(s),
   canvas = $('canvas'),
   dialog = $('dialog'),
@@ -63,62 +54,20 @@ const camera = new T.PerspectiveCamera(39, 1, 0.055, 7200),
 const handoff=cameraHandoff(camera);
 const lens=inspector(camera,canvas,(u,v)=>render.pick(u,v));
 let gallery,guide,equipment,wildlife,plantTick,loot,duel,hosts,drawShadows,drawArena,drawRide,basketball,starOrigin,starReturn;
-let fireworks,danger,rides,journey,snow,battleSkills,water,atlas,journeys;
-const rideRoute=id=>id==='rides'||id==='dragon-hunt'||id==='dragon-arena'||rideIds.includes(id);
-let race;
-let rafting;
-let drift;
-const gated=()=>drift?.active||rafting?.active||race?.active||journeys?.active||water?.active||snow?.active||journey?.active||duel?.active||basketball?.active||danger?.active||picker?.active||dialog.open||!$('#light').hidden;
+let fireworks,danger,rides,journey,activities,battleSkills,atlas,journeys;
+let world,court;
+const gated=()=>activities?.active||journeys?.active||world?.occupied||danger?.active||picker?.active||dialog.open||!$('#light').hidden;
 function clearPanels(){
   guide?.reset();equipment.cancel();handoff.cancel();keys.clear();fingers.clear();
   if(!$('#climate').hidden)$('#shutWeather').click();
   if(!$('#sound-panel').hidden)$('#sound-close').click();
-  if(nearCourt)showCourt(false);
-}
-function transport(id='rides',origin){
-  if(gated())return;
-  const cancel=id==='rides'&&!rides.active
-    ? origin||rememberView(rideRoute(location.hash.slice(1))?'':location.hash)
-    : null;
-  clearPanels();
-  if(!rides.active)enterWalk();
-  const dragonRoute=id==='dragon-arena'||id==='dragon-hunt';
-  const started=id==='rides'?rides.open(undefined,cancel):rides.start(dragonRoute?'dragon':id);
-  if(started&&id==='dragon-arena')duel.start(8,null,rides.suspend());
-  else if(started&&id==='dragon-hunt')rides.activity('hunt');
-  if(!started)cancel?.();
-  return started;
-}
-function ascend(dragon=false){
-  if(gated())return false;
-  clearPanels();
-  if(!dragon&&!flight.active){enterWalk();flight.start()}
-  return journey.start(dragon);
+  court?.hide();
 }
 let spring;
 function landscapes(dt){
-  spring.orchards.update(dt,elapsed);
-  spring.bamboo.update(dt,elapsed);
+  spring.orchards.update(dt,timeline.elapsed);
+  spring.bamboo.update(dt,timeline.elapsed);
   updateCanola(camera,!duel?.active&&!basketball?.active);
-}
-async function gardenViews(lily,step){
-  const config={scene,camera,terrain,air};
-  const orchards=createOrchards(config);
-  await step('orchards',.902);
-  const bamboo=createBamboo(config);
-  await step('bamboo',.92,'正在安置村民与动物');
-  const field={id:'canola',eye:[-15.68,-7.04,36.06],target:[-14.71,-7.45,37.62],fov:38,
-    entry:[-15.65,-8.6,35.8],heading:.56,aerial:{eye:[-18,14,28],target:[-4,-3,83],fov:43}};
-  for(const h of [field,lily,...orchards.places,...bamboo.places]){
-    const site=findSite(h.id);
-    Object.assign(site,{arrival:h.entry,orientation:h.heading,aerial:h.aerial});
-    if(h.macro){
-      for(const key of ['eye','target','fov']){
-        Object.defineProperty(site,key,{enumerable:true,configurable:true,get:()=>h.macro()[key]});
-      }
-    }else Object.assign(site,{eye:h.eye,target:h.target,fov:h.fov});
-  }
-  return {orchards,bamboo};
 }
 function watchSky(dir){
   const moon=climate.state.moon;
@@ -175,9 +124,9 @@ let renderer,audioWorld, changeSky,walker,simulateWorld,sun,shadowTime=-1,terrai
   zoom,
   along,
   manual = 0,
-  auto = false,
-  elapsed = 0,
-  previous = 0;
+  auto = false;
+const timeline = createTimeline();
+const loop = createFrameLoop(browserFrames, timeline, () => world.paused || battleSkills.visible, stepWorld);
 const keys = new Set(),
   fingers = new Map(),
   corners = [];
@@ -236,13 +185,10 @@ function inside() {
 function resize() {
   const w = innerWidth,
     h = innerHeight;
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2, Math.sqrt((w < 750 ? 1300000 : 3150000) / (w * h))));
-  renderer.setSize(w, h, false);
+  resizeDevice(w,h,devicePixelRatio);
   camera.aspect = w / h;
-  if(snow?.active)snow.resize();
-  if(drift?.active)drift.resize();
-  if(race?.active)race.resize();
-  if(basketball?.active)basketball.invalidate();
+  activities?.resize();
+  world?.resize();
   // Changing the drawing buffer clears its last frame. Redraw just that
   // frame while the paused simulation and its animation loop are stopped.
   if (duel?.paused) {
@@ -260,13 +206,9 @@ function run(on) {
   $('#auto path').setAttribute('d', on ? 'M8 5V19M16 5V19' : 'M7 4L20 12L7 20Z');
 }
 function setMode(id, detail = false) {
-  if(drift?.active)return;
-  if(rafting?.active)return;
-  if(race?.active)return;
-  if(journeys?.active||danger?.active||journey?.active||snow?.active||water?.active)return;
+  if(activities?.active||journeys?.active||danger?.active||world?.occupied)return;
   if(rides?.active)rides.stop();
-  if (duel?.active || basketball?.active) return;
-  if(nearCourt)showCourt(false);
+  court?.hide();
   if(starReturn){starReturn=null;air.uStargazing.value=0;$('#stars-back').hidden=true;showFireworks(false)}
   registration.close();
   handoff.cancel();
@@ -550,7 +492,7 @@ function openMap(){
  if(flight?.active)flight.stop();
  if(walker.portrait)walker.togglePortrait(false);
  run(false);keys.clear();fingers.clear();
- if(nearCourt)showCourt(false);
+ court?.hide();
  picker.begin();
 }
 function flightToggle(){
@@ -621,24 +563,7 @@ function stableShadows(t,courtFocus){
  return local;
 }
 const lastEye=V(),lastQuat=new T.Quaternion();let lastFov=55;
-let animationFrame, pacing, firstVillageFrame=true;
-const courtFocus=courtToWorld(7,0,0),courtLocal=V(),playHere=$('#court-play');
-let nearCourt=false;
-function showCourt(on){
-  if(nearCourt===on)return;
-  nearCourt=on;playHere.hidden=!on;basketball.near=on;
-}
-function courtPrompt(){
-  const p=walker.position;
-  if(Math.abs(p.x-courtLayout.center[0])>23||Math.abs(p.z-courtLayout.center[1])>18||
-     flight.active||walker.airborne||walker.portrait||equipment.open||equipment.aiming||guide.open){
-    if(nearCourt)showCourt(false);
-    return;
-  }
-  const v=worldToCourt(p,courtLocal);
-  showCourt(Math.abs(v.y)<.6&&Math.abs(v.x)<courtLayout.outerHalfLength+1&&
-    Math.abs(v.z)<courtLayout.outerHalfWidth+1&&!dialog.open&&$('#climate').hidden&&$('#sound-panel').hidden);
-}
+let resizeDevice, pacing, firstVillageFrame=true;
 function enterCourt(origin){
   const restore=origin||rememberView();
   if(dialog.open)dialog.close();
@@ -646,10 +571,10 @@ function enterCourt(origin){
   if(!$('#climate').hidden)$('#shutWeather').click();
   if(!$('#sound-panel').hidden)$('#sound-close').click();
   setMode(0);
-  equipment.update(0,elapsed);
+  equipment.update(0,timeline.elapsed);
   fingers.clear();pacing.clear();anchored=false;
   return ()=>{
-    previous=performance.now();
+    loop.reset();
     camera.near=.055;camera.up.set(0,1,0);
     canvas.focus({preventScroll:true});
     if(restore)restore();
@@ -657,12 +582,8 @@ function enterCourt(origin){
     anchored=false;renderer.shadowMap.needsUpdate=true;
   };
 }
-function courtFrame(now){
-  if(document.hidden)return;
-  const dt=basketball.update(now);
-  battleSkills.update(Math.max(0,dt));
-  if(dt<0)return;
-  elapsed+=dt;
+function drawCourt(dt,elapsed){
+  const courtFocus=court.focus;
   changeSky(elapsed,dt,false);
   basketball.illuminate();
   scene.fog.density=Math.min(scene.fog.density,air.uHazeDensity.value*2.85);
@@ -676,163 +597,125 @@ function courtFrame(now){
 }
 function pauseWorld(on) {
   if (on) {
-    cancelAnimationFrame(animationFrame);
+    loop.pause();
     pacing.clear();
-    fingers.clear();
-    keys.clear();
-    manual=0;
-  } else {
-    previous=performance.now();
-    animationFrame=requestAnimationFrame(frame);
-  }
+    resetInput();
+  } else loop.resume();
   audioWorld.pause(on);
 }
-function frame(now) {
-  if (duel.paused) return;
-  if (duel.lobby.visible||battleSkills.visible) return;
-  if(drift?.active){
-    const dt=Math.max(0,(now-previous)*.001);previous=now;
+function stepWorld(now,hidden){
+  if(activities.active){
+    const dt=timeline.take(now);
     journeys.tick(false,false);
-    if(!document.hidden)drift.update(dt,()=>battleSkills.update(Math.min(.16,dt)));
-    animationFrame=requestAnimationFrame(frame);return;
-  }
-  if(rafting?.active){
-    const dt=clamp((now-previous)*.001,0,.16);previous=now;
-    journeys.tick(false,false);
-    battleSkills.update(document.hidden?0:dt);
-    if(!document.hidden){elapsed+=dt;rafting.update(dt,elapsed)}
-    animationFrame=requestAnimationFrame(frame);return;
-  }
-  if(race?.active){
-    const dt=clamp((now-previous)*.001,0,.16);previous=now;
-    journeys.tick(false,false);
-    battleSkills.update(document.hidden?0:dt);
-    if(!document.hidden)race.frame(dt);
-    animationFrame=requestAnimationFrame(frame);return;
+    activities.tick(dt,hidden);
+    return;
   }
   if(journeys.active){
-    const dt=clamp((now-previous)*.001,0,.12);previous=now;
+    const dt=timeline.take(now,.12);
     journeys.tick(false,false);
-    battleSkills.update(document.hidden||!journeys.cave.active?0:dt);
-    if(!document.hidden&&journeys.cave.active){elapsed+=dt;journeys.cave.frame(dt,elapsed,render)}
-    animationFrame=requestAnimationFrame(frame);return;
-  }
-  if(water.active||snow?.active||basketball.active||journey?.active||picker?.active)journeys.tick(false,false);
-  if(water.active){
-    const dt=clamp((now-previous)*.001,0,.16);previous=now;
-    if(!document.hidden){
-      elapsed+=dt;battleSkills.update(dt);water.update(dt,elapsed);
-    }
-    animationFrame=requestAnimationFrame(frame);return;
-  }
-  if(snow?.active){
-    const dt=Math.max(0,(now-previous)*.001);
-    previous=now;
-    if(!document.hidden){battleSkills.update(Math.min(.2,dt));snow.update(dt)}
-    animationFrame=requestAnimationFrame(frame);
+    battleSkills.update(hidden||!journeys.cave.active?0:dt);
+    if(!hidden&&journeys.cave.active)journeys.cave.frame(dt,timeline.advance(dt),render);
     return;
   }
-  if(basketball.active){courtFrame(now);animationFrame=requestAnimationFrame(frame);return}
-  if (duel.active && equipment.aiming && pacing.busy(now-previous,equipment)) {
-    animationFrame=requestAnimationFrame(frame);
-    return;
-  }
-  const dt = clamp((now-previous)*.001,0,mode===5?.19:.08);
-  previous = now;
-  battleSkills.update(document.hidden||picker?.active||equipment.open?0:dt);
-  if(journey?.active){
-    if(!document.hidden){
-      elapsed+=dt;
-      journey.update(dt,elapsed);
-      if(journey.active)audioWorld.step(dt,false,journey);
-    }
-    animationFrame=requestAnimationFrame(frame);return;
-  }
-  if(picker?.active){audioWorld?.step(dt,true);picker.redraw();animationFrame=requestAnimationFrame(frame);return;}
-  if (!dialog.open && $('#light').hidden && !document.hidden) {
-    elapsed += dt;
+  const owner=world.current;
+  if(owner?.frame||picker?.active)journeys.tick(false,false);
+  if(owner?.ownClock)return owner.frame(now,0,hidden);
+  // A deferred aiming frame must not consume any simulation time.
+  if(owner?.busy?.(timeline.interval(now)))return;
+  const dt=timeline.take(now,mode===5?.19:.08);
+  battleSkills.update(hidden||picker?.active||equipment.open?0:dt);
+  if(owner?.frame)return owner.frame(now,dt,hidden);
+  if(picker?.active){audioWorld?.step(dt,true);picker.redraw();return;}
+  if (!dialog.open && $('#light').hidden && !hidden) {
+    timeline.advance(dt);
     if(danger.active){
       danger.update(dt);
-    }else if(rides?.active){
-      rides.update(dt,elapsed);
-      if(water.active){animationFrame=requestAnimationFrame(frame);return}
-    }else if(duel.mounted){
-      duel.pilot(dt,elapsed);
+    }else if(owner?.pilot?.(dt,timeline.elapsed)){
+      // The vehicle may have handed control to a different scene mid-step.
+      if(activities.active)return;
     }else if(mode===5){
-      equipment.beforeCamera(dt);
-      handoff.restore();
-      if(flight?.active){
-        const before=flight.state;
-        const leaving=before.landing||before.vy<.35;
-        if(leaving){lastEye.copy(camera.position);lastQuat.copy(camera.quaternion);lastFov=camera.fov;}
-        flight.update(dt,elapsed);
-        if(!flight.active&&leaving){
-          camera.position.copy(lastEye);camera.quaternion.copy(lastQuat);camera.fov=lastFov;
-          handoff.start(.48);
-          walker.update(0,elapsed,air);
-        }
-      }else if(!duel.frozen)walker.update(dt,elapsed,air);
-      handoff.finish(dt);
-      updateStance();
-      camera.near=walker.portrait?.055:flight?.active?.19+.36*T.MathUtils.smoothstep(camera.position.y,240,1100):.095;
-      camera.updateProjectionMatrix();
+      updatePlayerCamera(dt);
     }else{
-    const held = (a, b) => Number(keys.has(a) || keys.has(b));
-    const x = held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft'),
-      y = held('KeyW', 'ArrowUp') - held('KeyS', 'ArrowDown');
-    if (match >= 0) {
-      azimuth += x * dt * 1.3;
-      tilt = clamp(tilt + y * dt, -1.22, 1.22);
-    } else if (inside()) {
-      along += ((manual || y) * 2.7 + (auto ? (mode === 4 ? 2.04 : 1.28) : 0)) * dt;
-      if (mode === 4) {
-        along = clamp(along, 0, finish);
-        if (auto && along >= finish) run(false);
-      }
-      azimuth += x * dt * 1.3;
-    } else {
-      azimuth += (x * 0.79 + (auto ? 0.115 : 0)) * dt;
-      tilt = clamp(tilt + y * 0.65 * dt, lens.active?-1.54:-.117, 1.54);
+      updateTourCamera(dt);
     }
-    if(gallery?.active)gallery.update(dt);
-    pose();
-    }
-    changeSky(elapsed,dt,match===6);
-    if(fireworks?.active){
-      fireworks.update(dt);
-      if(!fireworks.active||!starReturn||air.uNight.value<.22)showFireworks(false);
-    }
-    const height=camera.position.y;
-    scene.fog.density=Math.min(scene.fog.density,air.uHazeDensity.value*2.85);
-    if(height>20)scene.fog.density=T.MathUtils.lerp(scene.fog.density,air.uHazeDensity.value*1.05,T.MathUtils.smoothstep(height,20,165));
-    const localShadow=stableShadows(elapsed,rides.active?rides.shadowGroup.position:null);
-    if(firstVillageFrame)performance.mark('guanshan:simulate');
-    simulateWorld(mode===5?walker:null);
-    wildlife.update(dt,elapsed);
-    plantTick?.(elapsed,camera);
-    landscapes(dt);
-    updateDoors(dt,camera,walker);
-    animate(elapsed, camera);
-    duel.update(dt,elapsed,guide.open||!$('#climate').hidden||!$('#sound-panel').hidden||document.body.classList.contains('clean'));
-    if(!duel.frozen&&!duel.mounted)equipment.update(dt,elapsed);
-    loot.update();
-    hosts.update(dt,elapsed,mode,match);
-    if(mode===5&&!duel.active&&!danger.active&&!rides?.active)courtPrompt();
-    const outdoors=mode===5&&!duel.active&&!danger.active&&!rides.active&&!guide.open&&!equipment.open&&!document.body.classList.contains('clean');
-    const byHunt=outdoors&&!flight.active&&inRange(walker.position.x,walker.position.z,-1);
-    if(huntButton.hidden===byHunt)huntButton.hidden=!byHunt;
-    journeys.tick(outdoors&&flight.active,outdoors&&!flight.active);
-    audioWorld.step(dt,danger.active);
-    if(firstVillageFrame){
-      firstVillageFrame=false;
-      performance.mark('guanshan:draw');
-    }
-    if(rides.active)drawRide(rides.shadowGroup,elapsed,localShadow,rides.shadowRadius);
-    else drawShadows(duel.active?drawArena:render,walker.position,elapsed,localShadow);
-    if (duel.active && equipment.aiming) pacing.submit();
-    else pacing.clear();
+    drawVillage(dt);
   }
-  animationFrame=requestAnimationFrame(frame);
+}
+function updatePlayerCamera(dt){
+  const elapsed=timeline.elapsed;
+  equipment.beforeCamera(dt);
+  handoff.restore();
+  if(flight?.active){
+    const before=flight.state;
+    const leaving=before.landing||before.vy<.35;
+    if(leaving){lastEye.copy(camera.position);lastQuat.copy(camera.quaternion);lastFov=camera.fov;}
+    flight.update(dt,elapsed);
+    if(!flight.active&&leaving){
+      camera.position.copy(lastEye);camera.quaternion.copy(lastQuat);camera.fov=lastFov;
+      handoff.start(.48);
+      walker.update(0,elapsed,air);
+    }
+  }else if(!duel.frozen)walker.update(dt,elapsed,air);
+  handoff.finish(dt);
+  updateStance();
+  camera.near=walker.portrait?.055:flight?.active?.19+.36*T.MathUtils.smoothstep(camera.position.y,240,1100):.095;
+  camera.updateProjectionMatrix();
+}
+function updateTourCamera(dt){
+  const held = (a, b) => Number(keys.has(a) || keys.has(b));
+  const x = held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft'),
+    y = held('KeyW', 'ArrowUp') - held('KeyS', 'ArrowDown');
+  if (match >= 0) {
+    azimuth += x * dt * 1.3;
+    tilt = clamp(tilt + y * dt, -1.22, 1.22);
+  } else if (inside()) {
+    along += ((manual || y) * 2.7 + (auto ? (mode === 4 ? 2.04 : 1.28) : 0)) * dt;
+    if (mode === 4) {
+      along = clamp(along, 0, finish);
+      if (auto && along >= finish) run(false);
+    }
+    azimuth += x * dt * 1.3;
+  } else {
+    azimuth += (x * 0.79 + (auto ? 0.115 : 0)) * dt;
+    tilt = clamp(tilt + y * 0.65 * dt, lens.active?-1.54:-.117, 1.54);
+  }
+  if(gallery?.active)gallery.update(dt);
+  pose();
+}
+function drawVillage(dt){
+  const elapsed=timeline.elapsed;
+  changeSky(elapsed,dt,match===6);
+  if(fireworks?.active){
+    fireworks.update(dt);
+    if(!fireworks.active||!starReturn||air.uNight.value<.22)showFireworks(false);
+  }
+  const height=camera.position.y;
+  scene.fog.density=Math.min(scene.fog.density,air.uHazeDensity.value*2.85);
+  if(height>20)scene.fog.density=T.MathUtils.lerp(scene.fog.density,air.uHazeDensity.value*1.05,T.MathUtils.smoothstep(height,20,165));
+  const localShadow=stableShadows(elapsed,rides.active?rides.shadowGroup.position:null);
+  if(firstVillageFrame)performance.mark('guanshan:simulate');
+  simulateWorld(mode===5?walker:null);
+  wildlife.update(dt,elapsed);
+  plantTick?.(elapsed,camera);
+  landscapes(dt);
+  updateDoors(dt,camera,walker);
+  animate(elapsed, camera);
+  world.updateCombat(dt,elapsed,guide.open||!$('#climate').hidden||!$('#sound-panel').hidden||document.body.classList.contains('clean'));
+  loot.update();
+  hosts.update(dt,elapsed,mode,match);
+  if(mode===5&&!duel.active&&!danger.active&&!rides?.active)court.update();
+  const outdoors=mode===5&&!duel.active&&!danger.active&&!rides.active&&!guide.open&&!equipment.open&&!document.body.classList.contains('clean');
+  const byHunt=outdoors&&!flight.active&&inRange(walker.position.x,walker.position.z,-1);
+  if(huntButton.hidden===byHunt)huntButton.hidden=!byHunt;
+  journeys.tick(outdoors&&flight.active,outdoors&&!flight.active);
+  audioWorld.step(dt,danger.active);
+  if(firstVillageFrame){
+    firstVillageFrame=false;
+    performance.mark('guanshan:draw');
+  }
+  if(rides.active)drawRide(rides.shadowGroup,elapsed,localShadow,rides.shadowRadius);
+  else drawShadows(duel.active?drawArena:render,walker.position,elapsed,localShadow);
+  world.afterDraw();
 }
 const huntButton=$('#hunt-guide');
 let previousStance,byLake=false;
@@ -859,7 +742,7 @@ function focusSite(eye,target,fov,intermediate=false){
  pose();
 }
 function enterWalk(){
- if(nearCourt)showCourt(false);
+ court?.hide();
  if(mode!==5||flight?.active)setMode(5);
  if(walker.portrait)walker.togglePortrait(false);
  guide?.reset();canvas.focus({preventScroll:true});
@@ -888,7 +771,7 @@ function rememberView(hash=location.hash){
     restoreWalker();
     showHeadingLock(walker.viewLocked);
     if (saved.mode === 5) {
-      if (restoreFlight) restoreFlight(elapsed);
+      if (restoreFlight) restoreFlight(timeline.elapsed);
       else if (aiming) equipment.aim(true);
     } else {
       if (restoreGuide) restoreGuide();
@@ -927,10 +810,7 @@ function goHunt(zone='camp'){
  if(duel?.active||!outposts.some(p=>p.kind===zone))return false;
  enterWalk();
  const ready=wildlife.enterPost(zone,equipment?.status?.kind);
- if(ready){
-   anchored=false;renderer.shadowMap.needsUpdate=true;
-   previous=performance.now();canvas.focus({preventScroll:true});
- }
+ if(ready)resumeVillage();
  return ready;
 }
 function huntPost(zone){
@@ -940,115 +820,23 @@ function huntPost(zone){
  history.replaceState(null,'',location.pathname+location.search+(zone==='camp'?'#hunt':'#hunt-'+zone));
  equipment.aim(true);
 }
-function goRaft(id='raft',origin=null){
-  if(gated()||rides?.active||!isRaftRoute(id))return false;
-  const restore=origin||rememberView(isRaftRoute(location.hash.slice(1))?'':location.hash)||
-    (()=>{setMode(0);history.replaceState(null,'',location.pathname+location.search)});
-  clearPanels();setMode(0);
-  return rafting.enter(id,result=>{
-    keys.clear();fingers.clear();manual=0;
-    if(result!=='lake'||!goLake('lake',restore))restore();
-    anchored=false;renderer.shadowMap.needsUpdate=true;previous=performance.now();
-    if(result!=='lake')canvas.focus({preventScroll:true});
-  });
+function resetInput(){
+  keys.clear();fingers.clear();manual=0;
 }
-function goLake(id='lake',origin=null,entry=null){
-  if(gated())return false;
-  const borrowed=rides.active&&id==='dragon-dive'?rides.suspend():null;
-  if(rides.active&&!borrowed)return false;
-  if(borrowed)borrowed.group.visible=false;
-  const saved=borrowed?null:origin||rememberView(isLakeRoute(location.hash.slice(1))?'':location.hash);
-  const restore=()=>{setMode(0);history.replaceState(null,'',location.pathname+location.search)};
-  clearPanels();
-  if(!borrowed)setMode(0);
-  const start=entry||borrowed?.position;
-  water.enter(id,rejoin=>{
-    keys.clear();fingers.clear();manual=0;
-    if(borrowed)borrowed.resume(elapsed,rejoin);
-    else if(rejoin?.shore){
-      enterWalk();
-      const {x,z}=rejoin.shore;
-      if(walker.dropAt(x,z)){
-        walker.faceView(rejoin.yaw,.19);
-        history.replaceState(null,'','#person');
-        notice('已上岸 · 可从岸边再次下水');
-      }else (saved||restore)();
-    }
-    else if(rejoin){enterWalk();if(!rides.fromLake(rejoin))(saved||restore)()}
-    else (saved||restore)();
-    anchored=false;renderer.shadowMap.needsUpdate=true;
-    previous=performance.now();canvas.focus({preventScroll:true});
-  },start,!borrowed);
-  return true;
+function resumeVillage(focus=true){
+  anchored=false;renderer.shadowMap.needsUpdate=true;loop.reset();
+  if(focus)canvas.focus({preventScroll:true});
 }
-function goSnow(origin,hash=location.hash,target={weather:'snow'}){
- if(gated()||rides?.active){
-   notice('请先结束当前活动，再前往霁雪岭');
-   return false;
- }
- const restore=origin||rememberView(snowTarget(hash.slice(1))?'':hash)||(()=>{
-   setMode(0);
-   history.replaceState(null,'',location.pathname+location.search);
- });
- clearPanels();
- snow.enter(()=>{
-   keys.clear();fingers.clear();manual=0;
-   restore();
-   anchored=false;renderer.shadowMap.needsUpdate=true;
-   previous=performance.now();canvas.focus({preventScroll:true});
- },target);
- return true;
-}
-function goDrift(origin,hash=location.hash){
- if(gated()||rides?.active){
-   notice('请先结束当前活动，再前往黄旗尖');
-   return false;
- }
- const restore=origin||rememberView(hash==='#drift'?'':hash)||(()=>{
-   setMode(0);
-   history.replaceState(null,'',location.pathname+location.search);
- });
- clearPanels();
- drift.enter(()=>{
-   keys.clear();fingers.clear();manual=0;
-   restore();
-   anchored=false;renderer.shadowMap.needsUpdate=true;
-   previous=performance.now();canvas.focus({preventScroll:true});
- });
- return true;
-}
-function goRace(origin,hash=location.hash){
- if(gated()||rides?.active){
-   notice('请先结束当前活动，再进入赛马场');
-   return false;
- }
- const restore=origin||rememberView(hash==='#race'?'':hash)||(()=>{
-   setMode(0);
-   history.replaceState(null,'',location.pathname+location.search);
- });
- clearPanels();
- race.enter(()=>{
-   keys.clear();fingers.clear();manual=0;
-   restore();
-   anchored=false;renderer.shadowMap.needsUpdate=true;
-   previous=performance.now();canvas.focus({preventScroll:true});
- });
- return true;
+function home(){
+  setMode(0);history.replaceState(null,'',location.pathname+location.search);
 }
 function activity(id,origin){
- if(drift?.active)return;
- if(id==='drift')return goDrift(origin);
- if(rafting?.active)return;
- if(isRaftRoute(id))return goRaft(id,origin);
- if(race?.active)return;
- if(id==='race')return goRace(origin);
- if(duel?.active||basketball?.active||snow?.active)return;
- if(journeys.handle(id,undefined,origin))return;
- if(isLakeRoute(id))return goLake(id,origin);
- if(id==='snow')return goSnow(origin);
- if(rideRoute(id))return transport(id,origin);
- if(id==='sky'||id==='island')return ascend();
- if(id==='basketball')return basketball.open(origin);
+ if(activities.active)return;
+ const item=activities.resolve(id);
+ if(duel?.active||basketball?.active)return;
+ if(!item?.beforeMap&&journeys.handle(id,undefined,origin))return;
+ if(item)return activities.enter(id,{origin});
+ if(world.resolve(id))return world.enter(id,{origin});
  if(['stars','moon','galaxy','fireworks','drones','random-fireworks'].includes(id)){
    starOrigin=origin;
    $('#watchStars')?.click();
@@ -1059,8 +847,6 @@ function activity(id,origin){
    }
    return;
  }
- if(id==='arena')return duel.choose(origin);
- if(id==='arena-12'||id==='arena-16')return duel.start(Number(id.split('-')[1]),origin);
  if(id==='sword'){enterWalk();equipment.equip('sword');return}
  if(id==='swallow'||id==='pheasant'){
    const swallow=id==='swallow';
@@ -1092,149 +878,105 @@ function activity(id,origin){
  }else if(id==='fly'){setMode(5);flight.start()}
 }
 async function start() {
-  const loading=$('#loading'),boot=startup(loading),{step}=boot;
+  const loading=$('#loading'),boot=startup(loading);
+  let jobs;
+  try {
+    jobs=geometryJobs(loading);
+    await startVillage(loading,boot,jobs);
+  } catch(error) {
+    loop.pause();
+    throw error;
+  } finally {
+    jobs?.close();
+    boot.close();
+  }
+}
+async function startVillage(loading,boot,jobs){
+  const {step}=boot;
   await step('boot',.61,'正在准备三维场景');
   // Fallback fonts already fit the UI. A failed or slow optional typeface
   // must not prevent geometry or the first interaction from becoming ready.
   document.fonts?.load('40px brush', '观山村番仔楼').catch(()=>{});
-  // The HDR target already has 4x MSAA. The default framebuffer only
-  // receives the final fullscreen resolve, with no additional edges.
-  renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-  boot.connect(renderer);
-  pacing = arenaPacing(renderer.getContext());
-  scene.background = new T.Color(0x55baff);
-  scene.fog = new T.FogExp2(0xb3d6e4, 0.0034);
-  sun = new T.DirectionalLight(0xffebcf, 4.4);
-  sun.position.set(29, 41, 23);
-  const hemi=new T.HemisphereLight(0xd0e4ff,0xffcd94,.88);scene.add(sun,hemi,sun.target);
-  Object.assign(renderer.shadowMap, {
-    enabled: true,
-    type: T.PCFSoftShadowMap,
-    autoUpdate: false,
-    needsUpdate: true,
-  });
-  sun.castShadow = true;
-  sun.shadow.mapSize.setScalar(innerWidth < 750 ? 2048 : 4096);
-  Object.assign(sun.shadow.camera, { left: -25, right: 25, bottom: -25, top: 25, near: 1, far: 94 });
-  sun.shadow.normalBias = 0.011;
-  sun.shadow.bias = -0.000092;
   const closeups=new Set(['peach-flower','sakura-flower','lily']);
-  render = atmosphere(renderer, camera, scene, air.uLamp,()=>mode===0&&lens.active&&(gallery?.active||closeups.has(guide?.id))?distance:0);
+  const focusDistance=()=>mode===0&&lens.active&&(gallery?.active||closeups.has(guide?.id))?distance:0;
+  const view=createVillageRenderer({canvas,camera,scene,boot,lamp:air.uLamp,focusDistance});
+  const {hemi}=view;
+  resizeDevice=view.resize;
+  ({render,renderer,sun,pacing}=view);
   await step('renderer',.64,'正在准备村庄材质');
-  let elevation,samples;
-  await textures(async()=>{
-    await step('relief');
-    elevation=await sampleGround(step);
-    await step('elevation');
-    samples=await sampleLand(step);
-    await step('survey');
-  });
-  await step('tiles',.7,'正在搭建番仔楼');
-  changeSky=weather(scene,renderer,sun,hemi,{ground,camera,danger:()=>danger});
-  mountFanzai();
-  // Warm the actual landing view while geometry is still being generated.
-  boot.prepare(renderer,scene);
-  await step('house',.729,'正在铺设村道与梯田');
-  const lily=await garden(step,elevation);
-  elevation=null;
-  flush();
-  await step('garden',.805);
-  terrain=mapGround(scene,ground);
-  await step('terrain',.819,'正在连接山岭与溪谷');
-  atlas=await makeAtlas(scene,terrain,step,samples);
-  samples=null;
-  await step('atlas',.863,'正在铺设山林与田野');
-  plantTick=plantHeritage({scene,ground,terrain});
-  await step('heritage',.883);
-  spring=await gardenViews(lily,step);
+  const landscape=await buildLandscape({boot,renderer,camera,sun,hemi,jobs,danger:()=>danger});
+  ({changeSky,terrain,atlas,plantTick,spring}=landscape);
   drawShadows=shadowRegion(scene,renderer,sun);
   const ridge=arenaRidge(scene,terrain,sun);
   const cover=arenaCover(scene);
   const drawField=()=>cover(camera,render);
   const vehicleShadows=rideShadow(scene,renderer,sun,camera);
-  drawRide=(group,elapsed,local,radius)=>vehicleShadows(drawField,group,elapsed,local,radius);
+  drawRide=(group,t,local,radius)=>vehicleShadows(drawField,group,t,local,radius);
   drawArena=()=>ridge(camera,drawField);
   walker=createWalker({scene,camera,canvas,ground:terrain.ground,roofAt:terrain.roofAt,isBlocked:terrain.isBlocked,stairPoint,walkLane,walkingPose,stages});
   await step('walker',.928);
-  picker=dropMap({scene,walker,renderer,render,terrain,onHunt:huntPost,onWater:entry=>goLake('swim',null,entry),onVisit:id=>guide.visit(id,true),onOpen:()=>{keys.clear();manual=0},onDrop:delta=>{
-    anchored=false;previous=performance.now();canvas.focus({preventScroll:true});
+  picker=dropMap({scene,walker,renderer,render,terrain,onHunt:huntPost,onWater:entry=>activities.enter('swim',{entry}),onVisit:id=>guide.visit(id,true),onOpen:()=>{keys.clear();manual=0},onDrop:delta=>{
+    anchored=false;loop.reset();canvas.focus({preventScroll:true});
     notice(walker.onRoof?'已降落在屋顶 · K 跳跃 · V 起飞':delta<.6?'已落地 · 按住空格跑步':'已落在附近可站立的地面 · 偏移 '+delta.toFixed(1)+' 米');
   }});
-  flight=swordFlight({scene,walker,camera,terrain,notice,canvas,onAscend:()=>ascend()});
+  flight=swordFlight({scene,walker,camera,terrain,notice,canvas,onAscend:()=>world.enter('sky')});
   audioWorld=soundWorld({camera,walker,flight,terrain,creek});
   performance.mark('guanshan:flight');
   basketball=createBasketball({scene,camera,audio:audioWorld,enter:enterCourt,night:()=>air.uNight.value});
+  const playHere=$('#court-play');
+  court=createCourtPresence(playHere,basketball,walker,flight,()=>equipment.open||equipment.aiming||
+    guide.open||dialog.open||!$('#climate').hidden||!$('#sound-panel').hidden);
   playHere.onclick=()=>activity('basketball');
-  guide=tourGuide({focus:focusSite,walk:arrive,close:()=>setMode(0),activity,blocked:()=>!!rafting?.active||!!duel?.active||!!basketball?.active||!!journey?.active||!!rides?.active||!!snow?.active,
+  guide=tourGuide({focus:focusSite,walk:arrive,close:()=>setMode(0),activity,blocked:()=>!!activities?.current?.blocksGuide||!!world?.current,
     rememberAim:()=>equipment?.aiming?rememberView():null});
   performance.mark('guanshan:guide');
   wildlife=createWildlife({scene,terrain,walker,camera,notice});
   birds.connect(wildlife,terrain.ground);
   await step('actors',.94,'正在准备游览路线');
-  duel=createArena({scene,terrain,camera,walker,enterWalk,rememberView,flight,notice,canvas,pauseWorld,
-    borrowMount:temporary=>rides.suspend(temporary)});
-  equipment=createEquipment({scene,renderer,camera,walker,flight,terrain,wildlife,birds,duel,canvas,render,notice,enterWalk,goHunt,goBirds:()=>guide.visit('sky-hunt',true),
-    blocked:()=>mode!==5||flight.active||snow?.active||journey?.active||rides?.active||duel?.mounted||danger?.active||picker.active||dialog.open||guide.open||!$('#light').hidden||!$('#climate').hidden||!$('#sound-panel').hidden});
-  rides=createRides({scene,camera,walker,terrain,canvas,air,notice,audioWorld,wildlife,birds,boost:()=>ascend(true),
-    water:id=>goLake(id),
-    arena(){
-      rides.clearSkillInput();
-      duel.choose(null,true);
-    },
-    onExit(){
-      vehicleShadows.invalidate();
-      renderer.shadowMap.needsUpdate=true;
-      if(rideRoute(location.hash.slice(1)))history.replaceState(null,'','#person');
-    }});
-  $('#ride-open').onclick=()=>transport();
-  journey=createSkyJourney({canvas,camera,renderer,scene,render,flight,rides,walker,terrain,gear:equipment.travellingGear,
-    drawLow(dt){
-      changeSky(elapsed,dt,false);
-      stableShadows(elapsed);
-      plantTick?.(elapsed,camera);landscapes(dt);
-      animate(elapsed,camera);
-      drawShadows(render,walker.position,elapsed,false);
-    },
-    onFinish(cs,dragon,transfer){
-      keys.clear();fingers.clear();previous=performance.now();
-      if(['#sky','#island'].includes(location.hash))history.replaceState(null,'',dragon?'#dragon':'#fly');
-      if(cs){
-        if(rides.active)rides.stop();
-        if(flight.active)flight.stop();
-        duel.choose(rememberView('#person'),false,true);
-      }else if(transfer)notice(dragon?'已进入低空 · Q 下降 · E 下龙':'已进入低空 · Q 下降 · V 落地');
-      else notice(dragon?'已返回 · E 下龙':'已返回起飞处 · 按 V 收剑落地');
-    },
-  });
-  $('#ascend').onclick=()=>ascend();
-  snow=createSnowWorld({canvas,renderer,render,environment:scene.environment,audio:audioWorld,notice});
-  drift=createDrift({canvas,renderer,render,environment:scene.environment,audio:audioWorld,notice});
-  $('#drift-open').onclick=()=>goDrift();
-  $('#snow-open').onclick=()=>goSnow();
-  race=createRaceWorld({canvas,renderer,render,environment:scene.environment,audio:audioWorld,notice});
-  $('#race-open').onclick=()=>goRace();
-  bindChickEntrance($('#chick-open'));
-  water=lakeWorld({scene,canvas,camera,render,audio:audioWorld,
-    surface(p,dt,t){
-      changeSky(t,dt,false,true);stableShadows(t,p);
-      plantTick?.(t,camera);landscapes(dt);animate(t,camera);render();
-    }});
-  rafting=createRaft({scene,canvas,camera,air,audio:audioWorld,
-    surface(p,dt,t){
-      changeSky(t,dt,false,true);stableShadows(t,p);
-      plantTick?.(t,camera);landscapes(dt);animate(t,camera);render();
-    }});
-  journeys=wayfinder({camera,terrain,walker,flight,notice,visit:guide.visit,goSnow,goLake,goRaft,walk:enterWalk,clear:clearPanels,
-    reset:()=>setMode(0),snapshot:rememberView,blocked:()=>gated()||!!rides.active,
-    back(){keys.clear();fingers.clear();manual=0;previous=performance.now();anchored=false;
-      canvas.focus({preventScroll:true});renderer.shadowMap.needsUpdate=true}
-  });
-  $('#raft-open').onclick=()=>{
-    if(!goRaft()&&rides?.active)notice('请先下车或下坐骑，再进入漂流');
+  const sessionPorts={
+    notice,blocked:gated,clearPanels,walk:enterWalk,snapshot:rememberView,
+    hash:()=>location.hash,replace:url=>history.replaceState(null,'',url),
+    skills:dt=>battleSkills.update(dt),advance:timeline.advance,
   };
-  $('#lake-open').onclick=()=>mode===5&&byLake?goLake('swim',null,walker.position.clone()):goLake();
+  ({world,duel,equipment,rides,journey}=createWorldSystems({
+    scene,camera,canvas,renderer,render,terrain,air,walker,flight,wildlife,birds,basketball,
+  },{
+    ...sessionPorts,audio:audioWorld,pacing,pauseWorld,goHunt,drawCourt,
+    goBirds:()=>guide.visit('sky-hunt',true),water:id=>activities.enter(id),
+    gearBlocked:()=>mode!==5||flight.active||activities?.current?.blocksEquipment||danger?.active||
+      picker.active||dialog.open||guide.open||!$('#light').hidden||!$('#climate').hidden||!$('#sound-panel').hidden,
+    invalidateRide(){vehicleShadows.invalidate();renderer.shadowMap.needsUpdate=true},
+    resetFlight(){keys.clear();fingers.clear();loop.reset()},
+    primeArena(){setMode(0);changeSky(timeline.elapsed,0,false);pose();render()},
+    arenaHome(){history.replaceState(null,'',location.pathname+location.search);setMode(0)},
+    drawLow(dt){
+      changeSky(timeline.elapsed,dt,false);
+      stableShadows(timeline.elapsed);
+      plantTick?.(timeline.elapsed,camera);landscapes(dt);
+      animate(timeline.elapsed,camera);
+      drawShadows(render,walker.position,timeline.elapsed,false);
+    },
+  }));
+  $('#ride-open').onclick=()=>world.enter('rides');
+  $('#ascend').onclick=()=>world.enter('sky');
+  activities=createActivities({
+    canvas,renderer,render,scene,camera,audio:audioWorld,air,
+    surface(p,dt,t){
+      changeSky(t,dt,false,true);stableShadows(t,p);
+      plantTick?.(t,camera);landscapes(dt);animate(t,camera);render();
+    },
+  },{
+    ...sessionPorts,rides,walker,resetInput,resume:resumeVillage,home,resetMode:()=>setMode(0),time:()=>timeline.elapsed,
+  });
+  activities.bind(id=>$('#'+id+'-open'),()=>mode===5&&byLake?walker.position.clone():null);
+  bindChickEntrance($('#chick-open'));
+  journeys=wayfinder({camera,terrain,walker,flight,notice,visit:guide.visit,
+    goSnow:()=>activities.enter('snow'),goLake:()=>activities.enter('lake'),goRaft:()=>activities.enter('raft'),
+    walk:enterWalk,clear:clearPanels,reset:()=>setMode(0),snapshot:rememberView,
+    blocked:()=>gated()||!!rides.active,back(){resetInput();resumeVillage()},
+  });
   danger=stormDanger({camera,walker,terrain,flight,canvas,notice,
-    allowed:()=>mode===5&&!duel.active&&!basketball.active&&!journey?.active&&!rides?.active&&!picker.active&&!dialog.open&&!guide.open&&
+    allowed:()=>mode===5&&!world.current&&!picker.active&&!dialog.open&&!guide.open&&
       !equipment.open&&$('#light').hidden&&$('#climate').hidden&&$('#sound-panel').hidden,
     enter(){
       if(duel.active||basketball.active||picker.active)return;
@@ -1244,51 +986,23 @@ async function start() {
     },
     cancelActions(){
       equipment.cancel();handoff.cancel();keys.clear();fingers.clear();manual=0;
-      if(nearCourt)showCourt(false);
+      court?.hide();
       if(!$('#climate').hidden)$('#shutWeather').click();
     },
   });
   duel.attach(equipment);
   const lightPanel=$('#light'),weatherPanel=$('#climate'),soundPanel=$('#sound-panel');
-  battleSkills=createBattleSkills({scene,camera,canvas,walker,terrain,wildlife,birds,flight,
-    rides,duel,journey,equipment,pauseWorld,notice,
-    getStage(mode){
-      if(journeys.cave.active)return journeys.cave.skillStage;
-      if(water.active)return water.skillStage;
-      if(snow.active)return snow.skillStage;
-      if(basketball.active)return basketball.skillStage;
-      if(journey.active)return journey.skillStage;
-      if(mode==='ride')return rides.skillStage;
-      if(mode==='raft')return {scene,camera,origin:rafting.skillOrigin,lift:1.2,follow:true,freePitch:true};
-      if(mode==='race')return race.skillStage;
-      if(mode==='drift')return drift.skillStage;
-      if(mode==='scenic')return {scene,camera};
-    },
-    clearStage(){
-      if(journeys.cave.active)journeys.cave.clearSkillInput();
-      if(water.active)water.clearSkillInput();
-      if(snow.active)snow.clearSkillInput();
-      if(basketball.active)basketball.clearSkillInput();
-      if(rafting?.active)rafting.clearInput();
-      if(race?.active)race.clearInput();
-      if(drift?.active)drift.clearInput();
-    },
-    getMode(){
-      if(danger.active||picker.active||dialog.open||duel.lobby.visible)return '';
-      if(journeys.active)return journeys.cave.skillContext;
-      if(rafting?.active)return rafting.skillContext;
-      if(race?.active)return race.skillContext;
-      if(drift?.active)return drift.skillContext;
-      if(water.active)return water.skillContext;
-      if(snow.active)return snow.skillContext;
-      if(basketball.active)return basketball.skillContext;
-      if(duel.active)return !duel.frozen||duel.paused?'arena':'';
-      if(journey.active)return journey.skillContext;
-      if(rides.active)return rides.skillContext;
+  const session=createSkillSession({
+    world,activities,journeys,duel,rides,journey,equipment,walker,flight,pauseWorld,scene,camera,
+    focus:()=>canvas.focus({preventScroll:true}),
+    blocked:()=>danger.active||picker.active||dialog.open,
+    villageMode(){
       if(equipment.open||guide.open||!lightPanel.hidden||
         !weatherPanel.hidden||!soundPanel.hidden||document.body.classList.contains('clean'))return '';
       return mode===5&&walker.active?(flight.active?'fly':'hunt'):'scenic';
-    }});
+    },
+  });
+  battleSkills=createBattleSkills({scene,camera,canvas,walker,terrain,wildlife,birds,equipment,notice,session});
   hosts=createHeritageHosts({scene,camera,walker,terrain,canvas,guide,duel,equipment,flight,enterWalk});
   loot=lootUi({camera,walker,canvas,wildlife,equipment,notice});
   for(const key of ['crouch','prone'])$('#'+key).onclick=()=>{
@@ -1296,19 +1010,18 @@ async function start() {
     updateStance();canvas.focus({preventScroll:true});
   };
   if(new URLSearchParams(location.search).has('inspect')){
+    const drift=activities.resolve('drift').controller,rafting=activities.resolve('raft').controller;
     if(drift.preview)window.driftStep=drift.preview;
     if(new URLSearchParams(location.search).get('qa')==='hydro'&&window.parent!==window)window.raftStep=rafting.preview;
     const point=b=>b&&{x:b.x,y:b.y,z:b.z};
     window.villageStatus=()=>({
-      drift:drift.status,
-      rafting:rafting.status,
-      race:race?.status,
+      ...activities.inspect(),
       atlas:atlas.status(),cave:journeys.cave.active?journeys.cave.status():null,skills:battleSkills.status,
       sky:{hour:climate.state.hour,day:climate.state.day,sun:climate.state.sun.alt,moon:climate.state.moon?.alt,cloud:climate.state.cloud,wind:climate.state.wind,night:air.uNight.value,lamp:air.uLamp.value,moonPower:air.uMoonPower.value,
         meteor:air.uMeteorHead.value.w,fireworks:fireworks?.active?fireworks.elapsed:null,
         display:fireworks?.mode,drones:fireworks?.droneCount},strike:danger.status,
-      basketball:basketball?.status,ride:rides?.status,realm:journey?.status,snow:snow.status,water:water.status,
-      comparison:registration.id,hosts:hosts.status,gates:gateState(),facing:point(camera.getWorldDirection(V())),mode,time:elapsed,match,active:flight.active,site:guide.id,stance:walker.stance,gear:equipment.status,duel:duel.status,wildlife:wildlife.status,birds:birds.inspect(),pitch:walker.viewPitch,scopeFov:walker.scopeFov,flying:flight.state,
+      basketball:basketball?.status,ride:rides?.status,realm:journey?.status,
+      comparison:registration.id,hosts:hosts.status,gates:gateState(),facing:point(camera.getWorldDirection(V())),mode,time:timeline.elapsed,match,active:flight.active,site:guide.id,stance:walker.stance,gear:equipment.status,duel:duel.status,wildlife:wildlife.status,birds:birds.inspect(),pitch:walker.viewPitch,scopeFov:walker.scopeFov,flying:flight.state,
       locked:!!walker.viewLocked,viewYaw:walker.viewYaw,character:point(walker.position),speed:point(walker.velocity),heading:walker.heading,running:walker.running,
       roof:walker.onRoof,jumping:walker.airborne,under:terrain.roofAt(walker.position.x,walker.position.z),
       eye:point(camera.position),ground:walker.supportAt(walker.position.x,walker.position.z),fov:camera.fov,
@@ -1320,13 +1033,15 @@ async function start() {
   $('#jump-open').onclick=openMap;
   $('#hunt-guide').onclick=()=>{openMap();if(picker.active)picker.focusHunt()};
   simulateWorld=createRigidWorld({scene,ground,stairPoint});
+  await landscape.materials?.complete;
+  performance.mark('guanshan:materials');
   await step('events',.955,'正在准备光影');
   resize();
   setMode(0);
   window.addEventListener('guanshan-storm-view',()=>observeClouds());
   window.addEventListener('guanshan-star-view',()=>{
     if(duel?.active||basketball?.active||picker.active)return;
-    const leave=starReturn||starOrigin||rememberView()||(()=>{setMode(0);history.replaceState(null,'',location.pathname+location.search)});
+    const leave=starReturn||starOrigin||rememberView()||home;
     starOrigin=null;
     if(!$('#climate').hidden)$('#shutWeather').click();
     setMode(0);
@@ -1362,64 +1077,36 @@ async function start() {
   gallery=createGallery({scene,focus:focusSite,remember:rememberView,reset:()=>setMode(0),
     read:()=>({eye:camera.position.toArray(),target:lens.centre.toArray(),fov:2*Math.atan(zoom*Math.tan(39.2*pi/360))*180/pi}),
     dolly:(factor,x,y)=>magnify(factor,x,y,true)});
+  function openGallery(...args){
+    // The exhibit includes exact totals for the entire map, including
+    // remote habitats not yet visited by the player.
+    atlas.preparePlants();
+    wildlife.preparePlants();
+    return gallery.open(...args);
+  }
   $('#flora-open').onclick=()=>{
     guide.menu(false);
-    gallery.open();
+    openGallery();
   };
-  const anchor=(event)=>{
-    if(rafting.active)return rafting.navigate(location.hash.slice(1));
-    if(water.active)return water.keepRoute();
-    if(battleSkills.visible)battleSkills.close();
-    if(drift.active)return drift.keepRoute();
-    if(duel.lobby.visible)duel.lobby.cancel();
-    if(snow.active)return snow.navigate(snowTarget(location.hash.slice(1)));
-    if(race?.active)return race.keepRoute();
-    if(danger.active||journey.active){
-      if(event?.oldURL)history.replaceState(null,'',event.oldURL);
-      return;
-    }
-    if(duel.active) return duel.keepRoute();
-    if(basketball?.active)return basketball.keepRoute();
-    const key=location.hash.slice(1),at=views.findIndex(v=>v[0]===key);
-    if(key==='plants'||key.startsWith('plant-')){
-      if(rides.active)rides.stop();
-      if(picker.active)picker.close();
-      gallery.open(key==='plants'?'peach':key.slice(6),event?.oldURL?new URL(event.oldURL).hash:'');
-      return;
-    }
-    if(gallery.active)gallery.close(false);
-    if(key.startsWith('hunt-')&&outposts.some(p=>p.kind===key.slice(5)))return huntPost(key.slice(5));
-    if(key==='drift'){
-      if(!goDrift(null,event?.oldURL?new URL(event.oldURL).hash:'')&&event?.oldURL)
-        history.replaceState(null,'',event.oldURL);
-      return;
-    }
-    if(!event&&(key==='atlas'||key==='river-map')){
-      changeSky(elapsed,0,false);
-      pose();render();
-    }
-    if(journeys.handle(key,event?.oldURL?new URL(event.oldURL).hash:undefined))return;
-    if(isRaftRoute(key)){
-      if(rides.active)rides.stop();
-      return goRaft(key,event?.oldURL?rememberView(new URL(event.oldURL).hash):null);
-    }
-    if(isLakeRoute(key)){
-      if(rides.active&&key!=='dragon-dive')rides.stop();
-      return goLake(key,event?.oldURL?rememberView(new URL(event.oldURL).hash):null);
-    }
-    if(snowTarget(key)){
-      if(!goSnow(null,event?.oldURL?new URL(event.oldURL).hash:'',snowTarget(key))&&event?.oldURL)
-        history.replaceState(null,'',event.oldURL);
-      return;
-    }
-    if(key==='race'){
-      if(!goRace(null,event?.oldURL?new URL(event.oldURL).hash:'')&&event?.oldURL)
-        history.replaceState(null,'',event.oldURL);
-      return;
-    }
-    if(rideRoute(key))return transport(key);
-    if(rides.active)rides.stop();
-    if(key==='island'||key==='sky')return ascend();
+  const viewsByKey=new Map(views.map(([key],i)=>[key,i]));
+  const actions={
+    clouds:observeClouds,terrain:terrainTour,drop:openMap,
+    roof:()=>activity('roof'),'roof-flight':()=>activity('roof-flight'),fly:()=>activity('fly'),
+    portrait(){setMode(5);walker.togglePortrait(true)},
+    orbit:()=>setMode(0),path:()=>setMode(4),person(){if(modes.length>5)setMode(5)},
+  };
+  const route=createNavigation({
+    activities,battleSkills,duel,world,gallery,openGallery,picker,rides,journeys,
+    locked:()=>danger.active,replace:sessionPorts.replace,
+    prime:()=>{changeSky(timeline.elapsed,0,false);pose();render()},
+    hunt(key){
+      if(!key.startsWith('hunt-')||!outposts.some(p=>p.kind===key.slice(5)))return false;
+      huntPost(key.slice(5));
+      return true;
+    },
+    visit:visitVillage,
+  });
+  function visitVillage(key,oldHash){
     if(key==='thunder'){
       setMode(5);
       walker.dropAt(1.26,4.9,undefined,true,true);
@@ -1429,36 +1116,24 @@ async function start() {
       return;
     }
     if(key.endsWith('-air')&&findSite(key.slice(0,-4))?.aerial)return guide.visit(key.slice(0,-4),false,false);
-    if(['basketball','stars','moon','galaxy','fireworks','random-fireworks','drones'].includes(key)){
-      const origin=rememberView(event?.oldURL?new URL(event.oldURL).hash:'');
+    if(['stars','moon','galaxy','fireworks','random-fireworks','drones'].includes(key)){
+      const origin=rememberView(oldHash??'');
       return activity(key,origin);
-    }
-    const direct=directMatch(key);
-    if (direct||key==='cs') {
-      const previousHash = event?.oldURL ? new URL(event.oldURL).hash : '';
-      if(!event&&(key==='cs'||key==='arena')){
-        setMode(0);
-        changeSky(elapsed,0,false);pose();render();
-      }
-      const before=rememberView(previousHash)||(()=>{history.replaceState(null,'',location.pathname+location.search);setMode(0)});
-      if(key==='cs'||key==='arena')duel.choose(before,false,true);
-      else duel.start(direct.n,before,direct.dragon?rides.suspend(true):null,direct.map);
-      return;
     }
     registration.close();
     const plate=key==='sculta'?'8-2':key.startsWith('sculta-')?key.slice(7):'';
     if(registration.has(plate)){
-      selectPhoto(views.findIndex(v=>v[0]===plate));registration.show(plate);return;
+      selectPhoto(viewsByKey.get(plate)??-1);registration.show(plate);return;
     }
     if(guide.visit(key))return;
     if(key==='guide'){guide.menu(true);return}
-    if(at>=0)selectPhoto(at);else if(key==='clouds')observeClouds();else if(key==='terrain')terrainTour();else if(key==='roof'||key==='roof-flight'){
-      setMode(5);walker.dropAt(1.26,4.9,undefined,true,true);
-      if(key==='roof-flight')flight.start();
-    }else if(key==='drop')openMap();else if(key==='fly'){setMode(5);flight.start();}else if(key==='portrait'){setMode(5);walker.togglePortrait(true);}else if(key==='orbit')setMode(0);else if(key==='path')setMode(4);else if(key==='person'&&modes.length>5)setMode(5)};
-  anchor();window.addEventListener('hashchange',anchor);
+    if(viewsByKey.has(key))return selectPhoto(viewsByKey.get(key));
+    if(Object.hasOwn(actions,key))actions[key]();
+  }
+  route(location.hash.slice(1));
+  window.addEventListener('hashchange',event=>route(location.hash.slice(1),event.oldURL));
   performance.mark('guanshan:route');
-  frame(performance.now());
+  loop.start();
   boot.guard();
   $('main').hidden = false;
   loading.finish();
@@ -1515,56 +1190,24 @@ for (let [selector, direction] of [
 }
 // Stop village shortcuts before the guide or equipment can consume them.
 // Let the browser keep its own modified shortcuts and allow combat controls.
-const villageShortcuts = new Set(['KeyV', 'KeyJ', 'KeyM', 'KeyB', 'KeyR', 'KeyH', 'Digit6']);
 window.addEventListener('keydown', (e) => {
   // A direct vehicle/sky URL may receive a key before any pointer event.
   // Unlock here, before the active mode takes exclusive ownership of input.
   if(!e.repeat&&!e.metaKey&&!e.ctrlKey&&!e.altKey)audioWorld?.unlock();
   if(battleSkills?.key(e))return;
-  if(drift?.active)return drift.key(e);
   if(journeys?.active)return;
-  if(water?.active)return water.key(e);
-  if(rafting?.active)return rafting.key(e);
-  if(duel?.lobby.key(e))return;
-  if(snow?.active)return snow.key(e);
-  if(race?.active)return race.key(e);
-  if(journey?.active)return journey.key(e);
-  if(rides?.active)return rides.key(e);
-  if(danger?.active){
+  if(!activities?.current?.capture&&duel?.lobby.key(e))return;
+  if(activities?.active)return activities.key(e);
+  const owner=world?.current;
+  if(!owner?.capture&&danger?.active){
     if(!e.metaKey&&!e.ctrlKey&&!['Tab','Enter','Space'].includes(e.code))e.preventDefault();
     e.stopImmediatePropagation();
     return;
   }
-  if (!duel?.active || e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.code==='Escape'||e.key==='Escape') {
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    if (!e.repeat) duel.pause(true);
-    return;
-  }
-  if (duel.frozen) {
-    // Leave native Tab/Enter activation to the dialog. Ignore movement,
-    // weapon and camera shortcuts until an explicit menu action.
-    e.stopImmediatePropagation();
-    if (e.code==='Space') e.preventDefault();
-    return;
-  }
-  if (duel.mounted&&duel.key(e))return;
-  // The movement handler consumes WASD during capture. Request the initial
-  // lock here without eating or replaying that first movement.
-  if (e.isTrusted && !e.repeat && /^(Key[WASDVCZRKQEX]|Digit[0-5]|Arrow(Up|Down|Left|Right)|Space)$/.test(e.code))
-    equipment.engageMouse();
-  if (!villageShortcuts.has(e.code)) return;
-  e.preventDefault();
-  e.stopImmediatePropagation();
-  if (e.code==='KeyV'||e.code==='KeyR') {
-    if(!e.repeat)duel.changeView(e.code);
-    return;
-  }
-  if (!e.repeat && !duel.frozen && !equipment.open) notice('对战中 · 退出对战后可使用村庄功能');
+  world?.key(e,owner);
 }, true);
 window.onkeydown = (e) => {
-  if(rafting?.active)return;
+  if(activities?.current?.blocksShortcuts)return;
   if(journeys?.active||$('main').hidden||e.target.tagName==='INPUT')return;
   if (!$('#light').hidden) {
     if (e.key === 'Escape') $('#light').click();
@@ -1590,7 +1233,7 @@ window.onkeydown = (e) => {
   if (e.repeat||picker?.active) return;
   if (e.code === 'KeyR') reset();
   if(e.code==='KeyV'&&flight)flightToggle();
-  if(e.code==='KeyI'&&rides&&!equipment?.open)transport();
+  if(e.code==='KeyI'&&world&&!equipment?.open)world.enter('rides');
   if(e.code==='KeyL')toggleLock();
   if(e.code==='KeyJ'||mode===5&&e.code==='KeyM')openMap();
   else if (e.code === 'KeyM') terrainTour();
@@ -1603,10 +1246,8 @@ window.onkeydown = (e) => {
   if(mode===5&&/^Digit[0-5]$/.test(e.code))return;
   if (/^Digit[1-6]$/.test(e.code)) setMode(Number(e.code.slice(-1)) - 1);
 };
-window.addEventListener('keyup',e=>{if(water?.active)water.key(e);else if(snow?.active)snow.key(e);else if(race?.active)race.key(e)},true);
+window.addEventListener('keyup',e=>activities?.key(e),true);
 window.onkeyup = (e) => keys.delete(e.code);
-window.addEventListener('keyup',e=>{if(drift?.active)drift.key(e)},true);
-window.addEventListener('keyup',e=>{if(rafting?.active)rafting.key(e)},true);
 window.onblur = () => {
   keys.clear();
   manual = 0;
@@ -1666,6 +1307,8 @@ canvas.ondblclick = e => {
   focusPoint(e.clientX, e.clientY);
 };
 start().catch((e) => {
-  $('#loading')?.fail(e);
+  const screen=$('#loading');
+  screen?.geometryWorker?.terminate();
+  screen?.fail(e);
   console.error(e.stack);
 });

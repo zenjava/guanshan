@@ -3,20 +3,9 @@ import { makeField, smooth } from './climate-flow.js';
 import { advanceClouds, cloudSeed } from './climate-cloud.js';
 import { celestialFrame, demonstrationDay } from './night-ephemeris.js';
 
-// Shared fixed-step driver. Preserve fractional time and bound backlog after a suspended tab.
-export function createStepper(hz = 60, maxCatchUp = 12) {
-  const step = 1 / hz;
-  let residual = 0,
-    ticks = 0;
-  return function advance(elapsed, update) {
-    if (!Number.isFinite(elapsed) || elapsed <= 0) return residual * hz;
-    residual += Math.min(step * maxCatchUp, elapsed);
-    let count = Math.min(maxCatchUp, Math.floor(residual * hz + 1e-9));
-    residual = Math.max(0, residual - count * step);
-    while (count-- > 0) update(step, ++ticks * step);
-    return residual * hz;
-  };
-}
+import {createStepper} from './core/fixed-step.js';
+export {createStepper};
+
 const DEG = Math.PI / 180,
   clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 const approach = (x, q, rate, dt, epsilon = 0.0001) =>

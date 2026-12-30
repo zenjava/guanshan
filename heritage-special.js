@@ -1,6 +1,6 @@
 // Four houses with distinct documented silhouettes. Local +Z is the front.
 // Sources and uncertainties for each elevation are listed in docs/heritage-special.md.
-import { box, cut, origin, markDeck, quad, patch, tri, rod, tint, sides, ring } from './model.js';
+import { box, cut, origin, markDeck, quad, patch, tri, rod, tint, sides, ring } from './mesh-core.js';
 const { cos, sin, abs, PI, max, min, hypot, ceil } = Math;
 const tau = PI * 2,
   white = 0xefece3,

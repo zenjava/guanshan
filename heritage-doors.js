@@ -148,21 +148,23 @@ export function entrance(h, u, v, width = 1.652, bottom = 0.505, height = 2.397)
           : h.id === 'H11' || h.id === 'H12'
             ? 4
             : 0;
-  const halves = [-1, 1].map((s) => leaf(gate, s, width / 2, height, style));
   gate.visible = false;
   scene.add(gate);
-  doors.set(h.id, { u, v, width, gate, halves, h, t: 0, open: false });
+  doors.set(h.id, { u, v, width, gate, height, style, h, t: 0, open: false });
 }
 export function updateDoors(dt, camera, walker) {
   const walking = walker?.active && !walker.flying;
   for (const d of doors.values()) {
-    const { h, gate, halves } = d;
+    const { h, gate } = d;
     gate.visible = camera.position.distanceToSquared(gate.position) < 148 ** 2;
     if (!gate.visible) {
       d.t = 0;
       d.open = false;
       continue;
     }
+    // Keep the original 148 m visibility rule. Only generate the
+    // hinges, ironwork and hand-painted wood for a visible pair.
+    const halves=d.halves??=[-1,1].map(s=>leaf(gate,s,d.width/2,d.height,d.style));
     let reserve = 0;
     if (walking) {
       const p = walker.position,

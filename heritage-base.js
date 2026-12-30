@@ -1,4 +1,4 @@
-import {origin,box,quad,tint} from './model.js';
+import {origin,box,quad,tint} from './mesh-core.js';
 const scale=k=>{let n=Math.sin(k*832.43)*98715.332;return n-Math.floor(n)};
 export function buildPlatform(h){
  origin(h.x,h.y,h.z,h.yaw);

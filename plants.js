@@ -11,7 +11,9 @@ export function nursery() {
   // Collision and terrain checks build the same batches without a renderer.
   if (typeof document === 'undefined' || !tiles.bark?.image) return;
   for (const key of ['sapling-leaves', 'shrub_02', 'shrub_03', 'grass_medium_02']) {
-    if (!tiles[key]?.image || !tiles[key + '-alpha']?.image) return;
+    // A streaming texture is a stable material reference, even while
+    // the last grass pixels decode. No readback is needed here.
+    if (!tiles[key] || !tiles[key + '-alpha']) return;
   }
   const leafy = tiles['plant-shoots'] ?? shootTexture();
   for (const [name, key] of [
@@ -45,27 +47,36 @@ const ivyLeaves = [
   [208, 300, 293, 505, 251, 256],
 ];
 const sky = V(0, 1, 0);
+// quad() consumes each point synchronously. The two independent scratch
+// sets let a shoot add an individual leaf without touching its own axes.
+const leafAxes=[V(),V(),V(),V()];
+const leafPoints=Array.from({length:6},()=>[0,0,0]);
 function lamina(root, a, size, angle, shade, shape, roll, swell) {
   const [left, top, right, bottom, stem, tip] = ivyLeaves[shape];
-  const axis = V(Math.cos(a) * Math.cos(angle), Math.sin(angle), Math.sin(a) * Math.cos(angle));
-  const e = V(-Math.sin(a), 0, Math.cos(a)).applyAxisAngle(axis, roll);
-  const n = e.clone().cross(axis).normalize();
-  const pt = (u, t) =>
-    root
-      .clone()
+  const ca=Math.cos(a),sa=Math.sin(a),tilt=Math.cos(angle);
+  const axis = leafAxes[0].set(ca * tilt, Math.sin(angle), sa * tilt);
+  const e = leafAxes[1].set(-sa, 0, ca).applyAxisAngle(axis, roll);
+  const n = leafAxes[2].copy(e).cross(axis).normalize();
+  const pt = (index,u,t,wave) =>
+    leafAxes[3].copy(root)
       .addScaledVector(axis, size * t)
       .addScaledVector(e, ((size * (u - stem - (tip - stem) * t)) / (bottom - top)) * swell)
       .addScaledVector(n, size * (0.386 * t * (1 - t) - 0.108 * t * t
-        + .26 * (u-stem) / (bottom-top) * t * Math.sin(shape*2.17+roll+.76*t)))
-      .toArray();
+        + .26 * (u-stem) / (bottom-top) * t * wave))
+      .toArray(leafPoints[index]);
+  for(let i=0;i<3;i++){
+    const t=i*.5,wave=Math.sin(shape*2.17+roll+.76*t);
+    pt(2*i,left,t,wave);
+    pt(2*i+1,right,t,wave);
+  }
   for (let j = 0; j < 2; j++) {
     const t = j * 0.5,
       q = t + 0.5;
     quad(
-      pt(left, t),
-      pt(right, t),
-      pt(right, q),
-      pt(left, q),
+      leafPoints[2*j],
+      leafPoints[2*j+1],
+      leafPoints[2*j+3],
+      leafPoints[2*j+2],
       tint(shade, 0.71 + 0.48 * t),
       'ivy',
       (right - left) / 512,
@@ -83,6 +94,8 @@ export function blade(x, y, z, a, size, angle, color) {
 // Real leafy shoots grow out of a common woody base. Bend and twist each
 // shoot independently. Near tips use individual curved leaves, with the
 // petiole at the correct location on the scanned leaf rather than at UV 0.5.
+const shootAxes=Array.from({length:8},()=>V());
+const shootPoints=Array.from({length:6},()=>[0,0,0]);
 function shoots(base, r, col, count, canopy) {
   const phase = range(0, tau);
   const c = new T.Color(col);
@@ -101,50 +114,45 @@ function shoots(base, r, col, count, canopy) {
     const roll = range(-0.57, 0.57),
       shape = Math.floor(rnd() * 16);
     const light = range(0.75, 1.23);
-    const d = V(Math.cos(a), 0, Math.sin(a)),
-      right = V(-d.z, 0, d.x);
-    const mid = base
-      .clone()
+    const d = shootAxes[0].set(Math.cos(a), 0, Math.sin(a)),
+      right = shootAxes[1].set(-d.z, 0, d.x);
+    const mid = shootAxes[2].copy(base)
       .addScaledVector(d, spread * 0.395)
       .addScaledVector(right, turn * length * 0.44)
       .addScaledVector(sky, rise * 0.56);
-    const end = base
-      .clone()
+    const end = shootAxes[3].copy(base)
       .addScaledVector(d, spread)
       .addScaledVector(right, turn * length)
       .addScaledVector(sky, rise);
-    const axis = end.clone().sub(base).normalize();
+    const axis = shootAxes[4].copy(end).sub(base).normalize();
     const side = right.applyAxisAngle(axis, roll);
-    const baseDir = side.clone().applyAxisAngle(axis, -twist * 0.31);
-    const tipDir = side.clone().applyAxisAngle(axis, twist * 0.73);
+    const baseDir = shootAxes[5].copy(side).applyAxisAngle(axis, -twist * 0.31);
+    const tipDir = shootAxes[6].copy(side).applyAxisAngle(axis, twist * 0.73);
     const width = length * (canopy ? 0.334 : 0.293);
-    const p = (q, e, k) =>
-      q
-        .clone()
-        .addScaledVector(e, k * width)
-        .toArray();
+    const p = (i,q,e,k) => shootAxes[7].copy(q).addScaledVector(e,k*width).toArray(shootPoints[i]);
     const u = (shape % 8) / 8,
       v = shape < 8 ? 0.5 : 0;
     const color = tint(tone, light * (1.12 - 0.27 * t));
+    const center=tint(color,0.78);
     quad(
-      p(base, baseDir, -0.49),
-      p(base, baseDir, 0.49),
-      p(mid, side, 1),
-      p(mid, side, -1),
+      p(0,base, baseDir, -0.49),
+      p(1,base, baseDir, 0.49),
+      p(2,mid, side, 1),
+      p(3,mid, side, -1),
       tint(color, 0.45),
       'leaf',
       0.125,
       0.25,
       u,
       v,
-      tint(color, 0.78),
+      center,
     );
     quad(
-      p(mid, side, -1),
-      p(mid, side, 1),
-      p(end, tipDir, 0.91),
-      p(end, tipDir, -0.91),
-      tint(color, 0.78),
+      shootPoints[3],
+      shootPoints[2],
+      p(4,end, tipDir, 0.91),
+      p(5,end, tipDir, -0.91),
+      center,
       'leaf',
       0.125,
       0.25,
@@ -309,9 +317,13 @@ const grasses = [
     [283, 242, 5],
   ],
 ];
+const bladeBase=new T.Color(),bladeTint=new T.Color();
+const bladePoints=Array.from({length:4},()=>[0,0,0]);
+const bladeUV=Array.from({length:4},()=>[0,0]);
 export function turf(x, y, z, size, n = 12, golden = false) {
   recordPlant('turf');
   const tone = range(0.76, 1.15);
+  const stride=Math.abs(x)<35&&Math.abs(z)<36?1:2;
   for (let j = 0; j < n; j++) {
     const h = size * range(0.54, 1.46),
       a = rnd() * tau;
@@ -323,39 +335,32 @@ export function turf(x, y, z, size, n = 12, golden = false) {
       warm = range(-0.12, 0.12);
     const dry = golden ? k > 0.47 : k > 0.943;
     const shape = grasses[dry ? (k > 0.97 ? 6 : 5) : Math.floor(k * 5)];
-    const baseColor = new T.Color(1.03 + warm, 1.14 + warm * 0.41, 0.93 - warm).multiplyScalar(
+    const baseColor = bladeBase.setRGB(1.03 + warm, 1.14 + warm * 0.41, 0.93 - warm).multiplyScalar(
       tone * (golden ? 0.93 : 0.84),
     );
     const w = Math.min(0.019, h * (0.029 + 0.021 * k));
-    const close = Math.abs(x) < 35 && Math.abs(z) < 36;
-    const rows = close ? [0, 1, 2, 3, 4] : [0, 2, 4];
-    const origin = V(x + dx * r, y - 0.017 - h * 0.041, z + dz * r);
-    let prev = null;
-    for (const row of rows) {
+    const ox=x+dx*r,oy=y-0.017-h*0.041,oz=z+dz*r;
+    for(let row=0;row<=4;row+=stride) {
       const [u, v, b] = shape[row];
       const t = row / 4;
       const reach = h * (spread * t * t * 0.67 + 0.11 * t);
       const lift = h * (1.25 * t - 0.56 * t * t * spread);
       const half = (w * b * (1 - 0.93 * t * t * t)) / 10;
       const twist = a + 1.29 * (k - 0.5) * t;
-      const pt = (sign) => [
-        origin.x + dx * reach - sign * half * Math.sin(twist),
-        origin.y + lift + sign * half * 0.21 * t,
-        origin.z + dz * reach + sign * half * Math.cos(twist),
-      ];
-      const side = [pt(-1), pt(1)],
-        uv = [
-          [(u - b) / 512, 1 - v / 512],
-          [(u + b) / 512, 1 - v / 512],
-        ];
-      if (prev)
-        patch(
-          [prev.side[0], prev.side[1], side[1], side[0]],
-          [prev.uv[0], prev.uv[1], uv[1], uv[0]],
-          tint(baseColor, 0.49 + 0.58 * t),
-          'weed',
-        );
-      prev = { side, uv };
+      const left=bladePoints[3],right=bladePoints[2];
+      const sx=half*Math.sin(twist),sy=half*.21*t,sz=half*Math.cos(twist);
+      left[0]=ox+dx*reach+sx;right[0]=ox+dx*reach-sx;
+      left[1]=oy+lift-sy;right[1]=oy+lift+sy;
+      left[2]=oz+dz*reach-sz;right[2]=oz+dz*reach+sz;
+      bladeUV[3][0]=(u-b)/512;bladeUV[2][0]=(u+b)/512;
+      bladeUV[3][1]=bladeUV[2][1]=1-v/512;
+      if(row)patch(bladePoints,bladeUV,bladeTint.copy(baseColor).multiplyScalar(0.49+0.58*t),'weed');
+      // Carry the top edge forward, retaining the original UV winding.
+      bladePoints[3]=bladePoints[0];bladePoints[0]=left;
+      bladePoints[2]=bladePoints[1];bladePoints[1]=right;
+      const l=bladeUV[3],r=bladeUV[2];
+      bladeUV[3]=bladeUV[0];bladeUV[0]=l;
+      bladeUV[2]=bladeUV[1];bladeUV[1]=r;
     }
   }
 }

@@ -6,7 +6,7 @@ const reference=typeof location!=='undefined'&&new URLSearchParams(location.sear
 import {makeTemple} from './temple.js';
 import {treeBelts,skiCrossing,uplandTrees} from './growth.js';
 import {buildLand} from './ranges.js';
-import {buildTorrent} from './torrent.js';
+import {buildTorrent,sampleTorrent} from './torrent.js';
 import {scenery} from '../tour-places.js';
 import {datum} from '../relief.js';
 import {cavern,districts,ridge,torrent,sanctuaries} from './sites.js';
@@ -76,20 +76,30 @@ function buildCourt(tile){
     measure(){return {id:p.id,near:!!near?.root.visible,...(near?.root.visible?near:distant()).statue}}
   };
 }
-export async function makeAtlas(scene,terrain,step,samples){
+export async function makeAtlas(scene,terrain,step,samples,survey){
   const world=new T.Group();world.name='观山 · 山河';scene.add(world);
   register();
   const tiles=await buildLand(world,terrain,step,samples);
   await step('ranges',.835);
-  const rapids=buildTorrent(world);
+  const rapids=buildTorrent(world,survey??await sampleTorrent(step));
   await step('torrent',.842);
-  rapids.trees=uplandTrees(rapids);
-  await step('uplands',.849);
+  // Each belt has its own seed. Keep the original camera thresholds and
+  // do not allocate the hidden mountains' instanced crowns on entry.
+  function vegetation(tile,visible){
+    if(visible&&!tile.trees)tile.trees=tile===rapids?uplandTrees(tile):treeBelts(tile);
+    if(tile.trees)tile.trees.visible=visible;
+  }
+  function preparePlants(){
+    for(const tile of [...tiles,rapids])if(!tile.trees){
+      vegetation(tile,true);
+      tile.trees.visible=false;
+    }
+  }
   const ground=terrain.ground,blocked=terrain.isBlocked,roof=terrain.roofAt;
   const courts=tiles.filter(t=>t.origin.saint).map(buildCourt);
   arch(tiles.find(t=>t.origin===cavern));
   const ski=skiCrossing(tiles.find(t=>t.origin===ridge));
-  for(const tile of tiles){
+  for(const tile of tiles)if(tile.origin===ridge||tile.origin===cavern){
     tile.trees=treeBelts(tile);
     await step('belt-'+tile.origin.id);
   }
@@ -149,18 +159,19 @@ export async function makeAtlas(scene,terrain,step,samples){
   const frustum=new T.Frustum(),vp=new T.Matrix4();
   function update(view,renderer){
     const eye=view.position;
+    if(view.isOrthographicCamera)scene.userData.prepareField?.(view);
     rapids.water.update(view);
     ski.update(view,renderer);
-    for(const tile of tiles)tile.trees.visible=tile.origin===ridge||tile.group.position.distanceToSquared(eye)<1960*1960;
+    for(const tile of tiles)vegetation(tile,tile.origin===ridge||tile.group.position.distanceToSquared(eye)<1960*1960);
     const nearHill=eye.x< -60||eye.y>104;
-    rapids.cliffs.visible=nearHill;
-    rapids.trees.visible=view.isOrthographicCamera||nearHill&&(eye.x-torrent.x)**2+(eye.y-torrent.y)**2+(eye.z-torrent.z)**2<2600**2;
+    rapids.showCliffs(nearHill);
+    vegetation(rapids,view.isOrthographicCamera||nearHill&&(eye.x-torrent.x)**2+(eye.y-torrent.y)**2+(eye.z-torrent.z)**2<2600**2);
     view.updateWorldMatrix(true,false);
     frustum.setFromProjectionMatrix(vp.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse));
     for(const s of courts)s.update(view,frustum);
   }
   scene.userData.prepareAtlas=update;
-  return {world,tiles,update,status(){
+  return {world,tiles,update,preparePlants,status(){
     qa??=upstream(terrain);
     return {water:qa,survey:ski.survey(terrain.ground),sites:districts.map(p=>({id:p.id,x:p.x,z:p.z,sea:terrain.ground(p.x,p.z)+datum,
       entry:terrain.ground(p.arrival[0],p.arrival[2]),blocked:terrain.isBlocked(p.arrival[0],p.arrival[2])})),

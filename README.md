@@ -10,6 +10,8 @@
 
 如需通过局域网提供服务，可参考 [服务文件](./tools/guanshan-view.service)。默认只监听本机，可在 `~/.config/guanshan-view.env` 中单独配置 `GUANSHAN_HOST` 和 `PORT`。
 
+新增玩法可查阅[村庄架构与活动接入](./docs/village-architecture.md)。调整启动、时钟、资源、Worker 或 GPU 调度时，请参阅[技术分层与依赖规则](./docs/technical-architecture.md)。
+
 ## 网页分包发布
 
 运行 `npm ci` 和 `npm run build:web`。构建结果位于 `checks/web/`。离线打开仍使用根目录的 `index.html`。

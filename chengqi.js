@@ -15,7 +15,7 @@ import {
   sides,
   tint,
   tri,
-} from './model.js';
+} from './mesh-core.js';
 const plot = { x: 1.2, z: -74.3, y: 14.1, yaw: -1.833 };
 const { abs, max, min, sin, cos, PI } = Math;
 const C = cos(plot.yaw),
@@ -164,13 +164,15 @@ function platform() {
 // Lettering is drawn locally with the project's calligraphy font. The two
 // stone couplets and the side door's old New Year slips are visible in the
 // local TV coverage. Retain the traditional right-to-left lintel direction.
-function lettering(text, x, y, z, w, h, kind = 'pale') {
+export const letteringRequests=new Map();
+export function prepareLettering(text,w,h,kind) {
   const key = 'cq-' + text + kind,
     vertical = h > w;
   const greenPanel = kind === 'panel',
     paper = kind === 'paper',
     lintel = kind === 'lintel';
-  if (!mats[key])
+  if(typeof document==='undefined')letteringRequests.set(key,[text,w,h,kind]);
+  else if (!mats[key])
     mats[key] = paint(
       vertical ? 144 : 768,
       vertical ? Math.round(144 * h / w) : 182,
@@ -200,7 +202,10 @@ function lettering(text, x, y, z, w, h, kind = 'pale') {
       },
       19,
     );
-  rectangle(x, y, z, w, h, 0xffffff, key);
+  return key;
+}
+function lettering(text, x, y, z, w, h, kind = 'pale') {
+  rectangle(x,y,z,w,h,0xffffff,prepareLettering(text,w,h,kind));
 }
 
 function panel(s) {

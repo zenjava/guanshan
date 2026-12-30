@@ -5,10 +5,10 @@ import { cloudPatternGLSL, cloudSeed } from './climate-cloud.js';
 // finer erosion band. Generated once, in air coordinates, never from a camera.
 let volume;
 const size = 64;
-function makeNoise() {
+export function makeNoise(key=cloudSeed) {
   const M = size ** 3,
     data = new Uint8Array(M * 4);
-  let seed = (11267377 ^ cloudSeed) >>> 0;
+  let seed = (11267377 ^ key) >>> 0;
   const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   const lin = (u, v, t) => u + (v - u) * t;
   const sat = (x) => Math.max(0, Math.min(255, Math.round(x * 255)));
@@ -100,9 +100,9 @@ function makeNoise() {
   }
   return data;
 }
-export function vapourField() {
+export function vapourField(pixels) {
   if (volume) return volume;
-  const map = new T.Data3DTexture(makeNoise(), size, size, size);
+  const map = new T.Data3DTexture(pixels ?? makeNoise(), size, size, size);
   map.format = T.RGBAFormat;
   map.type = T.UnsignedByteType;
   map.minFilter = map.magFilter = T.LinearFilter;

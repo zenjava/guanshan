@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {tiles} from './surfaces.js';
-import {createStepper} from './physics.js';
+import {createStepper} from './core/fixed-step.js';
 import {createSnowRoute,chuteProfile as chute} from './snow-route.js';
 import {createSnowSurface} from './snow-surface.js';
 import {createSnowContact} from './snow-contact.js';

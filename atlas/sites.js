@@ -1,7 +1,7 @@
 // Site axes are deliberately rotated relative to Three's world axes. Use
 // the same north as the air-drop map, flight bearings and satellite layer.
 import {eastX,eastZ,northX,northZ} from '../site.js';
-import {datum} from '../relief.js';
+import {datum} from '../elevation-grid.js';
 import {valleyElevation} from '../snow-course.js';
 import {lake,mouth,falls} from '../watershed.js';
 

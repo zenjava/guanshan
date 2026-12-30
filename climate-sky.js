@@ -16,8 +16,8 @@ export function skyVariant(scene, material, configure) {
   }
   return material;
 }
-function cloudTile() {
-  const texture = new T.DataTexture(cloudPixels(), 256, 256, T.RGBAFormat);
+function cloudTile(pixels) {
+  const texture = new T.DataTexture(pixels ?? cloudPixels(), 256, 256, T.RGBAFormat);
   texture.minFilter = T.LinearMipmapLinearFilter;
   texture.magFilter = T.LinearFilter;
   texture.generateMipmaps = true;
@@ -40,16 +40,17 @@ export function createSky(scene, air) {
   sky.mapping = T.UVMapping;
   sky.needsUpdate = true;
   scene.background = new T.Color(0xc7e0e9);
+  const field=globalThis.document?.getElementById('loading')?.cloudField;
   const optics = opticalLUT();
   const mobile = typeof innerWidth === 'number' && innerWidth < 760;
   const material = new T.ShaderMaterial({
     uniforms: {
       ...air,
       sky: { value: sky },
-      cloudMap: { value: cloudTile() },
+      cloudMap: { value: cloudTile(field?.clouds) },
       airMolecules: { value: optics.ray },
       airAerosols: { value: optics.aerosol },
-      vapourNoise: { value: vapourField() },
+      vapourNoise: { value: vapourField(field?.volume) },
     },
     defines: { AIR_STEPS: mobile ? 14 : 24, AIR_EXTRA: mobile ? 18 : 22 },
     side: T.BackSide,

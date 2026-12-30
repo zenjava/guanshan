@@ -3,21 +3,6 @@ import {tiles} from '../surfaces.js';
 import {air} from '../weather.js';
 import {glacialNoise} from '../snow-terrain-peaks.js';
 
-// Smooth vertex normals alone wash out the long windward face. Measure
-// convergence over two neighbouring triangles for each crest and couloir.
-export function surveySpurs(g,nx,nz){
-  const xyz=g.attributes.position.array,spine=new Float32Array(nx*nz);
-  for(let j=1;j<nz-1;j++)for(let i=1;i<nx-1;i++){
-    const k=3*(j*nx+i);
-    const west=(xyz[k+1]-xyz[k-2])/(xyz[k]-xyz[k-3]);
-    const east=(xyz[k+1]-xyz[k+4])/(xyz[k+3]-xyz[k]);
-    const south=(xyz[k+1]-xyz[k+1-3*nx])/(xyz[k+2]-xyz[k+2-3*nx]);
-    const north=(xyz[k+1]-xyz[k+1+3*nx])/(xyz[k+2+3*nx]-xyz[k+2]);
-    spine[k/3]=Math.max(-1,Math.min(1,.76*(west+east+south+north)));
-  }
-  g.setAttribute('ridgeLine',new T.BufferAttribute(spine,1));
-}
-
 // Reuse the ski world's glacial field and the village sun. Work in survey
 // space even when the distant earth frame is translated below the clouds.
 export function alpineSurface(){

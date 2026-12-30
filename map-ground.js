@@ -9,7 +9,8 @@ import {courtBlocked} from './court.js';
 import {footprintRings} from './relief.js';
 import {laneHomestead} from './valley.js';
 import {houseRegister} from './house-register.js';
-const side=32,cell=x=>Math.floor(x/side),id=(i,j)=>i*1024+j;
+import {terrainCell as side,terrainRow} from './terrain-index.js';
+const cell=x=>Math.floor(x/side),id=(i,j)=>i*1024+j;
 const fill=(map,x0,z0,x1,z1,value)=>{
  for(let i=cell(x0);i<=cell(x1);i++)for(let j=cell(z0);j<=cell(z1);j++){
   const key=id(i,j);
@@ -26,7 +27,7 @@ const inside=(x,z,ring)=>{
  }
  return hit;
 };
-export function mapGround(scene,base){
+export function mapGround(scene,base,prepared){
  const hills=scene.getObjectByName('真实高程 · 观山村山脊与林地');
  const near=154,plots=new Map(),blocks=new Map(),extra=new Map(),meshes=[];
  // Secondary bins for dense road and hillside patches. Preserve insertion
@@ -68,7 +69,13 @@ export function mapGround(scene,base){
    fill(tile,x0,z0,x1,z1,at*10000000+k);
   }
  }
- if(hills)index(hills.geometry,plots);
+ if(prepared&&prepared.count===hills?.geometry?.index?.count){
+   const g=hills.geometry;
+   meshes.push({verts:g.attributes.position.array,indices:g.index.array});
+ }else{
+   prepared=null;
+   if(hills)index(hills.geometry,plots);
+ }
  for(const row of footprintRings()){
   if(reserveWater(row.reduce((s,q)=>s+q[0],0)/row.length,row.reduce((s,q)=>s+q[1],0)/row.length,8))continue;
   const xx=row.map(q=>q[0]),zz=row.map(q=>q[1]);
@@ -92,6 +99,10 @@ export function mapGround(scene,base){
   const ix=cell(x),iz=cell(z);
   const key=id(ix,iz);
   let candidates=tile.get(key);
+  if(!candidates&&prepared&&tile===plots){
+    candidates=terrainRow(prepared,ix,iz);
+    if(candidates)tile.set(key,candidates);
+  }
   if(!candidates)return height;
   // Construct the fine grid on first use. Most 32 m cells are never visited.
   if(candidates.length>=96)candidates=refine(tile,key,candidates,ix,iz);

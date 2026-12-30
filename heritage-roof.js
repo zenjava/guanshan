@@ -1,4 +1,4 @@
-import {box,origin,quad,patch,rod,sides,tint,markDeck} from './model.js';
+import {box,origin,quad,patch,rod,sides,tint,markDeck} from './mesh-core.js';
 const {abs,max,min,ceil,sin,PI}=Math;
 export const hash=k=>{const n=sin(471.788*k+79.357)*56437.714;return n-Math.floor(n)};
 export const colour=(c,k,v=.16)=>tint(c,1+(hash(k)*2-1)*v);

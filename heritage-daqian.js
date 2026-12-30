@@ -1,7 +1,7 @@
 // H19 candidate in the uphill cluster, aligned to refs/3-5 and heritage/report-23.
 // The name is provisional. Gallery layout and back openings are inferred.
 // +Z faces the approach. The moving red gate is furnished by the door layer.
-import { box, cut, origin, patch, quad, rod, ring, markDeck, tint, sides } from './model.js';
+import { box, cut, origin, patch, quad, rod, ring, markDeck, tint, sides } from './mesh-core.js';
 import { hash, colour } from './heritage-roof.js';
 const { PI, sin, cos, abs, max, min, ceil } = Math;
 const grey = 0xbbbaae,

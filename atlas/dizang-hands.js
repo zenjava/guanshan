@@ -1,7 +1,7 @@
 import {Color,CatmullRomCurve3} from 'three';
 import {metal as g,PI,cos,sin,profile,L,smooth as G,S} from './gold-craft.js';
 import {V,tint} from './mesh.js';
-import {palmVertices,palmTriangles} from './dayuan-palm-data.js';
+import {sculpture} from './art-data.js';
 import {grip} from './dizang-staff.js';
 import {cast} from './gold-fabric.js';
 import {sleeves} from './dizang-sleeves.js';
@@ -75,7 +75,8 @@ const p=(u,v,w)=>[mani.x+u,mani.y+v,mani.z+w];
 // The detailed hand is sculpted as one volume. Contact shade and the
 // outline of the thumbnail are local to the hand, independent of lighting.
 function castPalm(k){
-  const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+  const {palmVertices,palmTriangles}=sculpture;
+  const decode=s=>s instanceof Uint8Array?s:Uint8Array.from(atob(s),c=>c.charCodeAt(0));
   const xyz=new Int16Array(decode(palmVertices).buffer);
   const indices=decode(palmTriangles);
   k.indexed((put,tri)=>{

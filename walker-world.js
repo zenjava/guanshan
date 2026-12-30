@@ -6,8 +6,15 @@ import {waterHeight} from './watershed.js';
 export const radius = 0.23,
   height = 1.74,
   stepHeight = 0.268;
-const cellKey = (x, z) => Math.floor(x) * 1024 + Math.floor(z);
 const limit = { left: -51, right: 46, front: 69, back: -32 };
+const depth=limit.front-limit.back+1;
+// This local grid has fixed one-metre cells. Keep a separate invalid
+// index for a capsule overlapping either boundary of the courtyard.
+function cellKey(x,z){
+  const i=Math.floor(x),j=Math.floor(z);
+  return i<limit.left||i>limit.right||j<limit.back||j>limit.front
+    ?-1:(i-limit.left)*depth+j-limit.back;
+}
 const nearby = (x, z) => x > limit.left && x < limit.right && z > limit.back && z < limit.front;
 const solid =
   /^(grain|step|brick|arch|plaster|pillar|trim|smoked|timber|field|grass|road|rock|cobble|pave|stone|slab|slateTile|fanBond|fanPillar|fanClay|fanTile|signboard|valley-(?!water|leaf|grass|reed|crop|shrub).+)$/;
@@ -20,8 +27,8 @@ const localTrees = [
   [16.495, 8.11, 0.11],
 ];
 const STRIDE = 16;
-export function createWalkerWorld(scene, ground, isBrook = () => false, isBlocked = () => false) {
-  const grid = new Map(),
+export function createWalkerWorld(scene, ground, isBrook = () => false, isBlocked = () => false, region=limit) {
+  const grid = new Array((limit.right-limit.left+1)*depth),
     trunks = [];
   let data = new Float32Array(STRIDE * 8192),
     filled = 0;
@@ -33,19 +40,26 @@ export function createWalkerWorld(scene, ground, isBrook = () => false, isBlocke
     ac = a.clone(),
     n = a.clone();
   scene.updateMatrixWorld(true);
-  const bounds = new T.Box3();
+  const bounds = new T.Box3(),identity=new T.Matrix4();
+  let packed;
   function add(m, i, j, k) {
-    const pos = m.geometry.attributes.position;
-    a.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
-    b.fromBufferAttribute(pos, j).applyMatrix4(m.matrixWorld);
-    c.fromBufferAttribute(pos, k).applyMatrix4(m.matrixWorld);
+    if(packed){
+      // Architectural batches are already in world space. Keep the
+      // general path for local coordinates, glTF and packed attributes.
+      a.fromArray(packed,i*3);b.fromArray(packed,j*3);c.fromArray(packed,k*3);
+    }else{
+      const pos = m.geometry.attributes.position;
+      a.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+      b.fromBufferAttribute(pos, j).applyMatrix4(m.matrixWorld);
+      c.fromBufferAttribute(pos, k).applyMatrix4(m.matrixWorld);
+    }
     const x0 = Math.min(a.x, b.x, c.x),
       x1 = Math.max(a.x, b.x, c.x),
       y0 = Math.min(a.y, b.y, c.y),
       y1 = Math.max(a.y, b.y, c.y),
       z0 = Math.min(a.z, b.z, c.z),
       z1 = Math.max(a.z, b.z, c.z);
-    if (x0 > limit.right || x1 < limit.left || y0 > 11.95 || y1 < -12 || z0 > limit.front || z1 < limit.back)
+    if (x0 > region.right || x1 < region.left || y0 > 11.95 || y1 < -12 || z0 > region.front || z1 < region.back)
       return;
     ab.subVectors(b, a);
     ac.subVectors(c, a);
@@ -72,12 +86,10 @@ export function createWalkerWorld(scene, ground, isBrook = () => false, isBlocke
     gridHigh = Math.max(gridHigh, data[start + 14]);
     data[start + 15] = Math.abs(n.y) / area2;
     filled += STRIDE;
-    for (let x = Math.floor(Math.max(x0, limit.left)); x <= Math.min(x1, limit.right); x++) {
-      for (let z = Math.floor(Math.max(z0, limit.back)); z <= Math.min(z1, limit.front); z++) {
-        const key = cellKey(x, z),
-          bucket = grid.get(key);
-        if (bucket) bucket.push(start);
-        else grid.set(key, [start]);
+    for (let x = Math.floor(Math.max(x0, region.left)); x <= Math.min(x1, region.right); x++) {
+      for (let z = Math.floor(Math.max(z0, region.back)); z <= Math.min(z1, region.front); z++) {
+        const key=(x-limit.left)*depth+z-limit.back;
+        (grid[key]??=[]).push(start);
       }
     }
   }
@@ -101,14 +113,17 @@ export function createWalkerWorld(scene, ground, isBrook = () => false, isBlocke
     if (m.geometry.boundingBox) {
       bounds.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld);
       if (
-        bounds.max.x < limit.left ||
-        bounds.min.x > limit.right ||
-        bounds.max.z < limit.back ||
-        bounds.min.z > limit.front
+        bounds.max.x < region.left ||
+        bounds.min.x > region.right ||
+        bounds.max.z < region.back ||
+        bounds.min.z > region.front
       )
         return;
     }
     const ids = index?.array;
+    const p=attributes.position;
+    packed=p.itemSize===3&&!p.normalized&&!p.isInterleavedBufferAttribute&&
+      p.array instanceof Float32Array&&m.matrixWorld.equals(identity)?p.array:null;
     if (ids) {
       for (let i = 0; i < ids.length; i += 3) add(m, ids[i], ids[i + 1], ids[i + 2]);
     } else for (let i = 0; i < attributes.position.count; i += 3) add(m, i, i + 1, i + 2);
@@ -153,7 +168,7 @@ export function createWalkerWorld(scene, ground, isBrook = () => false, isBlocke
       const y = remoteFloor(x, z);
       return Number.isFinite(y) && y <= feet + step && y >= feet - drop ? y : -Infinity;
     }
-    const bucket = grid.get(cellKey(x, z));
+    const bucket = grid[cellKey(x, z)];
     if (!bucket) return -Infinity;
     let support = -Infinity;
     const high = feet + step,
@@ -264,7 +279,7 @@ export function createWalkerWorld(scene, ground, isBrook = () => false, isBlocke
       query++;
       for (let u = Math.floor(ox - radius); u <= ox + radius; u++)
         for (let v = Math.floor(oz - radius); v <= oz + radius; v++) {
-          const bucket = grid.get(cellKey(u, v));
+          const bucket = grid[cellKey(u, v)];
           if (!bucket) continue;
           for (let k = 0; k < bucket.length; k++) {
             const t = bucket[k],
@@ -369,7 +384,7 @@ export function createWalkerWorld(scene, ground, isBrook = () => false, isBlocke
         yMax = Math.min(high, Math.max(y0,y1) + pad);
       }
       for (let z = zFirst; z <= zLast; z++) {
-        const bucket = grid.get(cellKey(x, z));
+        const bucket = grid[cellKey(x, z)];
         if (!bucket) continue;
         for (let i = 0; i < bucket.length; i++) {
           const t = bucket[i],

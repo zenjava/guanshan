@@ -121,7 +121,7 @@ function applyMask(){
   if(!m)continue;
   const compile=m.onBeforeCompile;
   const key=m.customProgramCacheKey();
-  m.customProgramCacheKey=()=>key+'-valley-mask';
+  m.customProgramCacheKey=()=>key+'-valley-mask-'+name;
   m.onBeforeCompile=function(shader,renderer){
    compile.call(this,shader,renderer);
    shader.uniforms.valleyCover={value:mask};
@@ -263,7 +263,9 @@ const renderMaterials=()=>{
     }
   }
   mat.name='valley-'+id;
-  mat.customProgramCacheKey=()=>mat.name;
+  // White, mosaic, shutter, patch and damp vary by uniforms only. Three
+  // still distinguishes texture slots and all other shader defines.
+  mat.customProgramCacheKey=()=>detail?mat.name:'valley-basic-finish';
   mat.onBeforeCompile=shader=>{
    Object.assign(shader.uniforms,air);
    shader.uniforms.vStrata={value:tiles.stain};
@@ -1287,7 +1289,7 @@ function buildElevations(){
     const source=surface(finish,mats);
     const m=source.clone();
     m.name=key;
-    m.customProgramCacheKey=()=>key;
+    m.customProgramCacheKey=()=>source.customProgramCacheKey()+'-valley-wall';
     m.onBeforeCompile=function(shader,renderer){
        source.onBeforeCompile.call(this,shader,renderer);
        shader.uniforms.wallDirt={value:tiles.stain};
@@ -2177,7 +2179,10 @@ function settlement(ground){
    else spray(x,y+.74,z,between(1.473,4.23),choose([0x57802e,0x446631,0x517433,0x4f683a]),false,21);
  }
 }
-export function buildValley({ground,creek,terrace,road,plan,path}){
+export function buildValley(options){
+ for(const _ of valleyStages(options)){}
+}
+export function* valleyStages({ground,creek,terrace,road,plan,path}){
  state=32872;
  flush();
  renderMaterials();
@@ -2203,15 +2208,19 @@ export function buildValley({ground,creek,terrace,road,plan,path}){
  }
  ribbon(ground);
  bridge();
+ yield ['valley-channel'];
  banks(ground);
  accessTracks(ground);
  lowFields(plan);
+ yield ['valley-fields'];
  // Stable streams keep the photo-registered roof details independent of crop density.
  state=3300859581;
  contours();
+ yield ['valley-terraces'];
  state=661761518;
  settlement(ground);
  laneCluster(ground,plan);
+ yield ['valley-homes'];
  buildElevations();
  roofFinish();
  flush();

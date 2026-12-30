@@ -76,13 +76,14 @@ function distantHomes(scene,ground){
    const levels=path.map(([x,z])=>ground(x,z));
    const min=Math.min(...levels),max=Math.max(...levels);
    const seed=Math.abs(Math.round(917.45*xc-261.171*zc));
-   const area=Math.abs(T.ShapeUtils.area(path.map(([x,y])=>new T.Vector2(x,y))));
+   const signedArea=T.ShapeUtils.area(path.map(([x,y])=>new T.Vector2(x,y)));
+   const area=Math.abs(signedArea);
    const floors=area<45?1:1+((seed>>4)%3);
    const floorY=.73*ground(xc,zc)+.27*max,top=floorY+3.22*floors;
    const wall=wallColor[(seed>>9)%8],roof=roofs[(seed>>6)%8];
    const pitch=path.length===4&&((seed%7)<4||floors===1);
    // Intrinsic corner sequence in East/North is reversed by the local transform.
-   const poly=T.ShapeUtils.area(path.map(([x,y])=>new T.Vector2(x,y)))>0?[...path].reverse():path;
+   const poly=signedArea>0?[...path].reverse():path;
    tint.setHex(wall);
    for(let j=0;j<poly.length;j++){
     const a=poly[j],b=poly[(j+1)%poly.length];
@@ -214,14 +215,19 @@ export function mountains(scene,ground=reliefHeight){
  if(!tiles.soil||!coverPixels())return;
  const positions=[],uv=[],ix=[],N=616,rows=ringRows;
  const cover=makeCover(coverPixels());
+ // All 257 rings have identical radial directions. Compute one set of
+ // unrounded base coordinates, including the four corner seams.
+ const spokes=Array.from({length:N},(_,j)=>{
+   const s=-154+2*(j%154);
+   const [xx,zz]=[[s,154],[154,-s],[-s,-154],[-154,s]][Math.floor(j/154)];
+   return {xx,zz,r:Math.hypot(xx,zz)};
+ });
  for(let i=0;i<=rows;i++){
    // Match every 2 m vertex of the village square. Farther out transition to
    // concentric rings to avoid over-sampling diagonal ridges.
    const offset=ringOffset(i);
    for(let j=0;j<N;j++){
-    const k=j%154,s=-154+2*k;
-    const [xx,zz]=[ [s,154],[154,-s],[-s,-154],[-154,s] ][Math.floor(j/154)];
-    const r=Math.hypot(xx,zz),gain=1+offset/r;
+    const {xx,zz,r}=spokes[j],gain=1+offset/r;
     const x=xx*gain,z=zz*gain;
     const h=offset<280||x< -130&&x> -440&&z> -65&&z<278||x>112&&x<530&&z> -42&&z<375?ground(x,z):reliefHeight(x,z);
     positions.push(x,x< -244?cutHighland(x,z,gradeMeadow(x,z,h)):h,z);uv.push(...coverUV(x,z));
@@ -243,6 +249,7 @@ export function mountains(scene,ground=reliefHeight){
  m.name='真实高程 · 观山村山脊与林地';scene.add(m);
  blendApron(scene,m.material.uniforms);
  distantHomes(scene,ground);
+ return surface;
 }
 function hillLight(material,night){
    material.fragmentShader=`
