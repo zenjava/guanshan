@@ -69,10 +69,10 @@ export function wayfinder({camera,terrain,walker,flight,notice,visit,goSnow,goLa
   }
   function enter(deep=false,from,source=null){
     if(blocked()||cave.active)return;
-    const direct=location.hash==='#cave'||location.hash==='#cave-deep';
+    const direct=['#cave','#cave-deep','#fengdu'].includes(location.hash);
     restore=source||(direct&&!from?null:snapshot(from??location.hash));
     clear();reset();panel.occupy();
-    returnHash=deep?'#cave-deep':'#cave';
+    returnHash=deep==='fengdu'?'#fengdu':deep?'#cave-deep':'#cave';
     replace(returnHash);
     cave.enter(deep);
   }
@@ -94,6 +94,7 @@ export function wayfinder({camera,terrain,walker,flight,notice,visit,goSnow,goLa
     if(cave.active){replace(returnHash);return true}
     if(compass.visible)hide();
     if(key==='atlas'||key==='river-map')open(key,old);
+    else if(key==='fengdu')enter('fengdu',old,source);
     else if(key==='cave'||key==='cave-deep')enter(key==='cave-deep',old,source);
     else if(path[key])fly(key);
     else if((key==='jiuhua-mani'||/^(putuo|jiuhua|emei|wutai)-(gold|figure|face|side|reverse|lotus|stone|cub|relief|carving)$/.test(key))&&visit(key.split('-')[0])){

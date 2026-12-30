@@ -7,6 +7,8 @@ import {createCaveStage,release} from '../rendering/stage.js';
 import {halls,area,SHAFT,trailX,ledge,waterY} from '../domain/survey.js';
 import {hall,shaft} from '../rendering/geology.js';
 import {field,tintField} from '../rendering/mineral.js';
+import {courts,occupant} from '../domain/fengdu.js';
+import {makeFengdu} from '../rendering/fengdu.js';
 import {display} from '../ui/view.js';
 
 const {PI,min,max,hypot,sin,cos,atan2,exp,abs}=Math;
@@ -27,7 +29,12 @@ export function createGrotto({exit}){
   let scene,cam,avatar,cables,deck,ambient,hud,controls,stage,level=0;
   let t=0,ride=null,depth=0,bag,angle=PI,yaw=PI,pitch=.09,zoom=5.4;
   let first=false,lamp=true,sprint=false,reset=true,toast='',until=0,distance=0;
-  let side=0,ahead=0;
+  let side=0,ahead=0,court=null,juror='';
+  function discard(){
+    if(!stage)return;
+    stage.dispose?.();
+    release(stage.group);stage=null;
+  }
   let impact=0,lastSplash=-5;
   const compact=window.matchMedia('(max-width:760px),(pointer:coarse)');
   const walking={floorAt(x,z){return !stage||ride?-depth:stage.world.floorAt(x,z)-depth}};
@@ -36,7 +43,8 @@ export function createGrotto({exit}){
     ({scene,cam,avatar,ambient,deck,camera:lens}=createCaveStage(f,walking,p));
   }
   function load(l){
-    if(stage&&level!==l){release(stage.group);stage=null}
+    if(court||level!==l)discard();
+    court=null;deck.visible=true;scene.fog.density=.018;
     level=l;
     const room=halls[l];
     if(!stage){
@@ -76,6 +84,26 @@ export function createGrotto({exit}){
     p.set(0,-depth,-2.6);angle=yaw=PI;pitch=.097;zoom=5.46;
     velocity.set(0,0,0);reset=true;until=0;
   }
+  function descend(index,dais=false){
+    const next=courts[index];
+    if(!next)return;
+    clear();hud?.close();
+    level=halls.length-1;depth=halls[level].depth;ride=null;until=0;
+    if(cables)cables.visible=false;
+    deck.visible=false;
+    if(next!==court){
+      discard();
+      court=next;
+      stage=makeFengdu(court,depth);scene.add(stage.group);
+      const fog=next.kind==='ice'?0x244666:next.kind==='flame'||next.kind==='blade'?0x48191a:0x241c30;
+      scene.fog.density=.026;scene.fog.color.set(fog);scene.background.set(fog);
+      ambient.color.set(0xc7d4ff);
+    }
+    p.x=0;p.z=dais?-46.94:-2.6;p.y=walking.floorAt(p.x,p.z);
+    velocity.set(0,0,0);reset=true;angle=yaw=PI;
+    pitch=dais?-.23:-.092;zoom=dais?3.1:5.37;
+    juror='';f.run.value.set(0,0,0);
+  }
   function advance(dt){
     const trip=ride;
     trip.phase=min(1,trip.phase+dt/trip.duration);
@@ -90,8 +118,8 @@ export function createGrotto({exit}){
       say('已抵达 '+halls[level].name+'　·　'+depth+' 米',2.46);
     }
   }
-  const goalDistance=()=>hypot(p.x-stage.goal.x,p.z-stage.goal.z);
-  const near=()=>goalDistance()<3.12&&!bag.has(level);
+  const goalDistance=()=>court?null:hypot(p.x-stage.goal.x,p.z-stage.goal.z);
+  const near=()=>!court&&goalDistance()<3.12&&!bag.has(level);
   function collect(){
     if(!near())return;
     bag.add(level);stage.items.visible=false;
@@ -102,18 +130,38 @@ export function createGrotto({exit}){
     if(!hud)return;
     if(key==='close'){hud.close();return}
     if(key==='exit'){exit();return}
+    if(key==='city'){descend(0);return}
+    if(key==='bench'){descend(0,!!court?.index||p.z> -42);return}
+    if(key==='chamber'){descend(index);return}
+    if(key==='spring'){
+      clear();hud.close();spawn(halls.length-1);say('已回到星海泉');return;
+    }
+    if(key==='verdict'){
+      hud.close();
+      juror=index?'孽镜现影，渡船回头救人，错过了时辰。船夫无罪。':'阎罗王敲响惊堂木，证据尚缺。再查孽镜。';
+      say(juror,7);return;
+    }
+    if(key==='hells'||court&&key==='collection'){clear();hud.show('hells',court.index,bag);return}
     if(key==='floors'||key==='collection'){
       clear();hud.show(key,level,bag);return;
     }
     if(key==='ride'||key==='jump'){
       if(hud.open)hud.close();
-      board(index,key==='jump');return;
+      board(index,key==='jump'||!!court);return;
     }
     if(hud.open)return;
     if(key==='lamp'){lamp=!lamp;say(lamp?'手电已开启':'手电已关闭',1.1)}
     if(key==='view'){first=!first;say(first?'第一人称':'第三人称',1.1)}
     if(key==='sprint')sprint=!sprint;
     if(key==='action'){
+      if(court){
+        if(court.index){descend((court.index+1)%courts.length);return}
+        const d=occupant(p.x,p.z);
+        if(d?.kind==='king'){clear();hud.show('hearing',0,bag)}
+        else if(d)say(d.name+'　·　'+d.line,6);
+        else act('hells');
+        return;
+      }
       if(ride){board(ride.to,true);return}
       if(near()){collect();return}
       if(bag.has(level)&&bag.size===halls.length){act('collection');return}
@@ -148,6 +196,11 @@ export function createGrotto({exit}){
     for(let i=0;i<n;i++){
       const oldX=p.x,oldZ=p.z;
       p.x+=velocity.x*dt/n;p.z+=velocity.z*dt/n;
+      if(court){
+        if(!court.index&&((oldZ<=-20&&p.z> -20&&abs(p.x)>2.41)||
+          (oldZ>=-38&&p.z< -38&&abs(p.x)>7.85)))p.z=oldZ;
+        stage.resolve(p);continue;
+      }
       // Gaps in each handrail allow access to the beach. Longitudinal
       // motion slides along the rail rather than passing through it.
       const s=-p.z,target=trailX(level,s);
@@ -161,9 +214,12 @@ export function createGrotto({exit}){
       }
       stage.resolve(p);
     }
+    if(court?.index&&p.z< -50.5){
+      descend((court.index+1)%courts.length);return 0;
+    }
     p.y=walking.floorAt(p.x,p.z);
     const step=hypot(p.x-px,p.z-pz);
-    if(p.y+depth<waterY&&hypot(p.x,p.z)>SHAFT+1.42&&step>.001&&t-lastSplash>(running?.19:.31)){
+    if(!court&&p.y+depth<waterY&&hypot(p.x,p.z)>SHAFT+1.42&&step>.001&&t-lastSplash>(running?.19:.31)){
       const a=(impact++%2?.124:-.124);
       f.wake.value[impact%6].set(p.x+a*cos(angle),p.z-a*sin(angle),t,(waterY-depth-p.y)*3.77);
       lastSplash=t;
@@ -180,6 +236,13 @@ export function createGrotto({exit}){
     lens(window.innerWidth/max(window.innerHeight,1),first,yaw,pitch,zoom,ride,stage,depth,lamp);
   }
   function update(){
+    if(court){
+      const d=!court.index&&occupant(p.x,p.z);
+      const label=d?.kind==='king'?'升堂听审':d?'问'+d.name:!court.index?'十八层':court.index===18?'回酆都':'下一层';
+      const message=until>t?toast:d?.kind==='king'?'阎罗王　·　今日堂审《夜渡案》':d?d.name+'　·　靠近问话':court.note;
+      hud.update({l:level,depth,ride,bag,lamp,first,sprint,message,mode:d?'chest':'down',label,court,atBench:!court.index&&p.z<=-42});
+      hud.beacon(false);return;
+    }
     const room=halls[level],d=goalDistance(),taken=bag.has(level);
     let message='',mode='down',label='';
     if(ride){
@@ -219,7 +282,7 @@ export function createGrotto({exit}){
       if(hud)return;
       if(!scene)world();
       bag=restoreBag();t=distance=until=0;first=sprint=false;lamp=true;
-      spawn(deep?halls.length-1:0);
+      if(deep==='fengdu')descend(0);else spawn(deep?halls.length-1:0);
       releaseSurface=claimSurface('in-cave',null,undefined,null);
       hud=display(act);input();camera();update();
     },
@@ -230,7 +293,7 @@ export function createGrotto({exit}){
       ride=null;
       if(cables)cables.visible=false;
       // Return the large survey lattices, formations and their GPU buffers.
-      release(stage.group);stage=null;
+      discard();court=null;
     },
     frame(dt,elapsed,render){
       if(!hud)return;
@@ -239,12 +302,14 @@ export function createGrotto({exit}){
       if(ride)advance(dt);else if(dt)speed=move(dt);
       avatar.animate(dt,p,angle,speed,winds,reset,speed>3.21);
       reset=false;
-      stage.halo.rotation.y=t*1.16;stage.halo.position.y=stage.goal.y-.56+.16*sin(t*1.39);
+      if(court)stage.animate(t);
+      else{stage.halo.rotation.y=t*1.16;stage.halo.position.y=stage.goal.y-.56+.16*sin(t*1.39)}
       camera();update();render(cam,scene);
     },
     status(){
       return {active:!!hud,area,mu:area*3/2000,maximumDepth:halls.at(-1).depth,
-        depths:halls.map(h=>h.depth),level,room:halls[level].name,depth:max(0,-p.y),platformDepth:depth,
+        depths:halls.map(h=>h.depth),level,room:court?.name??halls[level].name,court:court?.index,warden:court?.index===0?occupant(p.x,p.z)?.name:null,
+        verdict:court?juror:'',depth:max(0,-p.y),platformDepth:depth,
         riding:ride?halls[ride.to].depth:null,collection:bag?[...bag]:[],distance,lamp,first,
         position:p.toArray(),target:stage?goalDistance():null,visible:avatar?.group.visible};
     }

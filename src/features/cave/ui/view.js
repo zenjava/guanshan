@@ -1,4 +1,5 @@
 import {halls} from '../domain/survey.js';
+import {courts} from '../domain/fengdu.js';
 const paths={
   exit:'M20 12H4m7-7-7 7 7 7',
   chest:'M2 8 7 3h10l5 5-10 13L2 8ZM2 8h20M7 3l5 18 5-18',
@@ -69,6 +70,23 @@ body.in-cave main,body.in-cave #restore,body.in-cave>.shade{visibility:hidden}
 #cavern-hud .cv-row button{font-size:13px;padding:8px 12px;min-height:36px}
 #cavern-hud .cv-row>div:first-child{flex:1}
 #cavern-hud .cv-stick,#cavern-hud [data-cv=sprint]{display:none}
+#cavern-hud.cv-city{--gold:#ffe4ae;--jade:#f6cf91;--veil:#1d1221e8;--line:#eeae6a85}
+#cavern-hud.cv-city .cv-hint{white-space:normal;line-height:1.65;max-width:84vw;width:max-content;background:#190e1bd1;color:#ffe8c3}
+#cavern-hud.cv-city .cv-sheet{background:#211625fa;border-color:var(--line)}
+#cavern-hud .cv-menu [data-cv=spring]{color:var(--jade)}
+#cavern-hud.cv-city button.cv-key,#cavern-hud [data-cv=city]{background:linear-gradient(#ffe7b9,#eeb670);color:#422010}
+#cavern-hud .cv-levels .cv-content{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:15px}
+#cavern-hud .cv-levels .cv-content button{display:grid;grid-template-columns:1fr;gap:2px;border-radius:11px;text-align:left;justify-items:start;padding:7px 10px}
+#cavern-hud .cv-levels .cv-content button small{font-size:11px;white-space:normal;margin:0;color:#dbb890}
+#cavern-hud .cv-levels .cv-content button b{font-size:14px;font-weight:500}
+#cavern-hud .cv-hear p{color:#e8d8c5;font-size:15px;line-height:1.79}
+#cavern-hud .cv-hear button{margin-top:10px;width:100%;justify-content:center}
+@media(max-width:460px){#cavern-hud .cv-levels{padding:13px}#cavern-hud .cv-levels .cv-content button{padding:6px}
+ #cavern-hud.cv-city .cv-actions button{padding-inline:10px}
+ #cavern-hud.cv-city .cv-name strong{font-size:27px}
+ #cavern-hud.cv-city .cv-hint{font-size:12px;width:64vw}
+ #cavern-hud .cv-actions button{gap:4px}
+}
 @media(max-width:1110px){#cavern-hud .cv-foot{display:none}}
 @media(max-width:760px),(pointer:coarse){
  #cavern-hud{--g:15px;--base:max(15px,env(safe-area-inset-bottom));--top:max(16px,env(safe-area-inset-top))}
@@ -116,6 +134,7 @@ export function display(act){
       <button data-cv="lamp" aria-label="手电筒" title="手电筒 F">${icon('lamp')}<kbd>F</kbd></button>
       <button data-cv="view" aria-label="切换视角" title="切换视角 V">${icon('view')}</button>
       <button data-cv="collection">${icon('chest')}<span>标本</span><b>0 / 5</b></button>
+      <button data-cv="spring" hidden>星海泉</button>
       <button data-cv="exit">${icon('exit')}返回<span>村庄</span></button>
     </div></div>
     <div class="cv-dial" aria-label="升降梯停靠深度">${halls.map((h,i)=>`<button data-cv="ride" data-index="${i}" title="乘梯至${h.name}">${h.depth} m</button>`).join('')}</div>
@@ -124,6 +143,9 @@ export function display(act){
     <div class="cv-stick"><i></i></div><button data-cv="sprint">疾跑</button>
     <div class="cv-hint" role="status"></div>
     <div class="cv-actions"><button data-cv="floors">${icon('lift')}升降梯</button>
+    <button data-cv="city" hidden>酆都城</button>
+    <button data-cv="bench" hidden>审判庭</button>
+    <button data-cv="hells" hidden>十八层</button>
     <button data-cv="action" class="cv-key"></button></div>
     <div class="cv-pop" hidden><section class="cv-sheet" role="dialog" aria-modal="true" aria-label="岩洞探索">
     <div><strong></strong><button data-cv="close" aria-label="关闭">${icon('close')}</button></div>
@@ -139,9 +161,24 @@ export function display(act){
     act(b.dataset.cv,+b.dataset.index);
   });
   const pressed=(key,value)=>{const b=cmd(key),flag=String(!!value);if(b.getAttribute('aria-pressed')!==flag)b.setAttribute('aria-pressed',flag)};
-  let last='',origin;
-  function update({l,depth,ride,bag,lamp,first,sprint,message,mode,label}){
-    write(title,ride?'升降井':halls[l].name);write(gauge,String(Math.round(depth)));write(tally,bag.size+' / 5');
+  let last='',origin,page=null;
+  const place=$('.cv-place'),mark=$('.cv-name em');
+  function choosePage(l,ride,court){
+    const next=court||(l===halls.length-1&&!ride?'spring':'hall');
+    if(page===next)return;
+    page=next;
+    el.classList.toggle('cv-city',!!court);
+    cmd('city').hidden=next!=='spring';
+    cmd('floors').hidden=cmd('collection').hidden=$('.cv-dial').hidden=!!court;
+    cmd('spring').hidden=cmd('bench').hidden=!court;
+    cmd('hells').hidden=!court?.index;
+    write(place,court?court.place+'　·　'+(court.index?'第 '+court.index+' 层':'忘川渡'):'地底探险　·　800 亩');
+    write(mark,court?'冥府':'岩洞');
+  }
+  function update({l,depth,ride,bag,lamp,first,sprint,message,mode,label,court,atBench}){
+    choosePage(l,ride,court);
+    if(court)write(cmd('bench'),atBench?'回城门':'审判庭');
+    write(title,court?court.name:ride?'升降井':halls[l].name);write(gauge,String(Math.round(depth)));write(tally,bag.size+' / 5');
     write(hint,message);
     if(hint.hidden===!!message)hint.hidden=!message;
     pressed('lamp',lamp);pressed('view',first);pressed('sprint',sprint);
@@ -163,6 +200,21 @@ export function display(act){
   function show(key,l,bag){
     const book=key==='collection';
     origin=document.activeElement;
+    $('.cv-sheet').classList.toggle('cv-levels',key==='hells');
+    if(key==='hells'){
+      write($('.cv-sheet strong'),'酆都 · 十八层');
+      write($('.cv-sheet small'),'选一层前往。按 E 进入下一层，点审判庭回城。');
+      content.innerHTML=courts.slice(1).map(c=>
+        '<button data-cv="chamber" aria-pressed="'+(c.index===l)+'" data-index="'+c.index+'"><small>'+String(c.index).padStart(2,'0')+'　'+c.place+'</small><b>'+c.name+'</b></button>').join('');
+    }else if(key==='hearing'){
+      write($('.cv-sheet strong'),'升堂 · 夜渡案');
+      write($('.cv-sheet small'),'阎罗王　「两造陈词已毕，你以为该如何断？」');
+      content.innerHTML='<div class="cv-hear"><p>黑无常呈上一册渡簿。今夜末班船误了更，候船的客人都说船夫失信。</p><p>船夫低头道，「我听见河心有人呼救，便折回去了。」</p><button class="cv-key" data-cv="verdict" data-index="1">请孽镜复看渡口</button><button data-cv="verdict" data-index="0">只凭渡簿断案</button></div>';
+    }else{showLift(book,l,bag)}
+    for(const node of el.children)if(node!==pop)node.inert=true;
+    pop.hidden=false;$('.cv-sheet').scrollTop=0;cmd('close').focus({preventScroll:true});
+  }
+  function showLift(book,l,bag){
     write($('.cv-sheet strong'),book?'岩洞标本':'升降梯');
     write($('.cv-sheet small'),book?'每个岩厅都有一种标本。靠近发光的矿石，按 E 收集。':'乘梯观察井壁，或直达指定深度。返回本站可回到升降台。');
     content.innerHTML=halls.map((h,i)=>{
@@ -173,8 +225,7 @@ export function display(act){
         ${book?'':`<button data-index="${i}" data-cv="ride">${i===l?'回到升降台':'乘梯'}</button>`}
         ${i===l&&!book?'':`<button data-index="${i}" data-cv="jump" class="cv-key">${book?got?'再访':'前往':'直达'}</button>`}</div>`;
     }).join('');
-    for(const node of el.children)if(node!==pop)node.inert=true;
-    pop.hidden=false;$('.cv-sheet').scrollTop=0;cmd('close').focus({preventScroll:true});
+    if(!book)content.insertAdjacentHTML('beforeend','<div class="cv-row"><div><b>酆都城</b><small>星海泉深处　·　审判庭与十八层</small></div><button data-cv="city">入城</button></div>');
   }
   function close(){
     pop.hidden=true;
