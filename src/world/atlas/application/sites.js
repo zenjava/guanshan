@@ -13,12 +13,30 @@ export function frame(e,n,y,dx,dz){
     u:(X,Z)=>(X-x)*b-(Z-z)*a,
     v:(X,Z)=>(X-x)*a+(Z-z)*b};
 }
+// Individual close views survive the switch between the full-scale figures
+// and the historically proportioned portraits. Positions are in courtyard metres.
+function carvings(p,kind){
+  const x=[7.59,5.31,6.22,7.98][kind], z=[35.173,30.237,57.733,34.577][kind];
+  const shot=(name,eye,look,fov=39)=>[name,[p.at(...eye),p.at(...look),fov]];
+  const faces=[
+    [shot('塔龛',[-30.96,6.18,38.33],[-31.86,5.94,35.1],41),shot('多宝塔',[-26,9,53],[-31.7,8.42,31.9],49)],
+    [shot('折瓣花',[4.64,6.96,29.12],[4.76,6.84,26.26],33),shot('脊兽',[9.2,10.36,29.06],[6.99,9.4,25.27],38)],
+    [shot('狮面',[x-1.17,3.1,z+2.8],[x,2.89,z+.29],36),shot('须弥座',[-x+.95,1.08,z+3.19],[-x,.73,z+.31],33)],
+    [shot('大中幢',[-5.73,4.2,33.51],[-6.89,3.94,29.02],49),shot('乾符幢',[9.86,2.1,46.97],[8.43,1.91,42.54],50)]
+  ][kind];
+  return {
+    stone:shot('绣球狮',[x-1.49,2.33,z+5.05],[x-.183,1.93,z+.12],44),
+    cub:shot('护幼狮',[-x+1.21,2.11,z+4.83],[-x-.232,1.86,z+.15],45),
+    relief:faces[0],carving:faces[1]
+  };
+}
 function summit(id,name,dir,kind,e,n,h,saint,hall,description,source){
   const p=frame(e,n,h,-e*eastX-n*northX,-e*eastZ-n*northZ);
   return Object.assign(p,{id,name,dir,kind,saint,hall,source,title:name+' · '+saint,
     confidence:dir+'境 · 百米金身',description,
     eye:kind===1?p.at(14,6,61):kind===2?p.at(13,15,75):p.at(17,7.6,70),
     target:p.at(0,kind===1?8:kind===2?16:10,18),fov:46,
+    stone:carvings(p,kind),
     figure:[
       [p.at(38,52,88),p.at(-12,55,-26),60],
       kind===2?[p.at(6,86,49),p.at(-7,88,-18),46]:[p.at(11,[93,86,94,94][kind],[34,40,31,26][kind]),p.at(-4,[94,84,99,95][kind],-24),kind===1?55:51],

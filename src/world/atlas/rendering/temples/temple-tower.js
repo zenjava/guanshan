@@ -1,4 +1,7 @@
 import {both,board,z0} from './temple-roof.js';
+import {lotusBud,rosette} from './temple-carving.js';
+import {votive} from './temple-relief.js';
+import {crest} from './temple-crest.js';
 const {sin,cos,PI,abs,hypot,sqrt}=Math;
 const ivory=0xdcd6c2,stoneGray=0xaca797,basalt=0x666458,bronze=0xa56324,umber=0x78472b;
 function spire(B,x,y,z,h){
@@ -90,14 +93,13 @@ export function domeHall(B,P,contacts){
       B.panel('frieze',...coord(0,7.41,.203),14.87,.28,a);
       for(const side of both)for(let j=1;j<=3;j++){
         stone.block(...coord(side*(2.94+j*.91),5.97,.077),.87,.741,.263,0xba7841,a);
-        color.rock(...coord(side*(2.94+j*.91),5.97,.247),.23,.23,.23,bronze,a);
+        stone.place(coord(side*(2.94+j*.91),5.97,.209),1,()=>rosette(stone,0,0,0,.322,8),a);
       }
     }
     spire(B,...coord(0,base,-.65),3.21);
     if(detail){
-      const [x,Y,z]=coord(6.99,base,-.76);
-      stone.oval(x,Y+.41,z,.71,.43,.38,stoneGray,a,8);
-      stone.oval(x+.48*c,Y+.82,z-.48*s,.38,.36,.37,ivory,a,8);
+      stone.part('万年寺 · 殿顶瑞兽',()=>stone.place(coord(6.99,base,-.76),1,
+        ()=>crest(stone,f),a+PI*.5-.16));
     }
   }
   spire(B,0,y+base+rad-.076,z0,17.12-base-rad+.076);
@@ -132,16 +134,15 @@ export function treasureTower(B,contacts){
         for(let k=-4;k<=4;k++){
           const u=w*k*.24;
           stone.block(...at(u,h-.03,.254),.137,1.41,.187,ivory,turn);
-          stone.rock(...at(u,h+.76,.254),.147,.227,.154,stoneGray);
+          lotusBud(stone,...at(u,h+.647,.254),.142);
           stone.block(...at(u,h*.43,.052),w*.193,.69,.263,0xbfb8a7,turn);
         }
         stone.block(...at(0,h+.381,.235),w*2,.12,.11,stoneGray,turn);
         continue;
       }
-      stone.block(...at(0,h*.448,.035),1.492,1.757,.131,0x726e60,turn);
-      stone.oval(...at(0,h*.432,.234),.391,.614,.279,ivory,turn,9);
-      stone.oval(...at(0,h*.629,.217),.233,.25,.217,ivory,turn,9);
-      stone.oval(...at(0,h*.295,.243),.553,.197,.294,stoneGray,turn,9);
+      stone.part(i===2?'多宝塔 · 菩萨龛':'多宝塔 · 佛龛',()=>{
+        stone.place(at(0,.56,.006),[1,h/3.45,1],()=>votive(stone,i===2,false,j===0&&i===2),turn);
+      });
       for(const side of both){
         stone.block(...at(side*(w-.17),h*.45,.14),.3,h*.7,.26,ivory,turn);
         for(let k=1;k<=3;k++)stone.block(...at(side*(.8+(w-1)*k*.238),h*.422,.129),.143,.883,.19,basalt,turn);

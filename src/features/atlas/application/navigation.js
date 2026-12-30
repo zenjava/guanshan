@@ -96,7 +96,7 @@ export function wayfinder({camera,terrain,walker,flight,notice,visit,goSnow,goLa
     if(key==='atlas'||key==='river-map')open(key,old);
     else if(key==='cave'||key==='cave-deep')enter(key==='cave-deep',old,source);
     else if(path[key])fly(key);
-    else if((key==='jiuhua-mani'||/^(putuo|jiuhua|emei|wutai)-(gold|figure|face|side|reverse|lotus)$/.test(key))&&visit(key.split('-')[0])){
+    else if((key==='jiuhua-mani'||/^(putuo|jiuhua|emei|wutai)-(gold|figure|face|side|reverse|lotus|stone|cub|relief|carving)$/.test(key))&&visit(key.split('-')[0])){
       panel.angle(key.split('-')[1]);
     }else return false;
     return true;

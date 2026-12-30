@@ -23,9 +23,10 @@ export function tourGuide({focus,walk,close,activity,blocked,rememberAim}){
    view.reset();menu(false);
  }
  function sculpture(h,i){
-   if(!h?.figure?.[i])return;
+   const angle=h?.stone?.[view.poses[i]]?.[1]??h?.figure?.[i];
+   if(!angle)return;
    // focusSite enters the free orbit and clears the previous guide.
-   focus(...h.figure[i]);current=h;figure=i;detail=false;
+   focus(...angle);current=h;figure=i;detail=false;
    view.showAngle(h,i);
    history.replaceState(null,'','#'+h.id+'-'+view.poses[i]);
  }

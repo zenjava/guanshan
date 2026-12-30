@@ -950,6 +950,8 @@
       #atlas-open:hover{background:#376356}
       #tour-ui:has(#tour-open[aria-expanded=true]) :is(#atlas-open,#atlas-near){display:none}
       #tour-actions:has(#tour-special:not([hidden])) button{padding-inline:7px;letter-spacing:0}
+      #tour-here #tour-actions:has(#tour-stone:not([hidden])){flex-wrap:wrap;gap:4px}
+      #tour-here #tour-actions:has(#tour-stone:not([hidden])) button{padding-inline:7px}
       #tour-actions #tour-special{color:#112e24;background:#aadbcb}
       #tour-actions #tour-raft{color:#172e29;background:#ffcf78}
       #tour-actions:has(#tour-raft:not([hidden])){flex-wrap:wrap}
@@ -1390,10 +1392,11 @@
            <div id="tour-angles" aria-label="造像实拍来源" hidden></div>
            <a id="tour-source" target="_blank" rel="noreferrer noopener">阅读报道 ↗</a>
          </div>
-         <div id="figure-angles" hidden role="group" aria-label="金身视角">
+         <div id="figure-angles" hidden role="group" aria-label="造像与石雕视角">
            <button data-angle="figure">全身</button><button data-angle="gold">冠面</button><button data-angle="face">面容</button><button data-angle="side">侧面</button><button data-angle="reverse">背面</button><button data-angle="lotus">莲座</button><button data-angle="mani" hidden>托珠</button>
+           <button data-angle="stone" hidden>绣球狮</button><button data-angle="cub" hidden>护幼狮</button><button data-angle="relief" hidden>石刻</button><button data-angle="carving" hidden>纹饰</button>
          </div>
-         <div class="row" id="tour-actions"><button id="tour-study">近看</button><button id="tour-walk">门前步行</button><button id="tour-special" hidden></button><button id="tour-raft" hidden>皮筏漂流</button><button id="tour-ball" hidden>打篮球</button><button id="tour-info">实拍</button></div>
+         <div class="row" id="tour-actions"><button id="tour-study">近看</button><button id="tour-walk">门前步行</button><button id="tour-special" hidden></button><button id="tour-stone" hidden>看石雕</button><button id="tour-raft" hidden>皮筏漂流</button><button id="tour-ball" hidden>打篮球</button><button id="tour-info">实拍</button></div>
        </div>
        <aside id="tour-guide" class="glass" hidden aria-label="村落导览">
          <div class="row"><strong>走读观山</strong><button id="flora-open"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 20 15 9M6 17C1 6 14 7 20 3c1 12-6 18-14 14Z"/></svg>植物资源展</button><button id="tour-shut" aria-label="关闭导览">×</button></div>

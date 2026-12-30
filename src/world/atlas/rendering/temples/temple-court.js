@@ -1,5 +1,8 @@
 import {tint} from '../statues/mesh.js';
 import {both,z0} from './temple-roof.js';
+import {guardian} from './temple-guardian.js';
+import {pillar} from './temple-pillar.js';
+import {lotusBud} from './temple-carving.js';
 
 const {abs,sin,cos,PI,ceil,hypot,max,min}=Math;
 const slab=0xbeb7a6,cut=0xa69d8b,moss=0x787d64,pale=0xd1cabc;
@@ -10,7 +13,7 @@ function stonePost(B,x,y,z,w=.246,h=1.17){
   if(!B.detail)return;
   a.block(x,y+.102,z,w+.135,.204,w+.135,cut);
   a.block(x,y+h-.062,z,w+.084,.124,w+.084,pale);
-  a.rock(x,y+h+.083,z,w*.58,w*.77,w*.58,slab);
+  lotusBud(a,x,y+h-.012,z,w*.62);
 }
 function rail(B,x1,y1,z1,x2,y2,z2,span=2.4){
   const dx=x2-x1,dy=y2-y1,dz=z2-z1;
@@ -126,34 +129,6 @@ export function terrace(B,P){
   };
 }
 
-function lion(B,x,y,z,mirror){
-  const a=B.stone;
-  a.block(x,y+.29,z,1.74,.58,1.96,cut);
-  a.block(x,y+.742,z,1.89,.322,2.13,pale);
-  y+=.903;
-  const ball=(X,Y,Z,w,h,d,c=slab)=>a.oval(x+X*mirror,y+Y,z+Z,w,h,d,c,0,8);
-  ball(0,.67,-.28,.637,.698,.685);
-  ball(0,1.301,-.063,.551,.82,.524);
-  ball(0,1.962,.177,.608,.61,.574);
-  ball(0,1.832,.641,.396,.28,.231);
-  ball(0,1.724,.824,.204,.131,.077,0x655f51);
-  ball(0,1.991,.854,.148,.111,.131,cut);
-  for(const s of both){
-    ball(s*.255,2.124,.679,.099,.092,.073,0x57564b);
-    ball(s*.26,2.211,.701,.163,.074,.079,pale);
-    ball(s*.513,2.295,.232,.149,.204,.166);
-    ball(s*.356,.55,.221,.172,.55,.164);
-    ball(s*.374,.175,.437,.191,.169,.268);
-    ball(s*.492,.537,-.321,.245,.426,.446);
-  }
-  for(let j=0;j<17;j++){
-    const q=j*.32-.93;
-    ball(.61*cos(q),1.916+.63*sin(q),.205,.145,.145,.146,cut);
-  }
-  ball(.308,.303,.782,.244,.249,.236,cut);
-  a.path([[x,y+.56,z-.73],[x+mirror*.742,y+.83,z-.97],
-    [x+mirror*.851,y+1.184,z-.774],[x+mirror*.709,y+1.337,z-.713]],.078,cut,5,9);
-}
 function lantern(B,x,y,z){
   const a=B.stone;
   a.block(x,y+.12,z,.94,.24,.94,cut);
@@ -163,7 +138,7 @@ function lantern(B,x,y,z){
   for(const s of both)for(const t of both)a.block(x+s*.291,y+2.183,z+t*.291,.092,.715,.092,cut);
   a.block(x,y+2.573,z,1.086,.155,1.086,cut);
   a.pole([x,y+2.61,z],[x,y+2.947,z],.765,moss,4,.207);
-  a.rock(x,y+3.046,z,.145,.191,.145,slab);
+  lotusBud(a,x,y+2.924,z,.196);
 }
 function pine(B,x,z,h){
   const {color,needles,rng}=B;
@@ -223,7 +198,7 @@ export function court(B,P,columns){
   for(const side of both){
     const x=side*(P.stair+1.76),z=P.end-.913;
     columns.push([x,z,1.012]);
-    if(detail)lion(B,x,floorY,z,side);
+    if(detail)guardian(B,x,floorY,z,side);
     for(const v of [38.5,46.56,54.62]){
       const u=side*(kind===2?15.38:10.95);
       if(detail)lantern(B,u,floorY,v);
@@ -273,30 +248,4 @@ function gardenSteps(B,P,start){
     }
   }
   return beds;
-}
-
-// Octagonal carved stone sutra pillars, after the two Tang examples on
-// the terraces at Foguang. Keep the central pedestrian route unobstructed.
-// https://icomoschina.org.cn/Upload/File/202108/20210804181048_6645.pdf#page=33
-function pillar(B,x,y,z,h,complete){
-  const {stone,detail}=B;
-  const a=.193*h;
-  stone.block(x,y+.037*h,z,a*2,.074*h,a*2,cut);
-  const rows=[[.074,1],[.124,.91],[.125,.742],[.181,.613],[.207,.841],[.239,.841],
-    [.257,.63],[.311,.581],[.344,.736],[.367,.563],[.373,.371],[.767,.338],
-    [.789,.542],[.802,.47],[.844,.72],[.856,.715],[.902,.407],[.93,.216]];
-  if(complete)rows.push([.955,.28],[.97,.216],[1,.016]);
-  else rows.push([.946,.22],[.947,0]);
-  stone.revolve(rows.map(([v,r])=>[y+h*v,a*r,a*r,x,z]),0xaaa28d,8);
-  if(!detail)return;
-  for(let i=0;i<8;i++){
-    const turn=PI*(i+.5)/4,s=sin(turn),c=cos(turn);
-    stone.oval(x+s*a*.551,y+h*.289,z+c*a*.551,.152,.213,.121,pale,turn,8);
-    stone.oval(x+s*a*.373,y+h*.344,z+c*a*.373,.161,.121,.239,cut,turn,8);
-    stone.rock(x+s*a*.47,y+h*.866,z+c*a*.47,.141,.179,.111,slab,turn,1);
-    for(let j=0;j<=2;j++){
-      const dx=(j-1)*a*.065;
-      stone.block(x+s*a*.339+c*dx,y+h*.558,z+c*a*.339-s*dx,.027,h*.317,.022,0x736d5f,turn);
-    }
-  }
 }

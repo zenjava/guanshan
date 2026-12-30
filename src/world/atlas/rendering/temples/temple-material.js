@@ -44,6 +44,32 @@ function details(){
 }
 
 const plaques=new Map();
+// Foguang does not use Jiuhua's motto. Turn that strip of the same atlas
+// on its side for two dated extracts, with shadows inside the strokes.
+function sutraNames(g){
+  const rng=randFor(857);
+  const records=[
+    ['大中十一年十月石幢立','女弟子佛殿主寧公遇'],
+    ['唐乾符四年歲次丁酉','佛頂陀羅尼經一卷']
+  ];
+  g.save();
+  g.translate(1018,871);g.rotate(Math.PI*.5);
+  g.fillStyle='#aaa18e';g.fillRect(0,0,147,502);
+  for(let j=0;j<2700;j++){
+    g.fillStyle=j%3?'rgba(81,70,50,.11)':'rgba(238,222,186,.31)';
+    g.fillRect(147*rng(),502*rng(),.46+rng()*1.75,.66+rng()*2.8);
+  }
+  g.font='bold 26px "STKaiti","Kaiti SC","KaiTi","Noto Serif CJK SC",serif';
+  records.forEach((columns,i)=>columns.forEach((name,j)=>{
+    const x=i*75+51-j*30;
+    for(let k=0;k<name.length;k++){
+      const y=54+35*k+j*39;
+      g.fillStyle='#d4cdbb';g.fillText(name[k],x+.6,y+1.5);
+      g.fillStyle='#655d4f';g.fillText(name[k],x,y);
+    }
+  }));
+  g.restore();
+}
 // A single atlas carries the carved name board, door panels, straight lattice
 // windows and the coloured cloud frieze. It ships with the offline scene.
 function inscription(title){
@@ -100,21 +126,28 @@ function inscription(title){
     g.font='bold 85px "STKaiti","Kaiti SC","KaiTi","Noto Serif CJK SC",serif';
     g.fillStyle='#f4ce85';g.fillText('山一第南東',768,954);
   }
+  if(title==='佛光寺')sutraNames(g);
   const mat=new T.MeshStandardMaterial({map:texture(el),roughness:.68,side:T.DoubleSide});
   plaques.set(title,mat);
   return mat;
 }
 
 const regions={board:[3,3,1020,246],door:[4,256,505,853],window:[518,256,1019,853],
-  frieze:[5,870,509,1018],motto:[515,870,1019,1019]};
+  frieze:[5,870,509,1018],motto:[515,870,1019,1019],
+  dazhong:[519,875,1015,939],qianfu:[519,950,1015,1014]};
 function panels(parent,title){
   const pos=[],uv=[],indices=[];
-  function panel(type,x,y,z,w,h,turn=0){
+  function panel(type,x,y,z,w,h,turn=0,lean=0){
     const k=pos.length/3,[u,v,r,b]=regions[type];
     const dx=Math.cos(turn)*w/2,dz=-Math.sin(turn)*w/2;
     for(const sy of [-1,1])for(const sx of [-1,1]){
-      pos.push(x+sx*dx,y+sy*h/2,z+sx*dz);
-      uv.push((sx===1?r:u)/1024,1-(sy===1?v:b)/1024);
+      if(lean){
+        pos.push(x+sx*dx+sy*lean*Math.sin(turn),y+sy*h/2,z+sx*dz+sy*lean*Math.cos(turn));
+        uv.push((sy===1?r:u)/1024,1-(sx===1?b:v)/1024);
+      }else{
+        pos.push(x+sx*dx,y+sy*h/2,z+sx*dz);
+        uv.push((sx===1?r:u)/1024,1-(sy===1?v:b)/1024);
+      }
     }
     indices.push(k,k+1,k+2,k+2,k+1,k+3);
   }

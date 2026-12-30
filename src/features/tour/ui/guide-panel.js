@@ -5,7 +5,7 @@ export function guidePanel({sites,scenery,visit,menu,pose,study,walk,activity,le
  const $=s=>document.getElementById(s),root=$('tour-ui'),panel=$('tour-guide'),openBtn=$('tour-open'),here=$('tour-here');
  const opts=$('tour-options'),tabs=[...$('tour-tabs').children],story=$('tour-story'),picture=$('tour-print'),source=$('tour-source');
  const angles=$('figure-angles'),steps=Array.from(angles.children);
- const poses=steps.map(b=>b.dataset.angle);
+ const poses=steps.map(b=>b.dataset.angle),stone=poses.indexOf('stone');
  let group=0,current=null,index=0,prints;
  const meet=document.createElement('button');
  meet.id='tour-host';meet.hidden=true;
@@ -56,7 +56,16 @@ export function guidePanel({sites,scenery,visit,menu,pose,study,walk,activity,le
  function showAngle(h,i){
    current=h;index=0;panelMode(h);here.hidden=false;
    angles.hidden=false;
-   steps[poses.indexOf('mani')].hidden=h.id!=='jiuhua';
+   const carvings=i>=stone;
+   for(const [n,b] of steps.entries()){
+     if(n>=stone){
+       const item=h.stone?.[poses[n]];
+       b.hidden=!carvings||!item;
+       if(item)b.textContent=item[0];
+     }else b.hidden=carvings||poses[n]==='mani'&&h.id!=='jiuhua';
+   }
+   $('tour-stone').textContent=carvings?'观金身':'看石雕';
+   $('tour-stone').onclick=()=>pose(h,carvings?1:stone);
    steps[poses.indexOf('lotus')].textContent=h.reference&&h.id==='wutai'?'青狮':h.reference&&h.id==='emei'?'象座':'莲座';
    steps[poses.indexOf('gold')].textContent=h.id==='jiuhua'?'半身':'冠面';
    for(const [n,b] of steps.entries())b.setAttribute('aria-pressed',String(n===i));
@@ -113,6 +122,9 @@ export function guidePanel({sites,scenery,visit,menu,pose,study,walk,activity,le
      id==='torrent'?'看首瀑':id==='inlet'?'入青潭':id==='pond'||id==='estuary'?'到码头':id==='falls'?'沿溪寻景':null;
    trial.textContent=aux||'';trial.hidden=!aux;
    trial.onclick=special;
+   $('tour-stone').hidden=!h.stone;
+   $('tour-stone').textContent='看石雕';
+   $('tour-stone').onclick=()=>pose(h,stone);
    $('tour-walk').hidden=!h.arrival;
    $('tour-study').hidden=!h.arrival||!!h.geographic&&!h.aerial;
    $('tour-ball').hidden=id!=='court-ground';
