@@ -9,44 +9,9 @@ import {retinue} from './palace-retinue.js';
 import {palaceGarden} from './palace-garden.js';
 import {ornament} from './palace-ornament.js';
 
-const {cos,sin,PI}=Math,TAU=2*PI;
-const gilt=0xffcf77,antique=0xab582c,azure=0x2eb9b3,pale=0xeaffff;
-function dragons({rod,stroke,disc,orb,halo}){
-  for(const side of [-1,1]){
-    const x=side*6.25;
-    // Matched but handed reliefs. The spines follow a helix on the shaft,
-    // then the heads turn in towards the central processional path.
-    const body=(t,r=.768)=>{
-      const a=t*TAU*2.28-.76;
-      return [x-side*r*sin(a),.75+7.14*t,gateZ+r*cos(a)];
-    };
-    stroke(antique,u=>body(u),68,u=>.075+.191*Math.sqrt(u));
-    stroke(gilt,u=>body(u,.891),68,u=>.033+.152*Math.sqrt(u));
-    for(let i=0;i<40;i++){
-      const t=i/40;
-      rod(i%3?gilt:azure,body(t,.89),body(t-.018,.991+t*.37),.047+t*.074,false,true);
-    }
-    const [X,Y,Z]=body(1);
-    orb(gilt,X,Y,Z,.73,.49,.541);
-    orb(gilt,X-side*.57,Y-.17,Z+.16,.636,.239,.326);
-    orb(antique,X-side*.55,Y-.43,Z+.16,.599,.077,.279);
-    orb(gilt,X-side*.51,Y-.548,Z+.143,.516,.111,.246);
-    for(const s of [-1,1]){
-      for(let i=0;i<3;i++){
-        rod(i===1?azure:gilt,[X,Y,Z+s*.179],[X+side*(.91+.101*i),Y+.644-i*.502,Z+s*.57],.272,false,true);
-      }
-      const a=[X+side*.29,Y+.27,Z+s*.284],b=[X+side*.602,Y+.942,Z+s*.38];
-      rod(gilt,a,b,.091);rod(gilt,b,[X+side*1.05,Y+1.33,Z+s*.53],.071,false,true);
-      rod(gilt,b,[X+side*.512,Y+1.34,Z+s*.495],.06,false,true);
-      orb(0x362725,X-side*.337,Y+.097,Z+s*.456,.178,.126,.135);
-      orb(pale,X-side*.372,Y+.096,Z+s*.519,.097,.079,.089,true);
-      rod(pale,[X-side*.898,Y-.32,Z+s*.354],[X-side*.947,Y-.589,Z+s*.314],.052,false,true);
-      stroke(gilt,u=>[X-side*(1.024+u*1.24),Y-.128-.62*sin(PI*u)+.237*u,Z+s*(.292+.387*u)],17,u=>.032*(1.18-u));
-    }
-    disc(gilt,x,.813,gateZ,1.11,.161);
-  }
-}
+import {dragonGate} from './palace-gate.js';
 
+const {sin,PI}=Math;
 // Thin, additive cones of scattered light over the two beacons. Intensity
 // tapers at both ends and across silhouettes, including from within.
 function beams(root,time){
@@ -80,8 +45,9 @@ export function dragonPalace(scene,time){
   const root=new T.Group();
   root.name='五千米龙宫';root.position.set(lake.x,bedY,lake.z);
   const kit=palaceKit(root,time);
-  architecture(kit,root);dragons(kit);
-  const finish=courtFinish(time),king=dragonKing(root,finish,kit),court=retinue(root,finish);
+  const finish=courtFinish(time);
+  architecture(kit,root);dragonGate(root,finish);
+  const king=dragonKing(root,finish,kit),court=retinue(root,finish);
   ornament(root,finish,kit);
   const garden=new T.Group();
   root.add(garden);palaceGarden(garden,finish,kit);
@@ -116,6 +82,6 @@ export function dragonPalace(scene,time){
     const nod=age<1.6?sin(PI*age/1.6)**2:0;
     garden.visible=who!=='king'&&who!=='turtle'&&who!=='lady';
     glow.intensity=7.6+1.6*sin(1.4*t);
-    king(t,who==='king'?audience:null,speech,nod);court(t,who,nod);
+    king(t,who==='king'?audience:null,speech,nod);court(t,who,nod,speech,age);
   }};
 }

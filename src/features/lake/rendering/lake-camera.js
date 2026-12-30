@@ -7,12 +7,15 @@ export function lakeCamera(camera,lake,lakeDepth,p,vel) {
   const specimen=new Vector3(),look=new Vector3(),facing=new Vector3();
   function audience(person,range,yaw,pitch){
     const king=person.id==='king',near=clamp((1-range)/.47,0,1);
-    const size=king?6.73:3.18;
+    const elder=person.id==='turtle',guard=person.id==='shrimp'||person.id==='crab';
+    const size=king?6.94:elder?3.54:guard?3.86:3.11;
     const dist=size*range*clamp(.762/camera.aspect,1,1.45);
     const attendant=person.id==='fan'||person.id==='flute';
     const bearing=(person.yaw||0)+(attendant?clamp(yaw,-.184,.184):clamp(yaw,-.62,.62));
     const tilt=clamp(pitch,-.26,.35);
-    look.set(lake.x+person.x,bedY+person.face-(1-near)*(king?.876:.741),lake.z+person.z+(king?.574:.128));
+    const headroom=king?.091:elder?.218:guard?.282:.139;
+    const focus=person.face-(1-near)*(king?.876:guard?.948:.741)-near*headroom;
+    look.set(lake.x+person.x,bedY+focus,lake.z+person.z+(king?.574:.128));
     camera.position.set(sin(bearing)*cos(tilt),sin(tilt),cos(bearing)*cos(tilt)).multiplyScalar(dist).add(look);
     camera.position.y=clamp(camera.position.y,bedY+person.y+.48,bedY+(dist>5.1?5.88:6.27));
     camera.up.set(0,1,0);camera.lookAt(look);
@@ -43,6 +46,17 @@ export function lakeCamera(camera,lake,lakeDepth,p,vel) {
       camera.position.x-=1.34*cos(yaw);camera.position.z+=1.34*sin(yaw);
       look.addScaledVector(facing,1.72);look.y-=.29;
     }
+    let shoulder=0;
+    if(mode==='dive'&&under&&p.y<bedY+16){
+      const centre=Math.hypot(p.x-lake.x,p.y-bedY-3.65,p.z-lake.z+7.42);
+      const gate=Math.hypot(p.x-lake.x,p.y-bedY-5.3,p.z-lake.z-18.5);
+      const approach=max(1-MathUtils.smoothstep(centre,2.4,8.1),.735*(1-MathUtils.smoothstep(gate,3,11)));
+      shoulder=approach*MathUtils.smoothstep(-facing.z,.35,.99)*min(1,camera.aspect/.92)*cos(tilt);
+      // The shoulder offset is part of the swept boom, so it cannot
+      // bypass a pillar on the other side of a wall.
+      camera.position.x+=cos(yaw)*shoulder*min(2.27,dist*.43);
+      camera.position.z-=sin(yaw)*shoulder*min(2.27,dist*.43);
+    }
     if(under){
       camera.position.y=min(lake.y-.17,camera.position.y);
       // The camera boom has its own shelf test. It must stay in the same
@@ -63,6 +77,11 @@ export function lakeCamera(camera,lake,lakeDepth,p,vel) {
         }
       }
     }else camera.position.y=max(lake.y+.31,camera.position.y);
+    if(shoulder){
+      const weight=shoulder*min(1,camera.position.distanceTo(look)/5.3);
+      look.y+=.624*weight;
+      look.x+=1.148*weight*cos(yaw);look.z-=1.148*weight*sin(yaw);
+    }
     if(mode==='swim')camera.position.y=max(lake.y+1.12,camera.position.y);
     camera.up.set(0,1,0);camera.lookAt(look);
     camera.fov=dragon?63:sub?57:fishing?52:mode==='lake'?59:56;

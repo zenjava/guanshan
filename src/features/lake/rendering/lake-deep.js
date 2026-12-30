@@ -180,7 +180,7 @@ export function deepWorld(){
       sky.intensity+=.89*k;sun.intensity+=1.39*k;
       lamp.intensity*=1-.79*k;fill.intensity*=1-.67*k;
       if(who){
-        lamp.intensity=0;fill.position.copy(view.position);fill.intensity=who==='king'?6:3.9;
+        lamp.intensity=0;fill.position.copy(view.position);fill.intensity=who==='king'?6:1+2.9*Math.min(1,audience.range**2);
         scene.fog.density=.009;
       }
     }else if(palace&&(depth<lake.depth-149||study))releasePalace();

@@ -45,6 +45,22 @@ module.exports=function installPalaceChecks(){
     return s.title+' '+s.speaker+' '+s.speech;
   });
   add('下一位朝臣',async({click})=>(await click('next-guest')).title);
+  for(const [i,title] of ['龙王','龟丞相','奉珠使','执扇','虾兵','司乐','蟹将'].entries()){
+    add('看'+title,async({click,check,status,press})=>{
+      let s=status();
+      if(!s.audience)s=await press('Digit8');
+      for(let n=0;n<7&&s.guestNumber!==i+1;n++)s=await click('next-guest');
+      if(!s.portraitClose)s=await click('inspect-king');
+      check(s.guestNumber===i+1&&s.portraitClose&&s.title.includes(title),'近景角色错误');
+      return s.title+' · '+s.speaker;
+    });
+  }
+  add('退回龙座',async({press,check,status})=>{
+    if(!status().audience)await press('Digit8');
+    const s=await press('Escape');
+    check(!s.audience&&s.mode==='dive'&&s.palaceLoaded,'含珠殿未恢复');
+    return s.palace;
+  });
   add('验收觐见',async({click,check,press,status})=>{
     if(status().audience)await press('Escape');
     let s=await press('Digit8');
