@@ -1,6 +1,7 @@
 import {species,lures,bands} from '../storage/lake-species.js';
 import {lakeStyle} from './lake-style.js';
 import {palaceRoute} from '../domain/palace.js';
+import {kingRoute} from '../domain/palace-court.js';
 export const lakeModes={'lake':'码头','fishing':'钓鱼','swim':'游泳','dive':'潜水','submarine':'潜艇','dragon-dive':'骑龙'};
 const paths={
  palace:'M2 21h20M4 18h16M6 18v-5m12 5v-5m-8 5v-5m4 5v-5M2 11l2 2h16l2-2M4 11l8-5 8 5M7 7l5-4 5 4M12 3V1',
@@ -29,6 +30,25 @@ export function lakeUI({command,input,book,aim,print}){
       <button data-command="auto">${icon('auto')}<b></b></button>
       <button data-command="fly" hidden>${icon('up')}<span></span></button></div>
     <div class="lc-near"></div>
+    <div class="lc-court" hidden>
+      <button data-command="${kingRoute}" aria-keyshortcuts="8">${icon('palace')}拜见龙王 <kbd>8</kbd></button>
+      <button data-command="talk" aria-keyshortcuts="E" hidden><span></span><kbd>E</kbd></button>
+    </div>
+    <div class="lc-dialog" hidden>
+      <div aria-live="polite">
+        <div class="lc-browse">
+          <button data-command="prev-guest" aria-keyshortcuts="ArrowLeft" aria-label="上一位">‹</button>
+          <b></b><span></span><small></small>
+          <button data-command="next-guest" aria-keyshortcuts="ArrowRight" aria-label="下一位">›</button>
+        </div>
+        <p></p>
+      </div>
+      <div class="lc-talk-actions">
+        <button data-command="inspect-king">近看</button>
+        <button data-command="next-line" aria-keyshortcuts="E">再聊一句 <kbd>E</kbd></button>
+        <button data-command="close-talk" aria-keyshortcuts="Escape">返回探索</button>
+      </div>
+    </div>
     <div class="lc-inspect" hidden>
       <button data-command="prev" aria-label="上一种鱼">‹</button>
       <b></b>
@@ -41,7 +61,7 @@ export function lakeUI({command,input,book,aim,print}){
     </div>
     <div class="lc-note" role="status"></div>
     <div class="lc-stick"><i></i></div>
-    <div class="lc-pressure"><span>线张力</span><span>收线</span><div><i></i></div></div>
+    <div class="lc-pressure" hidden><span>线张力</span><span>收线</span><div><i></i></div></div>
     <div class="lc-reel"><button data-hold="KeyF"></button><button data-command="cancel">收竿</button></div>
     <div class="lc-motion">
      <button data-hold="KeyZ">快升</button><button data-hold="Space">${icon('up')}上浮</button>
@@ -61,6 +81,7 @@ export function lakeUI({command,input,book,aim,print}){
     fish=$('.lc-species'),info=$('.lc-detail'),panel=$('.lc-gear'),reel=$('.lc-reel'),
     lines=$('.lc-pressure'),buttons=all('.lc-mode button'),stick=$('.lc-stick'),knob=$('.lc-stick i');
   const [levels,bait]=all('select');
+  const court=$('.lc-court'),dialog=$('.lc-dialog'),talk=$('[data-command=talk]');
   let selected,prev='',joystick=null;
   function display(id){
     selected=species[id];
@@ -122,6 +143,8 @@ export function lakeUI({command,input,book,aim,print}){
   function update(s){
     const {mode,depth,bottom,speed,automatic,catching,zone}=s;
     const fishing=mode==='fishing',moving=!fishing&&mode!=='lake',surface=mode==='swim';
+    // A direct audience opens before the first dive/fishing HUD paint.
+    lines.hidden=!fishing||catching.phase!=='reel';
     if(mode!==prev){
       prev=mode;root.dataset.mode=mode;
       for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.command===mode));
@@ -129,7 +152,22 @@ export function lakeUI({command,input,book,aim,print}){
       $('.lc-motion').hidden=!moving;
     }
     text($('.lc-name strong'),s.palace?'龙宫':'青潭');
-    text($('.lc-name small'),lakeModes[mode]+(s.palace?'　·　潭底 5,000 米':'　·　100 亩'));
+    text($('.lc-name small'),s.audience?s.guestZone+'　·　拖动环视':lakeModes[mode]+(s.palace?'　·　潭底 5,000 米':'　·　100 亩'));
+    court.hidden=!s.palace||!!s.audience||!!s.observe;
+    talk.hidden=!s.resident||s.resident==='青潭龙王';
+    if(!talk.hidden)text(talk.firstElementChild,'与'+s.resident+'交谈');
+    dialog.hidden=!s.audience;
+    root.classList.toggle('lc-audience',!!s.audience);
+    if(s.audience){
+      text(dialog.querySelector('b'),s.speaker);
+      text(dialog.querySelector('span'),s.title);
+      text(dialog.querySelector('small'),s.guestNumber+' / '+s.courtCount);
+      text(dialog.querySelector('p'),s.speech);
+      text($('[data-command=inspect-king]'),s.portraitClose?'全身':'近看');
+      $('[data-command=next-line]').hidden=s.lastLine;
+      $('.lc-inspect').hidden=true;
+      return;
+    }
     const portal=$('[data-command=dragon-palace]');
     portal.title=(s.palace?'前往'+s.nextView:'直达潭底龙宫')+' (7)';
     const focus=$('.lc-inspect'),on=!!s.observe;
@@ -165,7 +203,6 @@ export function lakeUI({command,input,book,aim,print}){
         surface?'WASD 游泳 · Q 下潜 · 拖动环视':'WASD 移动 · 空格上浮 · Q 下潜 · Z / B 加速');
     }else if(!fishing)text(note,'钓鱼、游泳、潜水已解锁 · 选择一种活动入水');
     const c=catching;
-    lines.hidden=!fishing||c.phase!=='reel';
     if(fishing){
       if(levels.value!==String(c.band))levels.value=c.band;
       if(bait.value!==String(c.bait))bait.value=c.bait;

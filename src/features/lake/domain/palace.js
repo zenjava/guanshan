@@ -33,6 +33,8 @@ export function palaceSolid(x,h,z,r=0){
   if(Math.abs(u-spireX)<3.08+r&&Math.abs(z)<3.08+r&&h<12.2+r)return true;
   if((u-6.25)**2+(z-gateZ)**2<(1.15+r)**2&&h<10.9+r)return true;
   if((u-5.64)**2+(z+1.84)**2<(.52+r)**2&&h<4.15+r)return true;
+  if((u-4.11)**2+(z-6.47)**2<(.67+r)**2&&h<2.93+r)return true;
+  if((u-5.92)**2+(z+3.55)**2<(.57+r)**2&&h<2.41+r)return true;
   if(u>10.5+r||a>7.1+r)return false;
   if(h>7.44-r&&h<11.05+r)return true;
   if(h>=11.05+r)return u<(h<14+r?7.65:5.35)+r&&a<(h<14+r?5.28:3.8)+r&&h<17.6+r;
@@ -40,5 +42,6 @@ export function palaceSolid(x,h,z,r=0){
   if(u>7.46-r&&u<8.6+r&&a<4.81+r)return true;
   if(u>3.94-r&&u<8.6+r&&Math.abs(z+5.82)<.54+r)return true;
   if((u-4.75)**2+(z+9.7)**2<(.49+r)**2)return true;
-  return x*x+(z+12.8)**2<(1.51+r)**2&&h<6.25+r;
+  if((u-2.93)**2+(z+10.66)**2<(.69+r)**2&&h<3.58+r)return true;
+  return u<1.71+r&&z< -10.89+r&&h<6.65+r;
 }

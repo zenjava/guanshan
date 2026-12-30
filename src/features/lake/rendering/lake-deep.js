@@ -150,9 +150,10 @@ export function deepWorld(){
   const wake=waterTrails(scene),drift=driftLines(scene,time),aqua=paint(0x06415a);
   let palace;
   function releasePalace(){palace?.dispose();palace=null}
-  function update(t,depth,position,view,study,actor,mode,velocity){
+  function update(t,depth,position,view,study,actor,mode,velocity,audience){
+    const who=audience?.person.id;
     time.value=t;
-    wake(actor,t,study?'':mode,study?0:velocity.length());
+    wake(actor,t,study||who?'':mode,study||who?0:velocity.length());
     drift(study?null:velocity);
     const lux=1-.8*air.uNight.value,fade=smoothstep(depth,1,46),dark=smoothstep(depth,28,200),night=smoothstep(depth,200,1340);
     const fog=scene.background.copy(dawn).lerp(mid,fade).lerp(deep,dark).lerp(bottom,night);
@@ -172,12 +173,16 @@ export function deepWorld(){
     // rising so that holding at the threshold cannot rebuild the complex.
     if(depth>lake.depth-104&&!study){
       palace??=dragonPalace(scene,time);
-      palace.update(t);
+      palace.update(t,audience);
       const k=smoothstep(depth,lake.depth-99,lake.depth-37);
       scene.background.lerp(aqua,k);scene.fog.color.copy(scene.background);
       scene.fog.density-=.008*k;
       sky.intensity+=.89*k;sun.intensity+=1.39*k;
       lamp.intensity*=1-.79*k;fill.intensity*=1-.67*k;
+      if(who){
+        lamp.intensity=0;fill.position.copy(view.position);fill.intensity=who==='king'?6:3.9;
+        scene.fog.density=.009;
+      }
     }else if(palace&&(depth<lake.depth-149||study))releasePalace();
     if(study){
       // Diffuse neutral inspection light so scales retain colour at a

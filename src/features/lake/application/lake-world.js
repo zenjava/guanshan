@@ -16,9 +16,10 @@ import {deepWorld} from '../rendering/lake-deep.js';
 import {createSchools} from '../rendering/lake-fish.js';
 import {bands,layer,logbook,species} from '../storage/lake-species.js';
 import {palaceRoute,palaceViews,palaceZone,palaceFloor,palaceSolid,bedY} from '../domain/palace.js';
+import {kingRoute,court,nearbyCourt} from '../domain/palace-court.js';
 const {sin,cos,PI,min,max,hypot,abs,atan2,exp}=Math;
 const V = vec3;
-export const isLakeRoute=id=>id===palaceRoute||Object.hasOwn(lakeModes,id);
+export const isLakeRoute=id=>id===kingRoute||id===palaceRoute||Object.hasOwn(lakeModes,id);
 const focusYaw=atan2(lake.x-pier.x,lake.z-pier.z);
 
 export function lakeWorld({scene,canvas,camera,render,audio,surface}){
@@ -26,7 +27,7 @@ export function lakeWorld({scene,canvas,camera,render,audio,surface}){
   let ui,actors,schools,book,deep,angler,restore,mode='',under=false,clock=0,automatic=false,edge=false,ready=0;
   let depth=0,heading=focusYaw,yaw=focusYaw,pitch=.27,range=1,side=0,forward=0,lastAngle=0,rising=false;
   let savedProjection,observation,canWalk;
-  let stop=-1;
+  let stop=-1,audience=null;
   const p=V(),vel=V(),held=new Set(),drags=new Map();
   const lens=lakeCamera(camera,lake,lakeDepth,p,vel);
   const rescue=()=>{held.clear();drags.clear();side=forward=0;angler?.press(false)};
@@ -34,12 +35,25 @@ export function lakeWorld({scene,canvas,camera,render,audio,surface}){
   const atDock=()=>mode==='lake'||mode==='fishing';
   const isMachine=()=>mode==='submarine'||mode==='dragon-dive';
   const updateRoute=()=>{
-    const id=stop>=0?palaceRoute:mode;
+    const id=audience?.person.id==='king'?kingRoute:stop>=0?palaceRoute:mode;
     if(id&&location.hash!=='#'+id)history.replaceState(null,'','#'+id);
   };
   const toward=(a,b,k)=>a+atan2(sin(b-a),cos(b-a))*k;
   const active=()=>!!restore;
   const cue=createLakeCues(audio);
+  const resident=()=>!observation&&depth>lake.depth-18?nearbyCourt(p.x-lake.x,p.y-bedY,p.z-lake.z):null;
+  function speak(person){
+    if(!person)return;
+    rescue();releaseBody();automatic=rising=false;vel.set(0,0,0);
+    schools.show(false);ready=0;
+    audience={person,line:0,started:clock,range:audience?.range??1,yaw:0,pitch:.04};
+    updateRoute();focusCanvas(canvas);
+  }
+  function endAudience(){
+    if(!audience)return;
+    audience=null;schools.show(true);rescue();ready=0;
+    updateRoute();focusCanvas(canvas);
+  }
   function endStudy(){
     if(!observation)return;
     observation=null;schools.study(null);
@@ -58,8 +72,8 @@ export function lakeWorld({scene,canvas,camera,render,audio,surface}){
     schools.study(f);
   }
   function switchMode(next,first=false,entry=null){
-    if(next===palaceRoute){
-      const index=first||depth<lake.depth-43?0:(stop+1)%palaceViews.length;
+    if(next===palaceRoute||next===kingRoute){
+      const index=next===kingRoute?1:first||depth<lake.depth-43?0:(stop+1)%palaceViews.length;
       switchMode(first||atDock()||mode==='swim'?'dive':mode,first);
       stop=index;
       const view=palaceViews[index];
@@ -67,8 +81,10 @@ export function lakeWorld({scene,canvas,camera,render,audio,surface}){
       p.set(lake.x+view.x,bedY+view.y,lake.z+view.z);
       yaw=heading=lastAngle=view.yaw;pitch=view.pitch;
       range=isMachine()?1:1.45;
+      if(next===kingRoute)speak(court[0]);
       updateRoute();cue('sonar');return;
     }
+    endAudience();
     stop=-1;
     endStudy();
     releaseBody();
@@ -140,7 +156,7 @@ export function lakeWorld({scene,canvas,camera,render,audio,surface}){
   function leave(rejoin=null){
     if(!restore)return;
     const back=restore;
-    endStudy();
+    endAudience();endStudy();
     restore=null;mode='';under=false;automatic=rising=false;
     rescue();ui.hide();actors.hide();schools.clear();deep.releasePalace();book.save();angler.hide();stop=-1;
     releaseBody();
@@ -156,6 +172,22 @@ export function lakeWorld({scene,canvas,camera,render,audio,surface}){
       audio.toggle();ui.sound(audio.silent);return;
     }
     if(code==='exit')return leave();
+    if(code==='talk')return speak(resident());
+    if(code==='close-talk')return endAudience();
+    if(audience&&(code==='prev-guest'||code==='next-guest')){
+      const index=court.indexOf(audience.person)+(code==='prev-guest'?-1:1);
+      return speak(court[(index+court.length)%court.length]);
+    }
+    if(code==='next-line'&&audience){
+      if(++audience.line>=audience.person.lines.length)endAudience();
+      else audience.started=clock;
+      return;
+    }
+    if(code==='inspect-king'&&audience){
+      audience.range=audience.range<.8?1:.52;
+      return;
+    }
+    if(audience)endAudience();
     if(code==='stop-study')return endStudy();
     if(code==='ashore'&&canWalk&&mode==='swim'&&lakeDepth(p.x,p.z)<2.35){
       const {a}=lakePoint(p.x,p.z);
@@ -199,17 +231,24 @@ export function lakeWorld({scene,canvas,camera,render,audio,surface}){
       angler.press(true,heading);held.add(code);ready=0;return;
     }
     if(code==='KeyR')return command('book');
+    if(audience){
+      if(code==='Escape')return endAudience();
+      if(code==='KeyE')return command('next-line');
+      if(code==='ArrowLeft'||code==='ArrowRight')return command(code==='ArrowLeft'?'prev-guest':'next-guest');
+      if(/^(Key[WASDQBZ]|Arrow\w+|Space)$/.test(code))endAudience();
+    }
     if(observation){
       const next=code==='ArrowRight'?1:code==='ArrowLeft'?-1:0;
       if(next)return study((observation.id+next+species.length)%species.length);
       endStudy();
       if(code==='Escape'||code==='KeyE')return;
     }
-    if(code==='KeyE')return command('ashore');
+    if(code==='KeyE')return command(resident()?'talk':'ashore');
     if(code==='KeyG')return command('auto');
     if(code==='KeyN')return command('fly');
     if(code==='Escape')return leave();
     if(code==='Digit7')return command(palaceRoute);
+    if(code==='Digit8')return command(kingRoute);
     if(mode==='lake'&&code==='KeyF')return switchMode('fishing');
     if(/^Digit[1-6]$/.test(code))return switchMode(Object.keys(lakeModes)[+code.slice(-1)-1]);
     if(mode==='swim'&&(code==='KeyQ'||code==='KeyB')){mode='dive';updateRoute()}
@@ -307,7 +346,11 @@ export function lakeWorld({scene,canvas,camera,render,audio,surface}){
     const dragon=mode==='dragon-dive',sub=mode==='submarine',fishing=mode==='fishing';
     const turn=atan2(sin(heading-lastAngle),cos(heading-lastAngle));
     lastAngle=heading;
-    actor.root.visible=!observation;
+    actor.root.visible=!observation&&!audience;
+    if(audience){
+      lens.audience(audience.person,audience.range,audience.yaw,audience.pitch);
+      return;
+    }
     if(observation){
       lens.study(observation.base,t,schools,range,yaw,pitch);
       return;
@@ -335,7 +378,7 @@ export function lakeWorld({scene,canvas,camera,render,audio,surface}){
     if(ui.visible)return;
     clock+=dt;
     if(mode==='fishing')angler.step(dt);
-    const n=observation?0:Math.ceil(dt*60);
+    const n=observation||audience?0:Math.ceil(dt*60);
     for(let i=0;i<n;i++)travel(dt/n);
     if(rising&&depth===0&&mode==='dragon-dive'&&!ui.visible){
       const position=p.clone();position.y=lake.y+4.6;
@@ -349,8 +392,8 @@ export function lakeWorld({scene,canvas,camera,render,audio,surface}){
     advanceWater(dt,air,camera,!atDock()&&!observation&&depth<=3.4);
     view(actor,clock,dt);
     if(under){
-      deep.update(clock,depth,p,camera,!!observation,actor.root,mode,vel);
-      schools.update(dt,clock,p,camera,depth,mode,vel.length());
+      deep.update(clock,depth,p,camera,!!observation,actor.root,mode,vel,audience);
+      if(!audience)schools.update(dt,clock,p,camera,depth,mode,vel.length());
       render(camera,deep.scene);
     }else surface(p,dt,t);
     audio.water(dt,depth,vel.length(),mode);
@@ -360,12 +403,21 @@ export function lakeWorld({scene,canvas,camera,render,audio,surface}){
   function state(){
     if(!mode)return {active:false};
     const palace=palaceZone(p.x-lake.x,p.y-bedY,p.z-lake.z);
+    const person=audience?.person;
     return {active:true,mode,under,clock,depth,bottom:atDock()?lakeDepth(pier.x,pier.z):lakeDepth(p.x,p.z),
       x:p.x,z:p.z,y:p.y,speed:vel.length(),driftX:drift.x,driftZ:drift.z,yaw,heading,automatic,rising,edge,zone:palace||bands[layer(depth)].name,
       palace,palaceLoaded:deep.palace,nextView:palaceViews[(stop+1)%palaceViews.length].name,
-      fish:under?schools.count:0,closest:under?schools.closest:null,book:book.status,
+      courtCount:deep.palace?court.length:0,resident:resident()?.title,
+      guestNumber:person?court.indexOf(person)+1:0,guestZone:person&&palaceZone(person.x,person.face,person.z),
+      audience:person?.id,speaker:person?.name,title:person?.title,speech:person?.lines[audience.line],
+      lastLine:!!person&&audience.line===person.lines.length-1,portraitClose:audience?.range<.8,
+      fish:under&&!audience?schools.count:0,closest:under&&!audience?schools.closest:null,book:book.status,
       observe:observation?.name,observeId:observation?.id,canWalk,
       catalog:ui.visible,catching:angler.status,area:lake.area,maximum:lake.depth};
+  }
+  function zoom(factor){
+    if(audience)audience.range=clamp(audience.range*factor,.39,1.22);
+    else range=clamp(range*factor,.58,2.48);
   }
   function pointer(e){
     if(!active()||ui.visible)return;
@@ -377,7 +429,10 @@ export function lakeWorld({scene,canvas,camera,render,audio,surface}){
       if(drags.size===2){
         const fixed=[...drags.values()].find(other=>other.pointerId!==id);
         const separation=q=>max(8,hypot(q.clientX-fixed.clientX,q.clientY-fixed.clientY));
-        range=clamp(range*separation(before)/separation(e),.58,2.48);
+        zoom(separation(before)/separation(e));
+      }else if(drags.size===1&&audience){
+        audience.yaw=clamp(audience.yaw-(e.clientX-before.clientX)*.0054,-.62,.62);
+        audience.pitch=clamp(audience.pitch+(e.clientY-before.clientY)*.0051,-.26,.35);
       }else if(drags.size===1){
         yaw-=(e.clientX-before.clientX)*.0054;
         pitch=clamp(pitch+(e.clientY-before.clientY)*.0051,under?-1.27:-.06,1.27);
@@ -388,13 +443,13 @@ export function lakeWorld({scene,canvas,camera,render,audio,surface}){
   bindPointers(canvas,pointer);
   canvas.addEventListener('wheel',e=>{
     if(!active()||ui.visible)return;
-    e.stopImmediatePropagation();e.preventDefault();range=clamp(range*Math.exp(e.deltaY*.0011),.58,2.48);
+    e.stopImmediatePropagation();e.preventDefault();zoom(Math.exp(e.deltaY*.0011));
   },{capture:true,passive:false});
   const blur=()=>{if(active()){rescue();book.save()}};
   watchPageExit(blur);
   return {enter,key,leave,update,keepRoute:updateRoute,get active(){return active()},get status(){return state()},
     clearSkillInput:rescue,
-    get skillContext(){return mode&&!ui.visible&&!observation?(under?'deep':'lake'):''},
+    get skillContext(){return mode&&!ui.visible&&!observation&&!audience?(under?'deep':'lake'):''},
     get skillStage(){return {scene:under?deep.scene:scene,camera,origin:p,range:under?10:15,
       floorAt:(x,z)=>under?lake.y-lakeDepth(x,z):lake.y-.44,
       lift:atDock()?1.2:isMachine()?1.72:.32,follow:!atDock(),freePitch:under}}};

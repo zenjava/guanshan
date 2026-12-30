@@ -29,6 +29,31 @@ body.at-lake main,body.at-lake #restore,body.at-lake #jump-note{display:none!imp
 }
 #lake-ui .lc-mode button[aria-pressed=true]{background:#c1f6e5}
 #lake-ui .lc-mode button:hover:not([aria-pressed=true]){background:#ffffff1f}
+#lake-ui .lc-court{position:absolute;top:max(117px,15vh);right:var(--edge);display:grid;gap:8px;justify-items:end}
+#lake-ui .lc-court button:first-child,#lake-ui .lc-talk-actions button:nth-child(2){background:linear-gradient(135deg,#ffeed1,#f2c070);color:#452805;border-color:#fff3ce}
+#lake-ui .lc-court button:last-child{color:var(--glint)}
+#lake-ui.lc-audience :is(.lc-gauge,.lc-mode,.lc-note,.lc-near,.lc-stick,.lc-motion){display:none!important}
+#lake-ui .lc-dialog{position:absolute;left:50%;transform:translateX(-50%);bottom:var(--base);width:min(825px,94vw);display:flex;align-items:center;justify-content:space-between;
+  border:1px solid #e5ca827a;background:linear-gradient(105deg,#06232af5,#072b33d9);padding:13px 19px;gap:16px;border-radius:18px;box-shadow:0 7px 35px #00121d55}
+#lake-ui .lc-dialog b{font:29px/1 brush,serif;color:#ffde9d;letter-spacing:.13em}
+#lake-ui .lc-dialog span{color:#b1eee3;letter-spacing:.13em;font-size:13px}
+#lake-ui .lc-dialog p{margin:6px 0 0;line-height:1.58}
+#lake-ui .lc-browse{display:flex;align-items:center;gap:9px;white-space:nowrap}
+#lake-ui .lc-browse small{font:12px system-ui;color:#cce8e3ba}
+#lake-ui .lc-browse button{padding:0;width:34px;height:34px;min-height:34px;line-height:1;color:#ffde9d;font-size:24px}
+#lake-ui .lc-talk-actions{display:flex;gap:6px;flex-shrink:0}
+#lake-ui .lc-talk-actions button{padding:8px 13px}
+@media(max-width:990px),(max-height:541px){
+ #lake-ui .lc-court{top:max(60px,env(safe-area-inset-top));gap:5px}
+ #lake-ui .lc-dialog{gap:8px;padding:9px 12px}
+ #lake-ui .lc-dialog b{font-size:23px}
+ #lake-ui .lc-talk-actions button{min-height:34px;padding:5px 9px}
+}
+@media(max-width:620px){
+ #lake-ui .lc-dialog{flex-direction:column;align-items:stretch}
+ #lake-ui .lc-talk-actions button{flex:1}
+ #lake-ui .lc-browse button:last-child{margin-left:auto}
+}
 #lake-ui .lc-note,#lake-ui .lc-near{position:absolute;left:50%;transform:translateX(-50%);border-radius:34px;background:var(--water);
  bottom:calc(var(--base) + 73px);padding:9px 18px;text-align:center;white-space:nowrap;letter-spacing:.02em}
 #lake-ui .lc-near{top:25%;bottom:auto;color:#bcffe5;background:#04222ead}

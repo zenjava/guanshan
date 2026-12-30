@@ -5,6 +5,20 @@ const {clamp}=MathUtils;
 
 export function lakeCamera(camera,lake,lakeDepth,p,vel) {
   const specimen=new Vector3(),look=new Vector3(),facing=new Vector3();
+  function audience(person,range,yaw,pitch){
+    const king=person.id==='king',near=clamp((1-range)/.47,0,1);
+    const size=king?6.73:3.18;
+    const dist=size*range*clamp(.762/camera.aspect,1,1.45);
+    const attendant=person.id==='fan'||person.id==='flute';
+    const bearing=(person.yaw||0)+(attendant?clamp(yaw,-.184,.184):clamp(yaw,-.62,.62));
+    const tilt=clamp(pitch,-.26,.35);
+    look.set(lake.x+person.x,bedY+person.face-(1-near)*(king?.876:.741),lake.z+person.z+(king?.574:.128));
+    camera.position.set(sin(bearing)*cos(tilt),sin(tilt),cos(bearing)*cos(tilt)).multiplyScalar(dist).add(look);
+    camera.position.y=clamp(camera.position.y,bedY+person.y+.48,bedY+(dist>5.1?5.88:6.27));
+    camera.up.set(0,1,0);camera.lookAt(look);
+    camera.fov=50;camera.near=.044;camera.far=250;
+    camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
+  }
   function study(size,t,schools,range,yaw,pitch){
       const distance=range*size*max(1.2,1.67/camera.aspect);
       specimen.copy(p);specimen.z+=size*.48*sin(t*.52);specimen.y+=size*.065*cos(t*.87);
@@ -55,5 +69,5 @@ export function lakeCamera(camera,lake,lakeDepth,p,vel) {
     camera.near=.044;camera.far=under?480:7200;
     camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
   }
-  return {study,follow};
+  return {study,follow,audience};
 }

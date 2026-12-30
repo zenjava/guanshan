@@ -209,6 +209,6 @@ export function createSchools(parent,journal){
     display.position.set(0,.23+.045*sin(t*2),-.5);
     display.rotation.set(.11,1.32+.42*sin(t*1.7),.06);
   }
-  return {update,showCatch,clear,study,positionStudy,print:fishPrints(mesh),get closest(){return closest},
+  return {update,showCatch,clear,study,positionStudy,show(on){fishNode.visible=on},print:fishPrints(mesh),get closest(){return closest},
     get count(){return schools.reduce((sum,s)=>sum+s.n,0)},get band(){return band}};
 }

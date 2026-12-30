@@ -3,6 +3,11 @@ import {lake} from '../../../world/water/domain/watershed.js';
 import {bedY,gateZ} from '../domain/palace.js';
 import {palaceKit} from './palace-kit.js';
 import {architecture} from './palace-architecture.js';
+import {courtFinish} from './palace-sculpt.js';
+import {dragonKing} from './palace-king.js';
+import {retinue} from './palace-retinue.js';
+import {palaceGarden} from './palace-garden.js';
+import {ornament} from './palace-ornament.js';
 
 const {cos,sin,PI}=Math,TAU=2*PI;
 const gilt=0xffcf77,antique=0xab582c,azure=0x2eb9b3,pale=0xeaffff;
@@ -42,21 +47,6 @@ function dragons({rod,stroke,disc,orb,halo}){
   }
 }
 
-function jewel({disc,orb,halo,stroke,rod}){
-  const z=-12.8,y=4.46;
-  for(let i=0;i<5;i++)disc(i%2?gilt:0x207373,0,1.27+i*.254,z,1.596-.197*i,.25);
-  for(let i=0;i<16;i++){
-    const a=TAU*i/16;
-    rod(i%2?azure:gilt,[.49*cos(a),2.23,z+.49*sin(a)],[1.032*cos(a),3.18+.27*(i%2),z+1.032*sin(a)],.243,false,true);
-  }
-  for(const r of [1.55,1.88,2.01]){
-    stroke(r<2?gilt:azure,u=>[r*cos(u*TAU),y+r*sin(u*TAU),z-.66],56,.029,true);
-  }
-  orb(pale,0,y,z,.81,.81,.81,true);
-  halo(0x40efeb,0,y,z+.78,6.84,.94);
-  halo(0xffdb87,0,y,z+.71,3.75,.65);
-}
-
 // Thin, additive cones of scattered light over the two beacons. Intensity
 // tapers at both ends and across silhouettes, including from within.
 function beams(root,time){
@@ -90,10 +80,17 @@ export function dragonPalace(scene,time){
   const root=new T.Group();
   root.name='五千米龙宫';root.position.set(lake.x,bedY,lake.z);
   const kit=palaceKit(root,time);
-  architecture(kit,root);dragons(kit);jewel(kit);kit.finish();
+  architecture(kit,root);dragons(kit);
+  const finish=courtFinish(time),king=dragonKing(root,finish,kit),court=retinue(root,finish);
+  ornament(root,finish,kit);
+  const garden=new T.Group();
+  root.add(garden);palaceGarden(garden,finish,kit);
+  kit.finish();
   beams(root,time);
-  const glow=new T.PointLight(0x41ffec,55,14,1.48);
-  glow.position.set(0,4.46,-12.04);root.add(glow);
+  const glow=new T.PointLight(0x41ffec,8,9,1.58);
+  glow.position.set(1.19,3.9,-10.84);root.add(glow);
+  const key=new T.PointLight(0xffdfaf,39,11,1.62);
+  key.position.set(-2.65,6.48,-8.89);root.add(key);
   scene.add(root);root.updateMatrixWorld(true);
   function dispose(){
     const owned=new Set();
@@ -105,5 +102,20 @@ export function dragonPalace(scene,time){
     root.removeFromParent();
     for(const item of owned)item.dispose();
   }
-  return {dispose,update(t){glow.intensity=56+8*sin(1.4*t)}};
+  return {dispose,update(t,audience){
+    const who=audience?.person.id,age=audience?t-audience.started:0;
+    const line=audience?audience.person.lines[audience.line]:'';
+    const duration=line.length*.17;
+    let speech=Math.min(1,age*6,Math.max(0,(duration-age)*4));
+    if(speech>0){
+      const syllable=age/.17,index=Math.floor(syllable);
+      for(let i=Math.max(0,index-1);i<Math.min(index+2,line.length);i++){
+        if('，。！？'.includes(line[i]))speech*=Math.min(1,Math.abs(i+.5-syllable)**2);
+      }
+    }
+    const nod=age<1.6?sin(PI*age/1.6)**2:0;
+    garden.visible=who!=='king'&&who!=='turtle'&&who!=='lady';
+    glow.intensity=7.6+1.6*sin(1.4*t);
+    king(t,who==='king'?audience:null,speech,nod);court(t,who,nod);
+  }};
 }

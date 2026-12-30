@@ -5,6 +5,67 @@ module.exports=function installPalaceChecks(){
   const result=document.createElement('div'),button=document.createElement('button');
   result.id='palace-results';result.setAttribute('aria-live','polite');
   document.body.append(result);button.textContent='验收龙宫';nav.append(button);
+  const add=(title,fn)=>{
+    const b=document.createElement('button');b.textContent=title;nav.append(b);
+    b.onclick=async()=>{
+      b.disabled=true;
+      try{
+        const w=frame.contentWindow,d=frame.contentDocument;
+        const check=(ok,msg)=>{if(!ok)throw Error(msg)};
+        const status=()=>{
+          const s=w.villageStatus().water;
+          if(s.audience)check(!d.querySelector('#lake-ui .lc-pressure').getClientRects().length,'觐见时残留线张力');
+          return s;
+        };
+        const advance=async()=>{
+          w.wakeFrames(3);
+          for(let j=0;j<2;j++)await new Promise(done=>w.requestAnimationFrame(done));
+          check(!w.sceneErrors?.length,'场景异常 '+w.sceneErrors);
+          return status();
+        };
+        const click=async id=>{
+          const el=d.querySelector('#lake-ui [data-command="'+id+'"]');
+          check(el&&el.getClientRects().length>0,'按钮不可见 '+id);
+          el.click();return advance();
+        };
+        const press=async code=>{
+          for(const type of ['keydown','keyup'])d.querySelector('canvas').dispatchEvent(
+            new w.KeyboardEvent(type,{bubbles:true,cancelable:true,code}));
+          return advance();
+        };
+        const text=await fn({click,press,check,status});
+        result.textContent=title+'通过 '+text;
+      }catch(e){result.textContent=title+'失败 '+e.message}
+      finally{b.disabled=false}
+    };
+  };
+  add('觐见特写',async({click,status,press})=>{
+    if(!status().audience)await press('Digit8');
+    const s=await click('inspect-king');
+    return s.title+' '+s.speaker+' '+s.speech;
+  });
+  add('下一位朝臣',async({click})=>(await click('next-guest')).title);
+  add('验收觐见',async({click,check,press,status})=>{
+    if(status().audience)await press('Escape');
+    let s=await press('Digit8');
+    check(s.audience==='king'&&s.under&&s.depth>4970&&s.courtCount===7,'未能落在龙王正面');
+    const line=s.speech;
+    s=await press('KeyE');
+    check(s.speech&&line!==s.speech,'没有翻到下一句');
+    if(!s.portraitClose)s=await click('inspect-king');
+    check(s.portraitClose,'近看无效');
+    const names=[s.title],ids=['turtle','lady','fan','shrimp','flute','crab','king'];
+    for(const [j,id] of ids.entries()){
+      s=j%2?await press('ArrowRight'):await click('next-guest');
+      check(s.audience===id&&s.portraitClose&&s.speech,'人物镜头异常 '+id);
+      if(id!=='king')names.push(s.title);
+    }
+    check((await click('prev-guest')).audience==='crab','向前循环异常');
+    check((await press('ArrowLeft')).audience==='flute','向前浏览异常');
+    s=await press('Escape');
+    check(!s.audience&&s.palaceLoaded&&s.mode==='dive','退回含珠殿失败');
+    return names.join(' · ')+' · 已返回'+s.palace;
+  });
   button.onclick=async()=>{
     const w=frame.contentWindow,d=frame.contentDocument;
     const state=()=>w.villageStatus().water;
