@@ -1,5 +1,5 @@
 import {navigationPanel} from '../ui/navigation-panel.js';
-import {ridge,cavern} from '../../../world/atlas/application/sites.js';
+import {ridge,cavern,sanctuaries} from '../../../world/atlas/application/sites.js';
 import {createCompass} from '../ui/compass.js';
 import {findLanding} from './compass-landing.js';
 import {lake} from '../../../world/water/domain/watershed.js';
@@ -10,6 +10,13 @@ const path={
  'fly-snow':[ridge.at(217,1654,333),ridge.at(4,1194,-412)]
 };
 const replace=hash=>history.replaceState(null,'',location.pathname+location.search+hash);
+function summitClearance(x,z){
+  for(const summit of sanctuaries){
+    const u=Math.abs(summit.u(x,z)),v=summit.v(x,z);
+    if(u<48&&v>-67&&v<47)return summit.y+(v<6?118:31);
+  }
+  return -Infinity;
+}
 export function wayfinder({camera,terrain,walker,flight,notice,visit,goSnow,goLake,goRaft,walk,clear,reset,snapshot,blocked,back}){
   const panel=navigationPanel(()=>open(),()=>{if(near==='进岩洞')enter();else if(near==='去滑雪')goSnow()});
   let former='',restore,returnHash='',near='';
@@ -27,13 +34,19 @@ export function wayfinder({camera,terrain,walker,flight,notice,visit,goSnow,goLa
     else if(path[id])fly(id);
     else visit(id,true);
   }});
-  function drop(site){
+  function drop(site,direct){
     const spot=findLanding(site,terrain,walker);
     if(!spot)return '此处太陡或被遮挡，请换个位置';
     // Only now leave the map. enterWalk also dismounts a hovering sword,
     // exits guide/portrait views and gives movement controls back to the player.
-    hide();clear();walk();
+    hide();clear();
+    if(!direct||!flight.active)walk();
     const {x,y,z,roof,name,yaw,pitch,offset}=spot;
+    if(direct){
+      replace('#person');
+      flight.flyTo(spot,summitClearance);
+      return;
+    }
     if(!walker.dropAt(x,z,y,roof,true)){
       notice('暂时无法降落，请重新选择');return;
     }

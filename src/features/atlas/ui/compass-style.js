@@ -66,7 +66,7 @@ export const compassStyle=`
 #shanhe-map .aw-scale{position:absolute;bottom:4.7%;left:4%;color:#c9d2b5;border:1px solid currentColor;border-top:none;line-height:8px;font:12px/1.1 sans-serif;padding-bottom:5px;white-space:nowrap;text-align:center;pointer-events:none;}
 #shanhe-map .aw-foot{padding-top:9px;font-size:13px;letter-spacing:.09em;color:#d0dcbf}
 #shanhe-map .aw-use,#shanhe-map .aw-intent{display:flex;align-items:center;gap:14px}
-#shanhe-map .aw-intent{gap:2px;padding:3px;border:1px solid #b9dfc264;border-radius:34px;background:#09231f91}
+#shanhe-map .aw-intent{flex-shrink:0;gap:2px;padding:3px;border:1px solid #b9dfc264;border-radius:34px;background:#09231f91}
 #shanhe-map .aw-intent button{min-height:36px;gap:6px;letter-spacing:.05em;font-size:14px;border-radius:30px;padding:0 14px;color:var(--paper)}
 #shanhe-map .aw-intent button svg{width:18px;height:18px}
 #shanhe-map .aw-intent button[aria-pressed=true]{background:#f2e4bc;color:#19352d}
@@ -96,7 +96,7 @@ body.clean #shanhe-beacons,body:not(.flying) #shanhe-beacons,body.jumping #shanh
 #shanhe-beacons i{display:flex;align-items:center;gap:7px;position:absolute;top:0;left:0;padding:5px 11px;border-radius:16px;background:linear-gradient(90deg,#122c2bae,#122c2b82);white-space:nowrap;color:#fffae9;font:13px/1.3 "PingFang SC",sans-serif;text-shadow:0 1px 3px #17302d;transition:transform .105s linear;will-change:transform}
 #shanhe-beacons i:before{content:"";width:5px;height:5px;transform:rotate(45deg);border:1px solid #ffe6a7;box-shadow:0 0 0 1px #0003;background:#ffd87578}
 #shanhe-beacons small{font-size:11px;letter-spacing:.02em;color:#f3dfb4;font-variant-numeric:tabular-nums}
-@media(max-width:1050px){
+@media(max-width:1190px){
   #shanhe-map .aw-use{flex-direction:column;gap:4px}
   #shanhe-map .aw-tip{letter-spacing:.04em;font-size:12px;max-width:16em}
   #shanhe-map .aw-intent button{padding:0 11px;min-height:33px;font-size:13px}
@@ -109,6 +109,9 @@ body.clean #shanhe-beacons,body:not(.flying) #shanhe-beacons,body.jumping #shanh
   #shanhe-map .aw-mode button{padding:0 13px;min-height:35px;font-size:13px;letter-spacing:.02em}
 }
 @media(max-width:580px){
+  #shanhe-map .aw-intent button{padding:0 9px;gap:4px}
+  #shanhe-map .aw-intent button svg{display:none}
+  #shanhe-map .aw-tip{max-width:8em;letter-spacing:0}
   #shanhe-map{--r:12px;padding-top:max(10px,env(safe-area-inset-top));padding-bottom:max(12px,env(safe-area-inset-bottom))}
   #shanhe-map .aw-title{gap:5px}
   #shanhe-map .aw-title strong{font-size:26px}

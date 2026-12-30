@@ -57,7 +57,7 @@ const extra=[
  ['sky-hunt','林间飞鸟','虚拟狩猎','观察和追踪飞过林间的家燕。'],
  ['clouds','天光与流云','天气模拟','改变风向和风速，观察云的形态和位置随时间改变。'],
  ['roof','屋顶漫步','人物漫游','在番仔楼屋面站稳，按 K 跳下或按 V 御剑。'],
- ['fly','御剑巡游','人物漫游','按 Shift 加速，V 直降或 Q 下降收剑。'],
+ ['fly','御剑巡游','人物漫游','按 Shift 加速，V 立即落地，按住 Q 下降。'],
  ['drop','选择落点','空投地图','在地图上选择屋面或任意一处地面。']
 ];
 export const scenery=extra.map(([id,title,confidence,description,eye,target,fov,source])=>({id,title,confidence,description,eye,target,fov,source}));

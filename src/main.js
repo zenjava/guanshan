@@ -658,7 +658,7 @@ function updatePlayerCamera(dt){
   handoff.restore();
   if(flight?.active){
     const before=flight.state;
-    const leaving=before.landing||before.vy<.35;
+    const leaving=!before.direct&&before.vy<.35;
     if(leaving){lastEye.copy(camera.position);lastQuat.copy(camera.quaternion);lastFov=camera.fov;}
     flight.update(dt,elapsed);
     if(!flight.active&&leaving){
@@ -932,7 +932,7 @@ async function startVillage(loading,boot,jobs){
     anchored=false;loop.reset();canvas.focus({preventScroll:true});
     notice(walker.onRoof?'已降落在屋顶 · K 跳跃 · V 起飞':delta<.6?'已落地 · 按住空格跑步':'已落在附近可站立的地面 · 偏移 '+delta.toFixed(1)+' 米');
   }});
-  flight=swordFlight({scene,walker,camera,terrain,notice,canvas,onAscend:()=>world.enter('sky')});
+  flight=swordFlight({scene,walker,camera,terrain,notice,canvas,onAscend:()=>world.enter('sky'),onLand:()=>handoff.cancel()});
   audioWorld=soundWorld({camera,walker,flight,terrain,creek});
   performance.mark('guanshan:flight');
   basketball=createBasketball({scene,camera,audio:audioWorld,enter:enterCourt,night:()=>air.uNight.value});

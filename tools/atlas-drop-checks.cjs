@@ -17,7 +17,7 @@ module.exports=function installDropChecks(){
       const open=(range=chart)=>{
         if(map.hidden)query('#atlas-open').click();
         demand(!map.hidden,'无法打开山河图');
-        demand(here('[data-intent="visit"]').getAttribute('aria-pressed')==='true','默认应为观景');
+        demand(here('[data-intent="fly"]').getAttribute('aria-pressed')==='true','默认应为御剑直达');
         here('[data-intent="drop"]').click();
         here('[data-chart="'+range+'"]').click();
         demand(here('[data-intent="drop"]').getAttribute('aria-pressed')==='true','切换地图后未保持空降');
@@ -92,4 +92,44 @@ module.exports=function installDropChecks(){
     const button=document.createElement('button');
     button.textContent=label;button.onclick=()=>check(chart);nav.append(button);
   }
+  const direct=document.createElement('button');
+  direct.textContent='验收御剑直达';nav.append(direct);
+  direct.onclick=async()=>{
+    const w=frame.contentWindow,d=w.document,map=d.querySelector('#shanhe-map');
+    const demand=(ok,msg)=>{if(!ok)throw Error(msg)};
+    const state=()=>w.villageStatus();
+    const select=(chart,id)=>{
+      if(map.hidden)d.querySelector('#atlas-open').click();
+      map.querySelector('[data-chart="'+chart+'"]').click();
+      demand(map.querySelector('[data-intent=fly]').getAttribute('aria-pressed')==='true','未默认御剑');
+      map.querySelector('.aw-pins [data-go="'+id+'"]').click();
+      demand(map.hidden&&!d.querySelector('main').inert,'地图没有收起');
+    };
+    direct.disabled=true;
+    try{
+      select('world','putuo');
+      if(state().active){
+        demand(state().flying.direct,'未进入自动飞行');
+        d.querySelector('#fly').click();
+        demand(!state().active&&!state().flying.direct,'打断失败');
+      }
+      const rows=[];
+      for(const [chart,id,label] of [['river','brook','村口石桥'],['world','wutai','五台山']]){
+        result.textContent='御剑直达中 '+label;
+        select(chart,id);
+        let ticks=0;
+        while(state().active&&ticks++<45){
+          w.wakeFrames(2);
+          await new Promise(done=>w.requestAnimationFrame(done));
+        }
+        const s=state(),p=s.character;
+        demand(!s.active&&!s.flying.direct&&s.mode===5&&w.location.hash==='#person','未收剑');
+        demand(Math.abs(p.y-s.ground)<.45&&d.querySelector('#jump-note').textContent.includes(label),'落点错误 '+label);
+        demand(!w.sceneErrors?.length,'运行错误 '+w.sceneErrors);
+        rows.push(label+' '+[p.x,p.y,p.z].map(Math.round).join(','));
+      }
+      result.textContent='御剑直达通过 · 中途收剑 · '+rows.join(' · ');
+    }catch(e){result.textContent='御剑直达失败 '+e.message}
+    finally{direct.disabled=false}
+  };
 };

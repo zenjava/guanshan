@@ -28,7 +28,7 @@
 
 [打开山河图](./index.html#atlas) · [御剑看瀑布山](./index.html#fly-falls) · [小溪入潭](./index.html#inlet) · [雪山](./index.html#fly-snow) · [地底岩洞](./index.html#cave) · [四山造像的参考资料](./docs/statue-refs.md)
 
-山河图上点地名可直接前往。切换到[人物空降](./docs/atlas-airdrop.md)，可点地标或地图上的空地。沿溪寻景可在山巅、飞瀑、石桥和青潭之间切换。进入石庙可选择金身的面容、冠面、侧面、背面、全身或莲座视角。
+[山河图](./docs/atlas-airdrop.md)默认御剑直达，点地名或圈内空地即可飞往并落地。也可切换空降或观景。沿溪寻景可在山巅、飞瀑、石桥和青潭之间切换。进入石庙可选择金身的面容、冠面、侧面、背面、全身或莲座视角。
 
 [四像对照](./index.html?portraits=1#compare) · [单独看造像的离线页](./statues.html#compare) · [100 张造像实拍](./docs/han-photo-study.md) · [可编辑的四山造像](./docs/export-statues.md) · [瀑布皮筏漂流](./docs/rafting.md)
 

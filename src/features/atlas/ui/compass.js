@@ -38,10 +38,11 @@ const panel=`
   <div class="aw-foot">
     <div class="aw-use">
       <div class="aw-intent" role="group" aria-label="前往方式">
-        <button data-intent="visit" aria-pressed="true">${eye}观景</button>
-        <button data-intent="drop" aria-pressed="false">${chute}人物空降</button>
+        <button data-intent="fly" aria-pressed="true">${sword}御剑直达</button>
+        <button data-intent="drop" aria-pressed="false">${chute}空降</button>
+        <button data-intent="visit" aria-pressed="false">${eye}观景</button>
       </div>
-      <span class="aw-tip" role="status">点选地名即可前往</span>
+      <span class="aw-tip" role="status">点选地点即可飞往</span>
     </div>
     <div class="aw-rides" role="group" aria-label="御剑俯瞰">
       <span>${sword}御剑俯瞰</span>
@@ -120,13 +121,13 @@ export function createCompass({go,drop,close,radius,rafting}){
   const modes=map.querySelectorAll('[data-chart]'),labels=flightLabels();
   const intents=map.querySelectorAll('[data-intent]'),hint=map.querySelector('.aw-tip');
   const entry=map.querySelector('.aw-entry');
-  let previous,near=false,paint=0,dropping=false,projection,press;
+  let previous,near=false,paint=0,intent='fly',projection,press;
   function updateMode(){
-    map.classList.toggle('aw-dropping',dropping);
-    for(const b of intents)b.setAttribute('aria-pressed',String(dropping===(b.dataset.intent==='drop')));
-    hint.textContent=!dropping?'点选地名即可前往':near?'点地名或地图空降':'点地名或圈内空降';
-    const action=dropping?'空降到':'前往';
-    pins.setAttribute('aria-label',dropping?'选择空降地点':'选择观景地点');
+    map.classList.toggle('aw-dropping',intent!=='visit');
+    for(const b of intents)b.setAttribute('aria-pressed',String(intent===b.dataset.intent));
+    const action=intent==='fly'?'飞往':intent==='drop'?'空降到':'前往';
+    hint.textContent=intent==='visit'?'点地名观景':(near?'点地名或地图':'点地名或圈内')+(intent==='fly'?'直达':'空降');
+    pins.setAttribute('aria-label',intent==='visit'?'选择观景地点':intent==='fly'?'选择飞行目的地':'选择空降地点');
     for(const b of pins.querySelectorAll('[data-go]'))b.title=action+b.getAttribute('aria-label');
     for(const wire of paper.querySelectorAll('[data-wire]')){
       const btn=pins.querySelector(`[data-go="${wire.dataset.wire}"]`);
@@ -161,11 +162,11 @@ export function createCompass({go,drop,close,radius,rafting}){
     if(Math.hypot(site.x,site.z)>radius){
       hint.textContent='请点圈内或地名';return;
     }
-    const error=drop(site);
+    const error=drop(site,intent==='fly');
     if(error)hint.textContent=error;
   }
   function chooseSite(id){
-    if(!dropping||id==='raft'||id.startsWith('fly-'))return go(id);
+    if(intent==='visit'||id==='raft'||id.startsWith('fly-'))return go(id);
     land(id==='cave-gate'?cavern:(near?river:scenery).find(site=>site.id===id));
   }
   map.addEventListener('pointerdown',e=>{
@@ -175,19 +176,21 @@ export function createCompass({go,drop,close,radius,rafting}){
   map.addEventListener('click',e=>{
     if(map.hidden)return;
     e.stopPropagation();
+    const start=press;press=null;
+    if(e.detail&&start&&Math.hypot(e.clientX-start.x,e.clientY-start.y)>9)return;
     const wire=e.target.closest('[data-wire]');
     if(wire)return chooseSite(wire.dataset.wire);
     const b=e.target.closest('button');
     if(!b){
-      if(!dropping||!projection||!e.target.closest('.aw-body'))return;
-      if(!press||Math.hypot(e.clientX-press.x,e.clientY-press.y)>9)return;
+      if(intent==='visit'||!projection||!e.target.closest('.aw-body'))return;
+      if(!start||Math.hypot(e.clientX-start.x,e.clientY-start.y)>9)return;
       const rect=paper.getBoundingClientRect();
       if(rect.width&&rect.height)land(projection.unproject(
         (e.clientX-rect.left)*projection.w/rect.width,
         (e.clientY-rect.top)*projection.h/rect.height));
     }
     else if(b.dataset.go)chooseSite(b.dataset.go);
-    else if(b.dataset.intent){dropping=b.dataset.intent==='drop';updateMode()}
+    else if(b.dataset.intent){intent=b.dataset.intent;updateMode()}
     else if(b.dataset.chart)choose(b.dataset.chart);
     else close();
   });
@@ -210,7 +213,7 @@ export function createCompass({go,drop,close,radius,rafting}){
   }
   function open(chart='world'){
     if(map.hidden)previous=document.activeElement;
-    labels.hide();dropping=false;press=null;map.hidden=false;choose(chart);
+    labels.hide();intent='fly';press=null;map.hidden=false;choose(chart);
     window.addEventListener('resize',onResize);
     window.addEventListener('keydown',keys,true);
     modes[near?1:0].focus({preventScroll:true});

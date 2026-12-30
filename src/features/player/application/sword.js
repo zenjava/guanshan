@@ -5,6 +5,7 @@ import {flightPanel} from '../ui/flight-panel.js';
 import {forge} from '../rendering/jian.js';
 import {climate} from '../../../world/weather/application/weather.js';
 import {propulsion,flightSpec} from '../domain/flight-dynamics.js';
+import {directFlight} from '../domain/direct-flight.js';
 import {houseRegister} from '../../../world/village/domain/house-register.js';
 import {isBrook} from '../../../world/terrain/application/valley.js';
 import {isLake,inCreek,waterHeight} from '../../../world/water/domain/watershed.js';
@@ -39,7 +40,7 @@ function heightMap(terrain){
   return top;
  };
 }
-export function swordFlight({scene,walker,camera,terrain,notice,canvas,onAscend}){
+export function swordFlight({scene,walker,camera,terrain,notice,canvas,onAscend,onLand}){
  const pos=V(),vel=V(),camAnchor=V(),camDir=V(),localWind={};
  const motor=propulsion(),forceInput={},reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
  let residual=0,simTime=0,dash=0,cameraLag=0,lookYaw=0,lookPitch=.28,rangeRate=0;
@@ -50,20 +51,21 @@ export function swordFlight({scene,walker,camera,terrain,notice,canvas,onAscend}
  };
  const deck=forge(),height=heightMap(terrain);
  scene.add(deck);deck.visible=false;
- let active=false,landing=null,heading=0,yaw=0,pitch=.28,zoom=5.53,range=5.53,bank=0,attitude=0,baseHeight=0,age=0;
- let rising=0,manualLift=false;
+ let active=false,heading=0,yaw=0,pitch=.28,zoom=5.53,range=5.53,bank=0,attitude=0,baseHeight=0,age=0;
+ let rising=0,manualLift=false,automatic=null;
  function checkLift(){
-   if(!landing&&pressed('ShiftLeft','ShiftRight')&&pressed('Space','KeyE')&&!pressed('KeyQ'))onAscend?.();
+   if(pressed('ShiftLeft','ShiftRight')&&pressed('Space','KeyE')&&!pressed('KeyQ'))onAscend?.();
  }
  const panel=flightPanel(toggle);
  const {pressed,clear,hold}=flightInput({panel,isActive:()=>active,checkLift,reset:()=>{rising=0}});
  function ui(){deck.visible=active;panel.show(active)}
  function start(){
    if(active||!walker.active)return;
+   automatic=null;
    if(walker.portrait)walker.togglePortrait(false);
    pos.copy(walker.position);
    motor.reset();simTime=residual=cameraLag=dash=0;manualLift=false;
-   landing=null;vel.set(0,0,0);age=0;bank=attitude=0;
+   vel.set(0,0,0);age=0;bank=attitude=0;
    heading=walker.heading;
    yaw=walker.viewLocked?heading:(walker.viewYaw??heading)-.48;
    pitch=.296;lookYaw=yaw;lookPitch=pitch;rangeRate=0;zoom=5.6;range=4.5;
@@ -75,27 +77,68 @@ export function swordFlight({scene,walker,camera,terrain,notice,canvas,onAscend}
    camera.fov=53;camera.updateProjectionMatrix();
    visual(0,0);
  }
- function touchDown(show=true){
-   const hit=landingSurface(pos.x,pos.z);
+ function touchDown(show=true,spot=null){
+   if(!active)return;
    const x=pos.x,z=pos.z;
-   active=false;landing=null;clear();ui();walker.setFlight(false);
-   const placed=walker.dropAt(x,z,hit.y,hit.roof,true);
-   if(!placed)walker.dropAt(x,z,hit.y,false,true);
-   walker.faceView?.(yaw,clamp(pitch,-.35,.88));
+   const hit=spot||landingSurface(x,z);
+   // Exact placement resolves the surface before releasing the flight rig.
+   // A rejected roof must never become an unsupported floor in mid-air.
+   if(!walker.dropAt(x,z,hit.y,hit.roof,true)){
+     if(!hit.roof||!walker.dropAt(x,z,walker.supportAt(x,z),false,true))return;
+     hit.roof=false;
+   }
+   active=false;automatic=null;clear();ui();onLand?.();
+   pos.copy(walker.position);vel.set(0,0,0);motor.reset();
+   residual=dash=bank=attitude=0;
+   walker.faceView?.(spot?.yaw??yaw,clamp(spot?.pitch??pitch,-.48,.88));
    canvas.focus({preventScroll:true});
    if(show)notice(hit.roof?'已在屋面收剑 · K 跳跃':'已收剑 · 空格跑步 · K 跳跃');
-   window.dispatchEvent(new CustomEvent('guanshan-land',{detail:{x,y:hit.y,z,roof:hit.roof}}));
+   window.dispatchEvent(new CustomEvent('guanshan-land',{detail:{x,y:pos.y,z,roof:hit.roof}}));
  }
- // V actively holds station while lowering. Q allows lateral steering until
- // contact. Neither path searches for another landing site or changes X/Z.
- function stop(immediate=true){
+ // V and the landing button resolve immediately. Q/B retain manual descent.
+ function stop(){touchDown(false)}
+ function flyTo(spot,clearance){
+   if(!active)start();
    if(!active)return;
-   if(immediate){touchDown(false);return;}
-   if(landing){landing=null;baseHeight=pos.y;notice('继续飞行');return;}
-   clear();landing=landingSurface(pos.x,pos.z);
-   baseHeight=landing.y;
-   vel.x=vel.z=0;
-   motor.reset();
+   clear();motor.reset();vel.set(0,0,0);
+   residual=cameraLag=bank=attitude=dash=0;manualLift=false;
+   const route=directFlight(pos,spot,(x,z)=>Math.max(height(x,z,.45),terrain.roofAt(x,z)?.y??-Infinity,clearance(x,z)));
+   automatic={route,elapsed:0};
+   heading=yaw=lookYaw=route.bearing??heading;
+   pitch=lookPitch=.38;
+   if(reduce||!route.duration)arrive(spot);
+ }
+ function arrive(spot){
+   pos.copy(spot);
+   touchDown(false,spot);
+   if(active){automatic=null;baseHeight=pos.y+1;notice('这里暂时无法落地');return}
+   const title=spot.roof?'已在屋顶收剑':'已抵达'+(spot.name||'目的地');
+   notice(title+(spot.offset>1?' · 已避开障碍，调整 '+Math.round(spot.offset)+' 米':' · 可自由行走'));
+ }
+ function navigate(dt,time){
+   const stick=walker.flightStick();
+   if(pressed('KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyE','KeyQ','KeyB','KeyZ','ShiftLeft','ShiftRight')||
+     stick&&hypot(stick.x,stick.y)>.08){
+     automatic=null;baseHeight=pos.y;vel.set(0,0,0);dash=attitude=0;
+     return false;
+   }
+   const {route}=automatic;
+   automatic.elapsed+=dt;age+=dt;
+   const f=automatic.elapsed/route.duration;
+   if(f>=1){arrive(route.to);return true}
+   const {x,y,z}=pos;
+   route.at(f,pos);
+   // Compress travel time only for the map transition. Keep animation,
+   // effects and momentum at the pilot's usual maximum speed.
+   vel.set(pos.x-x,pos.y-y,pos.z-z).multiplyScalar(1/Math.max(.001,dt)).clampLength(0,flightSpec.boost);
+   const end=route.to.yaw??heading,k=smoothstep(f,.72,1);
+   yaw=heading=route.bearing??heading;
+   yaw=heading=heading+Math.atan2(sin(end-heading),cos(end-heading))*k;
+   pitch=lerp(.38,route.to.pitch??.2,k);
+   dash=Math.sin(f*PI);
+   attitude=clamp(vel.y*.002,-.17,.18);
+   visual(dt,time);
+   return true;
  }
  function integrate(dt,t){
    age+=dt;
@@ -103,32 +146,29 @@ export function swordFlight({scene,walker,camera,terrain,notice,canvas,onAscend}
    let h=pressed('KeyD','ArrowRight')-pressed('KeyA','ArrowLeft')+(stick?.x||0);
    let f=pressed('KeyW','ArrowUp')-pressed('KeyS','ArrowDown')+(stick?.y||0);
    const lift=pressed('Space','KeyE','KeyZ')-pressed('KeyQ','KeyB');
-   const rapid=!landing&&lift!==0&&(!!pressed('KeyZ','KeyB')||!!shift);
-   rising=lift>0&&!landing?rising+dt:0;
+   const rapid=lift!==0&&(!!pressed('KeyZ','KeyB')||!!shift);
+   rising=lift>0?rising+dt:0;
    if(shift&&!lift&&hypot(h,f)<.03)f=1;
    const len=hypot(h,f);
    if(len>1){f/=len;h/=len}
    const target=(shift?flightSpec.boost:flightSpec.cruise)*smoothstep(age,0,.46);
    let vx=(sin(yaw)*f-cos(yaw)*h)*target,vz=(cos(yaw)*f+sin(yaw)*h)*target;
-   const surface=landing||landingSurface(pos.x,pos.z);
-   const descent=!!landing||lift<0;
+   const surface=landingSurface(pos.x,pos.z);
+   const descent=lift<0;
    const horizontal=hypot(vel.x,vel.z);
    const gap=Math.max(0,pos.y-surface.y);
    const low=descent?smoothstep(gap,.16,3.2):1;
-   if(landing)vx=vz=0;
-   else{
-     vx*=low;vz*=low;
-     // Vertical controls demand a velocity. Track the hold point during
-     // braking instead of accumulating unspent height while accelerating.
-     if(lift)manualLift=true;
-     if(manualLift)baseHeight=pos.y;
-     else baseHeight=Math.max(baseHeight,surface.y+.82);
-   }
+   vx*=low;vz*=low;
+   // Vertical controls demand a velocity. Track the hold point during
+   // braking instead of accumulating unspent height while accelerating.
+   if(lift)manualLift=true;
+   if(manualLift)baseHeight=pos.y;
+   else baseHeight=Math.max(baseHeight,surface.y+.82);
    // Brake to hover before the edge. Even when the user holds thrust, the
    // journey remains continuous inside the sampled relief.
    const radial=hypot(pos.x,pos.z);
    const radialRoom=terrain.radius-5-radial;
-   if(!landing&&radial>1){
+   if(radial>1){
      const outward=(vx*pos.x+vz*pos.z)/radial;
      const allowed=Math.min(Math.sqrt(2*23*Math.max(0,radialRoom)),Math.max(0,radialRoom)*.86);
      if(outward>allowed){vx-=(outward-allowed)*pos.x/radial;vz-=(outward-allowed)*pos.z/radial;}
@@ -161,11 +201,11 @@ export function swordFlight({scene,walker,camera,terrain,notice,canvas,onAscend}
      }
      if(surge&&safeSpeed<mag){vx=ux*safeSpeed;vz=uz*safeSpeed}
    }
-   const goal=landing?surface.y:Math.max(baseHeight,required);
+   const goal=Math.max(baseHeight,required);
    const diff=goal-pos.y;
    let climb=diff>=0?Math.min(62,3.08*diff,Math.sqrt((surge?25:16)*diff)):
-    -Math.min(landing?22+42*smoothstep(gap,100,420):shift?15.5:8.66,-2.83*diff,Math.sqrt(-12*diff));
-   if(lift&&!landing){
+    -Math.min(shift?15.5:8.66,-2.83*diff,Math.sqrt(-12*diff));
+   if(lift){
      const headroom=Math.max(0,Math.max(LOCAL_CEILING,surface.y+375)-pos.y);
      const up=rapid?106:lerp(9,36,smoothstep(rising,.24,3.42));
      const down=rapid?84:11;
@@ -175,10 +215,9 @@ export function swordFlight({scene,walker,camera,terrain,notice,canvas,onAscend}
      manualLift=false;
    }
    climate.windAt(pos.x,pos.y+1,pos.z,localWind);
-   Object.assign(forceInput,{vx,vz,climb,wx:localWind.x,wz:localWind.z,altitude:pos.y,boost:!!shift&&!landing,landing:!!landing,rapid,manualLift});
+   Object.assign(forceInput,{vx,vz,climb,wx:localWind.x,wz:localWind.z,altitude:pos.y,boost:!!shift,landing:false,rapid,manualLift});
    const priorX=vel.x,priorZ=vel.z,priorY=vel.y;
    const acc=motor.step(dt,vel,forceInput);
-   if(landing)vel.x=vel.z=0;
    let x=pos.x+(vel.x+priorX)*.5*dt,z=pos.z+(vel.z+priorZ)*.5*dt;
    let y=pos.y+(vel.y+priorY)*.5*dt;
    const radius=hypot(x,z);
@@ -187,7 +226,7 @@ export function swordFlight({scene,walker,camera,terrain,notice,canvas,onAscend}
      vel.x-=out*x/radius;vel.z-=out*z/radius;
      x*=(terrain.radius-1)/radius;z*=(terrain.radius-1)/radius;
    }
-   const ahead=landing||landingSurface(x,z);
+   const ahead=landingSurface(x,z);
    if(ahead.y>y+.14&&ahead.y>surface.y+.15){
      x=pos.x;z=pos.z;vel.x=vel.z=0;
      if(!descent)baseHeight=Math.max(baseHeight,ahead.y+1.6);
@@ -199,7 +238,7 @@ export function swordFlight({scene,walker,camera,terrain,notice,canvas,onAscend}
    if(walker.viewLocked)heading=yaw;
    else if(horizontal>.28&&Math.abs(f)>.04)heading=turnTo(heading,Math.atan2(vel.x,vel.z),6.17,dt);
    const side=acc.x*cos(heading)-acc.z*sin(heading),along=acc.x*sin(heading)+acc.z*cos(heading);
-   const weight=smoothstep(age,.08,.75)*(landing?0:1)*smoothstep(y-floor,0,.56);
+   const weight=smoothstep(age,.08,.75)*smoothstep(y-floor,0,.56);
    bank=damp(bank,clamp(-Math.atan2(side,9.81)*.62+.013*sin(t*1.6),-.54,.54)*weight,5.74,dt);
    attitude=damp(attitude,clamp(.019*vel.y-.0021*horizontal-.007*along,-.218,.225)*weight,5.41,dt);
    cameraLag=damp(cameraLag,clamp(.053*along,-.27,.5),4.35,dt);
@@ -207,7 +246,7 @@ export function swordFlight({scene,walker,camera,terrain,notice,canvas,onAscend}
  }
  function visual(dt,time){
    const horizontal=hypot(vel.x,vel.z),floor=landingSurface(pos.x,pos.z).y;
-   const hover=(.035*sin(time*2.32)+.012*sin(time*4.71))*smoothstep(age,.07,.72)*smoothstep(pos.y-floor,.08,.8)*(landing?0:1);
+   const hover=(.035*sin(time*2.32)+.012*sin(time*4.71))*smoothstep(age,.07,.72)*smoothstep(pos.y-floor,.08,.8);
    deck.position.copy(pos);deck.position.y+=hover;
    deck.rotation.set(-attitude,heading,bank,'YXZ');
    climate.windAt(pos.x,pos.y+1,pos.z,localWind);
@@ -249,21 +288,23 @@ export function swordFlight({scene,walker,camera,terrain,notice,canvas,onAscend}
    if(!reduce)camera.rotateZ(-bank*.067);
    camera.fov=damp(camera.fov,reduce?55:51+6*smoothstep(horizontal,0,12)+15*rush+3*dash,4.1,dt);
    const altitude=pos.y>80?'海拔 '+Math.round(pos.y+datum)+' m  ·  离地 ':'';
-   const label=altitude+Math.round(Math.max(0,pos.y-floor))+' m  ·  '+Math.round(hypot(horizontal,vel.y)*3.6)+' km/h'+(landing?'  ·  直降':dash>.44?'  ·  加速':'');
-   panel.update(label,Math.min(100,hypot(horizontal,vel.y)/flightSpec.boost*100),dash>.5);
+   const label=altitude+Math.round(Math.max(0,pos.y-floor))+' m  ·  '+Math.round(hypot(horizontal,vel.y)*3.6)+' km/h'+(dash>.44?'  ·  加速':'');
+   panel.update(automatic?'御剑直达 · '+(automatic.route.to.name||'目的地'):label,
+     automatic?100*automatic.elapsed/automatic.route.duration:Math.min(100,hypot(horizontal,vel.y)/flightSpec.boost*100),dash>.5);
  }
  function update(dt,t){
+   if(automatic&&navigate(dt,t))return;
    residual+=dt;
    const h=1/120;
    while(active&&residual+1e-9>=h){residual-=h;simTime+=h;integrate(h,simTime);}
    if(active)visual(dt,t);
  }
- function toggle(){if(active)stop(false);else start()}
+ function toggle(){if(active)touchDown();else start()}
  // A strike interrupts propulsion at the current height. Never run the
  // regular landing search or reset the visitor's position on this path.
  function interrupt(){
    const drift=vel.clone();
-   active=false;landing=null;clear();ui();
+   automatic=null;active=false;clear();ui();
    walker.setFlight(false);
    return drift;
  }
@@ -276,11 +317,12 @@ export function swordFlight({scene,walker,camera,terrain,notice,canvas,onAscend}
    return (time,rejoin)=>{
      clear();walker.setFlight(true);active=true;ui();
      if(rejoin){
+       automatic=null;
        // Free descent can finish kilometres from takeoff. Accept the
        // pilot's current momentum only, never the suspended launch speed.
        pos.copy(rejoin.position);
        vel.set(0,0,0);motor.reset();residual=dash=cameraLag=rangeRate=0;
-       landing=null;baseHeight=pos.y;bank=attitude=0;age=1;
+       baseHeight=pos.y;bank=attitude=0;age=1;
        heading=rejoin.heading;yaw=lookYaw=rejoin.yaw;pitch=lookPitch=clamp(rejoin.pitch,-.48,1.36);
        range=zoom=clamp(5.05*rejoin.zoom,2.57,16);
        camAnchor.copy(pos);camAnchor.y+=1.07;
@@ -296,5 +338,5 @@ export function swordFlight({scene,walker,camera,terrain,notice,canvas,onAscend}
      camera.fov=rejoin?.fov??fov;visual(0,time);camera.updateProjectionMatrix();
    };
  }
- return {interrupt,suspendForArena,clear,get model(){return deck},align(){if(active&&walker.viewLocked){yaw=heading;lookYaw=yaw}},get active(){return active},get speed(){return active?vel.length():0},get state(){return {x:pos.x,y:pos.y,z:pos.z,vy:vel.y,speed:vel.length(),heading,yaw,bank,dash,landing:!!landing,age}},start,stop,toggle,update,turn(dx,dy){yaw-=dx*.0056;pitch=clamp(pitch+dy*.004,-.48,1.36)},zoom(k){zoom=clamp(zoom*k,2.57,16)}};
+ return {flyTo,interrupt,suspendForArena,clear,get model(){return deck},align(){if(active&&walker.viewLocked){yaw=heading;lookYaw=yaw}},get active(){return active},get speed(){return active?vel.length():0},get state(){return {x:pos.x,y:pos.y,z:pos.z,vy:vel.y,speed:vel.length(),heading,yaw,bank,dash,landing:false,direct:!!automatic,age}},start,stop,toggle,update,turn(dx,dy){yaw-=dx*.0056;pitch=clamp(pitch+dy*.004,-.48,1.36)},zoom(k){zoom=clamp(zoom*k,2.57,16)}};
 }
