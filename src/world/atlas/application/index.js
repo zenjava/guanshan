@@ -171,7 +171,7 @@ export async function makeAtlas(scene,terrain,step,samples,survey){
     for(const s of courts)s.update(view,frustum);
   }
   scene.userData.prepareAtlas=update;
-  return {world,tiles,update,preparePlants,status(){
+  return {world,tiles,mountains:[rapids.mountain,...tiles.map(tile=>tile.mountain)],update,preparePlants,status(){
     qa??=upstream(terrain);
     return {water:qa,survey:ski.survey(terrain.ground),sites:districts.map(p=>({id:p.id,x:p.x,z:p.z,sea:terrain.ground(p.x,p.z)+datum,
       entry:terrain.ground(p.arrival[0],p.arrival[2]),blocked:terrain.isBlocked(p.arrival[0],p.arrival[2])})),

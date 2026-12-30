@@ -1,3 +1,4 @@
+import {staticInstances} from '../../../engine/rendering/static-instances.js';
 import {recordPlant,specimen} from '../../../features/gallery/domain/catalogue.js';
 import * as T from 'three';
 import {protectRideView} from '../../../features/rides/rendering/rides-view.js';
@@ -567,7 +568,7 @@ export function updateBlades(camera,height){
  const scale=height*camera.projectionMatrix.elements[5]*.5;
  for(const update of partLODs)update(camera,scale);
  for(const crown of crowns){
-   const {m,bounds,length,levels}=crown;
+   const {meshes,bounds,length,levels}=crown;
    const pixels=camera.isOrthographicCamera?scale*length:
       scale*length/Math.max(.05,bounds.distanceToPoint(camera.position));
    let k=crown.level;
@@ -575,7 +576,10 @@ export function updateBlades(camera,height){
    if(k===1&&pixels>6.25)k=0;
    if(k===0&&pixels<5.25)k=1;
    if(k===1&&pixels<2.25)k=2;
-   if(k!==crown.level){crown.level=k;m.geometry=levels[k]}
+   if(k!==crown.level){
+     crown.level=k;
+     for(const mesh of meshes)mesh.geometry=levels[k];
+   }
  }
 }
 function canopy(species,records,root,h){
@@ -592,8 +596,26 @@ function canopy(species,records,root,h){
  let length=0;
  for(const [mat] of records)length=Math.max(length,mat.getMaxScaleOnAxis());
  const bounds=mesh.boundingSphere.clone();bounds.radius+=.78;
- crowns.push({m:mesh,levels,level:0,bounds,length});
- return mesh;
+ // The entire hedge still selects a single LOD from its original sphere.
+ // Only the rigid attachment points are partitioned. Enlarge each cell for
+ // wind displacement so the shadow camera never drops a moving leaf.
+ let meshes=[mesh];
+ if(species==='tieguanyin'){
+   meshes=staticInstances(records,g,m,2);
+   scene.remove(mesh);
+   for(const cell of meshes){
+     cell.name=mesh.name;
+     cell.castShadow=mesh.castShadow;
+     cell.receiveShadow=mesh.receiveShadow;
+     cell.customDepthMaterial=mesh.customDepthMaterial;
+     cell.computeBoundingSphere();
+     cell.boundingSphere.radius+=.78;
+     scene.add(cell);
+   }
+   mesh.dispose();
+ }
+ crowns.push({meshes,levels,level:0,bounds,length});
+ return meshes[0];
 }
 
 

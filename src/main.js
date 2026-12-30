@@ -1,3 +1,4 @@
+import {villageVisibility} from './world/graphics/village-visibility.js';
 import {bindVillageKeys,bindVillagePointer} from './app/input/village-input.js';
 import {createGestures} from './engine/runtime/gestures.js';
 import {createTimeline} from './engine/core/timeline.js';
@@ -55,7 +56,7 @@ const camera = new T.PerspectiveCamera(39, 1, 0.055, 7200),
   clamp = T.MathUtils.clamp;
 const handoff=cameraHandoff(camera);
 const lens=inspector(camera,canvas,(u,v)=>render.pick(u,v));
-let gallery,guide,equipment,wildlife,plantTick,loot,duel,hosts,drawShadows,drawArena,drawRide,basketball,starOrigin,starReturn;
+let drawVillageScene,gallery,guide,equipment,wildlife,plantTick,loot,duel,hosts,drawShadows,drawArena,drawRide,basketball,starOrigin,starReturn;
 let fireworks,danger,rides,journey,activities,battleSkills,atlas,journeys;
 let world,court;
 const gated=()=>activities?.active||journeys?.active||world?.occupied||danger?.active||picker?.active||dialog.open||!$('#light').hidden;
@@ -724,7 +725,7 @@ function drawVillage(dt){
     performance.mark('guanshan:draw');
   }
   if(rides.active)drawRide(rides.shadowGroup,elapsed,localShadow,rides.shadowRadius);
-  else drawShadows(duel.active?drawArena:render,walker.position,elapsed,localShadow);
+  else drawShadows(duel.active?drawArena:drawVillageScene,walker.position,elapsed,localShadow);
   world.afterDraw();
 }
 const huntButton=$('#hunt-guide');
@@ -917,6 +918,8 @@ async function startVillage(loading,boot,jobs){
   const landscape=await buildLandscape({boot,renderer,camera,sun,hemi,jobs,danger:()=>danger});
   ({changeSky,terrain,atlas,plantTick,spring}=landscape);
   drawShadows=shadowRegion(scene,renderer,sun);
+  const visibility=villageVisibility(scene,atlas.mountains);
+  drawVillageScene=()=>render(camera,scene,visibility);
   const ridge=arenaRidge(scene,terrain,sun);
   const cover=arenaCover(scene);
   const drawField=()=>cover(camera,render);

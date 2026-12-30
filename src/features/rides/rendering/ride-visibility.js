@@ -1,58 +1,6 @@
-import {Box3,BufferGeometry,Frustum,Matrix4} from 'three';
+import {fixedBatch,stride} from '../../../engine/rendering/indexed-visibility.js';
+import {Frustum,Matrix4} from 'three';
 import {arenaTerrain} from '../../arena/rendering/arena-terrain.js';
-
-// The village was merged by material for fast draws, so the bounds of a
-// single leaf batch cover entire hillsides. Split only the draw ranges, not
-// the source buffers, triangle order, wind shaders or physics geometry.
-const stride=3*512;
-function fixedBatch(mesh,padding){
-  const source=mesh.geometry,p=source.attributes.position,ix=source.index;
-  const data=p.array,indices=ix.array,view=new BufferGeometry();
-  const pv=p.version,iv=ix.version,material=mesh.material;
-  const matrix=mesh.matrixWorld.clone(),blocks=[],runs=[];
-  for(const [id,a] of Object.entries(source.attributes))view.setAttribute(id,a);
-  view.setIndex(ix);
-  source.boundingSphere||source.computeBoundingSphere();
-  view.boundingSphere=source.boundingSphere;
-  let start=0;
-  function prepare(){
-    // Spread preprocessing across ride frames. Until ready, draw the
-    // original mesh. Never delay the first frame to scan village geometry.
-    const stop=Math.min(start+stride*48,indices.length);
-    for(;start<stop;start+=stride){
-      const end=Math.min(start+stride,indices.length);
-      const bounds=new Box3(),{min,max}=bounds;
-      for(let i=start;i<end;i++){
-        const j=3*indices[i],x=data[j],y=data[j+1],z=data[j+2];
-        if(x<min.x)min.x=x;if(y<min.y)min.y=y;if(z<min.z)min.z=z;
-        if(x>max.x)max.x=x;if(y>max.y)max.y=y;if(z>max.z)max.z=z;
-      }
-      blocks.push({start,end,bounds:bounds.applyMatrix4(matrix).expandByScalar(padding)});
-    }
-    return start>=indices.length;
-  }
-  function select(frustum){
-    if(!mesh.visible||mesh.material!==material||mesh.geometry!==source||
-       source.attributes.position!==p||source.index!==ix||p.version!==pv||ix.version!==iv||
-       !mesh.matrixWorld.equals(matrix)||source.groups.length||source.drawRange.start||
-       source.drawRange.count<indices.length)return false;
-    let last,total=0;
-    const groups=view.groups;
-    groups.length=0;
-    for(const b of blocks){
-      if(!frustum.intersectsBox(b.bounds))continue;
-      if(!last||b.start-last.start-last.count>stride*3){
-        last=runs[groups.length]??={materialIndex:0};
-        last.start=b.start;last.count=0;groups.push(last);
-      }
-      total+=b.end-last.start-last.count;
-      last.count=b.end-last.start;
-    }
-    // Prefer one draw when the cost of splitting exceeds the discarded work.
-    return total+stride*3*groups.length<indices.length;
-  }
-  return {mesh,source,material,prepare,select,view,surfaces:[material]};
-}
 
 export function rideVisibility(scene){
   const hills=scene.getObjectByName('真实高程 · 观山村山脊与林地');

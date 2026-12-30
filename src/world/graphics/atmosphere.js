@@ -95,7 +95,7 @@ export function atmosphere(renderer, camera, scene, lamp, closeFocus) {
     return new T.Vector3(u*2-1,1-v*2,2*depth-1).applyMatrix4(clipToWorld);
   }
   let flower;
-  const draw=(view=camera,source=scene) => {
+  const draw=(view=camera,source=scene,visibility) => {
     const { width, height } = renderer.domElement;
     target.setSize(width, height);
     material.uniforms.px.value.set(1 / width, 1 / height);
@@ -103,7 +103,10 @@ export function atmosphere(renderer, camera, scene, lamp, closeFocus) {
     prepareWater(renderer,view,source);
     renderer.setRenderTarget(target);
     material.uniforms.inv.value=view.projectionMatrixInverse;
-    renderer.render(source,view);
+    // Water renders its own reflected view first. A main-camera selection
+    // must never leak into that pass, the map or a secondary scene.
+    if(visibility)visibility.draw(renderer,source,view);
+    else renderer.render(source,view);
     if(stair)resolve.material=source===scene?stair(view):material;
     const focus=view.userData.snowFocus||view.userData.sprigFocus||(source===scene&&view===camera&&closeFocus?.());
     if(focus&&(view.userData.snowFocus||focus<1.3)){
