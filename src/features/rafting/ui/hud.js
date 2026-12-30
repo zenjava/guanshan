@@ -169,5 +169,5 @@ export function makeHUD(command,input){
     line.style.transform='scaleX('+r.progress+')';
     button('sound').setAttribute('aria-pressed',String(!muted));
   }
-  return {ui,setMode,press,update};
+  return {show(on){ui.hidden=!on},setMode,press,update};
 }

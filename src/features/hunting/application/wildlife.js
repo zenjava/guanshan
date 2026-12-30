@@ -3,7 +3,7 @@
 import * as T from 'three';
 import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js';
 import { createHarvest } from './wildlife-harvest.js';
-import { fieldDetail } from './wildlife-field.js';
+import { fieldDetail } from '../rendering/wildlife-field.js';
 import { makeAnimal } from '../rendering/wildlife-mesh.js';
 import { scene as village } from '../../../world/graphics/model.js';
 import { plant, finishPlanting } from '../../../world/flora/rendering/understory.js';

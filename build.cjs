@@ -29,7 +29,14 @@ const config = {
   write: false,
   target: 'es2020',
 };
-const code = require('./tools/technical-layers.cjs').buildChecked(require('esbuild'), config).text;
+const {buildChecked,checkController}=require('./tools/technical-layers.cjs');
+for(const file of fs.readdirSync('src/features',{recursive:true})){
+  if(file.endsWith('.js') && /[\\/]application[\\/]/.test(file)){
+    const path='src/features/'+file;
+    checkController(path,read(path));
+  }
+}
+const code = buildChecked(require('esbuild'), config).text;
 const intro = require('./intro/build.cjs')();
 const template = read('page.html')
   .replace('<!-- VILLAGE_INTRO -->',()=>intro)

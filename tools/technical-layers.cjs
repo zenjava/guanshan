@@ -19,6 +19,13 @@ function layer(file) {
   return group;
 }
 
+// Source-level check complements the import graph for browser globals.
+function checkController(path,source) {
+  if (!/^src\/features\/[^/]+\/application\//.test(normalize(path))) return;
+  if (/\bdocument\s*(?:\?\.|\.|\[)|\.querySelector(?:All)?\s*\(|\.(?:innerHTML|textContent|hidden)\s*=(?!=)/.test(source))
+    throw Error('玩法控制器直接操作 DOM，请移至 ui 或 input 目录 '+path);
+}
+
 function checkLayers(inputs) {
   const graph = new Map(), violations = [];
   for (const [source, {imports}] of Object.entries(inputs)) {
@@ -85,4 +92,4 @@ function buildChecked(esbuild, options) {
   checkLayers(metafile.inputs);
   return outputFiles[0];
 }
-module.exports = {checkLayers, buildChecked};
+module.exports = {checkLayers, checkController, buildChecked};

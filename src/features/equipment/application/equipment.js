@@ -20,7 +20,6 @@ const ammoBox = () =>
       .map(([k, x]) => [k, x.capacity]),
   );
 const ignored = 'input,select,textarea,[contenteditable=true]';
-const modal = 'dialog[open],#light:not([hidden]),#jump-map:not([hidden]),#climate:not([hidden]),main[inert]';
 
 // Geometry, input and depth tests belong to a single visitor. The scenery stays
 // untouched. The wildlife controller owns animal movement and all hit decisions.
@@ -88,8 +87,7 @@ export function createEquipment({
     !walker.active ||
     walker.flying ||
     flight?.active ||
-    document.hidden ||
-    document.body.classList.contains('clean') ||
+    ui.suppressed() ||
     !!duel?.frozen ||
     !!blocked?.();
   const sync = () => ui.display(kind, ammo, score = wildlife?.score ?? score, form);
@@ -99,11 +97,10 @@ export function createEquipment({
     if (e.cancelable) e.preventDefault();
   };
   const cursor = (on) => {
-    ui.fire.dataset.wait = String(on);
+    ui.wait(on);
   };
   function note(text, duration = 1.32) {
-    ui.feedback.textContent = text;
-    ui.feedback.hidden = false;
+    ui.message(text);
     feedback = duration;
   }
   function aim(on = true) {
@@ -143,14 +140,12 @@ export function createEquipment({
       relockOnClose = !!duel?.active && look.locked();
       look.release();
       aim(false);
-      ui.feedback.hidden = true;
+      ui.message();
     }
     open = on;
     ui.panel(on);
     if (on) {
-      const selected = ui.cards.find((c) => c.dataset.gear === kind) || ui.cards[0];
-      if (ui.pouch.matches(':focus-within') || document.activeElement === canvas)
-        selected.focus({ preventScroll: true });
+      ui.focusCard(kind,canvas);
     } else {
       beforePanel = null;
       if (!isBusy()) {
@@ -168,8 +163,8 @@ export function createEquipment({
     if (open) panel(false);
     aim(false);
     left = right = null;
-    ui.impact.setAttribute('hidden', '');
-    ui.feedback.hidden = true;
+    ui.showHit(false);
+    ui.message();
     feedback = impact = 0;
     cancelContact();
     fx.reset();
@@ -235,12 +230,12 @@ export function createEquipment({
     if (result.duel && result.hit) {
       note(result.name + (result.hp > 0 ? ' · 剩余 ' + result.hp : ' · 已淘汰'), 0.82);
       impact = 0.2;
-      ui.impact.removeAttribute('hidden');
+      ui.showHit(true);
     } else if (result.hit) {
       score = result.score ?? score + 1;
       note('击中' + (result.name || '目标') + ' · 走近拾取', 1.85);
       impact = 0.29;
-      ui.impact.removeAttribute('hidden');
+      ui.showHit(true);
     } else if (result.protected) {
       note('仅供观赏 · ' + (result.name || '村中动物'));
     } else if (weapon === 'knife') {
@@ -347,17 +342,17 @@ export function createEquipment({
     }
     pending = true;
   }
-  ui.root.querySelector('#gear-traditional').onclick = () => cabinet.open(selectedId());
+  ui.traditional.onclick = () => cabinet.open(selectedId());
   ui.toggle.onclick = () => panel(!open);
   ui.close.onclick = () => panel(false);
   ui.stow.onclick = () => equip('none');
   ui.hunt.onclick = beginHunt;
-  ui.root.querySelector('#gear-birds').onclick = () => {
+  ui.birds.onclick = () => {
     if (duel?.active) return;
     cancel();
     goBirds();
   };
-  ui.root.querySelector('#gear-arena').onclick = () => {
+  ui.arena.onclick = () => {
     if (duel?.active) return;
     const origin = beforePanel;
     cancel();
@@ -447,7 +442,7 @@ export function createEquipment({
     window,
     'keydown',
     (e) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || e.target?.closest?.(ignored) || document.querySelector(modal))
+      if (e.ctrlKey || e.metaKey || e.altKey || e.target?.closest?.(ignored) || ui.modalOpen())
         return;
       const c = e.code;
       if (c === 'KeyG' && !e.repeat && !flight?.active) {
@@ -652,7 +647,7 @@ export function createEquipment({
     if (suspend !== suspended) {
       suspended = suspend;
       if (suspend) cancel();
-      ui.root.hidden = suspend;
+      ui.show(!suspend);
     }
     grip.visible = !!walker.active && !flight?.active && !walker.flying && kind !== 'none';
     if (cooldown > 0) {
@@ -685,8 +680,8 @@ export function createEquipment({
     }
     if (kind === 'sword') blade.userData.flutter(performance.now() * 0.001, walker.velocity.length(), 0.1);
     if (kind === 'bow') gear.bow.userData.update(walker.draw, ammo.bow > 0 && cooldown < 0.4);
-    if (impact > 0 && (impact -= dt) <= 0) ui.impact.setAttribute('hidden', '');
-    if (feedback > 0 && (feedback -= dt) <= 0) ui.feedback.hidden = true;
+    if (impact > 0 && (impact -= dt) <= 0) ui.showHit(false);
+    if (feedback > 0 && (feedback -= dt) <= 0) ui.message();
   }
   function dispose() {
     cancel();

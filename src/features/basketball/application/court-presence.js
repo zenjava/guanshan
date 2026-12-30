@@ -1,14 +1,13 @@
-import {Vector3} from 'three';
 import {courtLayout, courtToWorld, worldToCourt} from '../domain/court-layout.js';
 
 // The invitation uses local court coordinates, not the player's heading.
-export function createCourtPresence(button, basketball, walker, flight, blocked) {
-  const local = new Vector3();
+export function createCourtPresence(invite, basketball, walker, flight, blocked) {
+  const local = worldToCourt(walker.position);
   let near = false;
   function show(on) {
     if (near === on) return;
     near = on;
-    button.hidden = !on;
+    invite(on);
     basketball.near = on;
   }
   function update() {

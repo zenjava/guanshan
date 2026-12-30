@@ -1,3 +1,4 @@
+import {framePathChecks} from './frame-path.browser.js';
 import {portChecks} from './ports.browser.js';
 import {technicalChecks} from './technical-layers.browser.js';
 import {worldChecks} from './world-modes.browser.js';
@@ -53,6 +54,7 @@ function fixture() {
 }
 
 const cases = {
+  ...framePathChecks(equal),
   ...portChecks(equal),
   ...technicalChecks(equal),
   ...worldChecks(equal),

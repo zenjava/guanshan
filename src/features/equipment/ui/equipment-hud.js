@@ -191,6 +191,7 @@ export const arsenal = {
   sniper: { slot: 4, name: '狙击枪', action: '开火', delay: 0.98, capacity: 6, unit: '发' },
   sword:{slot:5,name:'仙剑',action:'横斩',delay:.55},
 };
+const modal = 'dialog[open],#light:not([hidden]),#jump-map:not([hidden]),#climate:not([hidden]),main[inert]';
 export function makeHud() {
   const root = document.createElement('section');
   root.id = 'gear';
@@ -274,13 +275,30 @@ export function makeHud() {
     hunt: $('#gear-hunt'),
     fire: $('#gear-fire'),
     aim: $('#gear-aim'),
+    traditional: $('#gear-traditional'),
+    birds: $('#gear-birds'),
+    arena: $('#gear-arena'),
+    show(on){root.hidden=!on},
+    message(text){
+      if(text!=null)ui.feedback.textContent=text;
+      ui.feedback.hidden=text==null;
+    },
+    showHit(on){ui.impact.toggleAttribute('hidden',!on)},
+    wait(on){
+      if(ui.fire.dataset.wait!==String(on))ui.fire.dataset.wait=String(on);
+    },
+    focusCard(kind,canvas){
+      if(!ownsFocus(canvas))return;
+      const card=ui.cards.find(c=>c.dataset.gear===kind)||ui.cards[0];
+      card.focus({preventScroll:true});
+    },
     feedback: $('#gear-feedback'),
     impact: $('#gear-impact'),
   };
   function display(kind, ammo, score, form = null) {
     const x = form || arsenal[kind],
       label = x?.name ?? '装备';
-    const entry = $('#gear-traditional');
+    const entry = ui.traditional;
     entry.setAttribute('aria-pressed',String(!!form));
     if (ui.toggle.dataset.kind !== kind || ui.toggle.dataset.form !== (form?.id || '')) {
       ui.toggle.dataset.form = form?.id || '';
@@ -333,5 +351,8 @@ export function makeHud() {
     const text=(Math.tan(Math.PI*62/360)/Math.tan(Math.PI*fov/360)).toFixed(1)+'×';
     if(text!==zoomOutput.textContent)zoomOutput.textContent=text;
   }
-  return Object.assign(ui, {display,reticle,panel,scale,zoomBtns:[...root.querySelectorAll('#gear-scale button:not(#scope-rate)')]});
+  const suppressed=()=>document.hidden||document.body.classList.contains('clean');
+  const ownsFocus=canvas=>ui.pouch.matches(':focus-within')||document.activeElement===canvas;
+  const modalOpen=()=>!!document.querySelector(modal);
+  return Object.assign(ui, {suppressed,ownsFocus,modalOpen,display,reticle,panel,scale,zoomBtns:[...root.querySelectorAll('#gear-scale button:not(#scope-rate)')]});
 }

@@ -4,6 +4,10 @@ export const scene = new T.Scene(),
   pi = Math.PI,
   tau = 2 * pi,
   sides = [-1, 1];
+// The village uses a fixed world origin. Keep Three's normal descendant
+// traversal, but avoid forcing every static batch dirty on every draw.
+scene.updateMatrix();
+scene.matrixAutoUpdate=false;
 let seed = 6491;
 export const rnd = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296,
   pick = (a) => a[Math.floor(rnd() * a.length)],

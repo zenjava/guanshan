@@ -1,4 +1,5 @@
-import { makeSkillPicker, sigil } from '../ui/skill-picker.js';
+import {createSpellDock} from '../ui/spell-dock.js';
+import { makeSkillPicker } from '../ui/skill-picker.js';
 import { currentSkySkill, skyRemaining, tickSkySkills, readSkySkills, PALM_ARTS } from '../storage/sky-skills.js';
 import { createOutdoorSkills } from './outdoor-skills.js';
 
@@ -10,22 +11,12 @@ const separateClock=new Set(['lake','deep','ski','lookout','court','cave','raft'
 export function createBattleSkills({scene,camera,canvas,walker,terrain,wildlife,birds,
   equipment,notice,session}){
   const {getMode,getStage,timers}=session;
-  const dock=document.createElement('div');
-  dock.id='spell-dock';dock.hidden=true;
-  dock.innerHTML='<button data-skill-open aria-keyshortcuts="O" title="选择技能 (O)">技能 <kbd>O</kbd></button>'+
-    '<button data-skill-cast aria-keyshortcuts="Y" hidden><i></i><span></span><kbd>Y</kbd></button>';
-  const [choose,trigger]=dock.children;
-  const feedback=document.createElement('span');
-  feedback.className='sp-feedback';feedback.hidden=true;
-  feedback.setAttribute('role','status');
-  dock.append(feedback);
-  const gearDock=document.getElementById('gear-dock');
   const picker=makeSkillPicker(restore,castBlade);
-  let from='',outdoor,lastMode='',shown='',countdown='',timer=0,feedbackTime=0;
+  let from='',outdoor,lastMode='',timer=0,feedbackTime=0;
   function announce(msg){
     if(session.hint(msg))return;
     if(lastMode!=='hunt')return notice(msg);
-    feedback.textContent=msg;feedback.hidden=false;feedbackTime=1.4;
+    dock.announce(msg);feedbackTime=1.4;
   }
   function restore(){
     const mode=from;
@@ -69,9 +60,7 @@ export function createBattleSkills({scene,camera,canvas,walker,terrain,wildlife,
     launch(mode);
     draw(mode);
   }
-  document.addEventListener('guanshan-select-skill',open);
-  choose.onclick=open;
-  trigger.onclick=cast;
+  const dock=createSpellDock(open,cast);
   function key(e){
     if(picker.visible){
       e.stopImmediatePropagation();
@@ -93,42 +82,14 @@ export function createBattleSkills({scene,camera,canvas,walker,terrain,wildlife,
   }
   function draw(mode){
     timer=.1;
-    if(!canCast(mode)){
-      if(!dock.hidden)dock.hidden=true;
-      return;
-    }
-    const where=mounted.has(mode)?'ride':mode;
-    if(dock.dataset.where!==where){
-      dock.dataset.where=where;
-      (where==='hunt'?gearDock:document.body).append(dock);
-    }
-    if(dock.hidden)dock.hidden=false;
+    if(!canCast(mode))return dock.draw('');
     const skill=currentSkySkill();
-    if(!skill){
-      if(shown){trigger.hidden=true;shown=countdown=''}
-      return;
-    }
-    if(shown!==skill.id){
-      shown=skill.id;countdown='';
-      trigger.style.setProperty('--gem',skill.color);
-      trigger.firstElementChild.innerHTML=sigil(skill.id);
-      trigger.hidden=false;
-    }
-    const t=skyRemaining(skill.id);
-    const label=t>0?Math.max(.1,t).toFixed(1)+' 秒':skill.name;
-    if(countdown!==label){
-      countdown=label;
-      trigger.querySelector('span').textContent=label;
-      trigger.setAttribute('aria-disabled',String(t>0));
-      trigger.disabled=t>0;
-      trigger.setAttribute('aria-label','施放'+skill.name+(t>0?'，冷却剩余 '+label:''));
-      trigger.title=t>0?skill.name+'冷却中 · '+label:'施放'+skill.name+' (Y)';
-    }
+    dock.draw(mounted.has(mode)?'ride':mode,skill,skill?skyRemaining(skill.id):0);
   }
   function switchStage(mode){
     if(mode!==lastMode){
       outdoor?.clear();outdoor=null;
-      feedback.hidden=true;feedbackTime=0;
+      dock.clear();feedbackTime=0;
       lastMode=mode;timer=0;
     }
   }
@@ -138,7 +99,7 @@ export function createBattleSkills({scene,camera,canvas,walker,terrain,wildlife,
     if(mode&&!picker.visible&&dt>0){
       tickSkySkills(dt);
       if(separateClock.has(mode))timers.tick(dt);
-      if(feedbackTime>0&&(feedbackTime-=dt)<=0)feedback.hidden=true;
+      if(feedbackTime>0&&(feedbackTime-=dt)<=0)dock.clear();
       outdoor?.update(dt,mode);
     }
     if(timer<=0)draw(mode);

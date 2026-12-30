@@ -1,13 +1,13 @@
 import * as C from 'cannon-es';
-import * as T from 'three';
-import {tiles} from '../../../world/graphics/surfaces.js';
+import {leafInstances} from '../rendering/leaf-instances.js';
+import {LeafBroadphase} from './leaf-broadphase.js';
 import {climate} from '../../../world/weather/application/weather.js';
 
 // World coordinates are metres and y is up. The leaf masses are a visual calibration,
 // since species-specific dry mass and local wind measurements aren't available.
 export function createRigidWorld({scene,ground,stairPoint,walker}){
  const world=new C.World({gravity:new C.Vec3(0,-9.81,0),allowSleep:true});
- world.broadphase=new C.SAPBroadphase(world);world.broadphase.axisIndex=0;
+ world.broadphase=new LeafBroadphase(world);world.broadphase.axisIndex=0;
  world.solver.iterations=6;
  world.defaultContactMaterial.friction=.71;
  world.defaultContactMaterial.restitution=.038;
@@ -56,16 +56,10 @@ export function createRigidWorld({scene,ground,stairPoint,walker}){
  const player=new C.Body({mass:0,type:C.Body.KINEMATIC,collisionFilterGroup:4,collisionFilterMask:2});
  for(let y of [.235,.69,1.137,1.498])player.addShape(new C.Sphere(.231),V(0,y,0));
  player.position.set(0,-50,0);world.addBody(player);
- const geo=new T.SphereGeometry(1,7,4),uv=geo.getAttribute('uv');
- for(let i=0;i<uv.count;i++)uv.setXY(i,.22+uv.getX(i)*.08,.58+.342*uv.getY(i));
- const material=new T.MeshStandardMaterial({color:new T.Color(2.62,1.47,1.19),map:tiles['sapling-leaves'],roughness:.78});
- const count=34;
- const group=new T.InstancedMesh(geo,material,count);group.frustumCulled=false;group.castShadow=group.receiveShadow=true;
- group.name='风中的落叶';scene.add(group);
+ const count=34,drawLeaves=leafInstances(scene,count);
  const sources=[[4.23,8.28,-11.69],[13.08,7.951,-5.106],[15.11,4.26,7.456],[-16.084,1.608,7.56],[17.727,3.51,10.71],[-18.191,3.239,10.771],[9.472,5.19,14.455]];
  const entries=[];
- const temp=new T.Matrix4(),axis=new T.Vector3(),quat=new T.Quaternion(),pos=new T.Vector3();
- const relative=V(0,0,0),wind={},lift=V(0,0,0);
+ const relative=V(0,0,0),wind={},up=V(0,1,0),lift=V(0,0,0);
  const init=(b,i)=>{
     const q=sources[i%sources.length];
     b.position.set(q[0]+(rnd()-.5)*1.62,q[1]+rnd()*1.27,q[2]+(rnd()-.5)*1.74);
@@ -79,8 +73,6 @@ export function createRigidWorld({scene,ground,stairPoint,walker}){
      angularDamping:.636,sleepSpeedLimit:.046,sleepTimeLimit:1.15,collisionFilterGroup:2,collisionFilterMask:5});
    b.position.y=-60;
    const data={b,dim,age:-k*.835,life:21+19*rnd(),active:false};
-   group.setColorAt(k,new T.Color([0x969236,0xe9a437,0xd0b341,0xc87333,0xefbb54,0xaebb54][k%6]));
-   group.setMatrixAt(k,temp.makeScale(0,0,0));
    entries.push(data);
  }
  let currentPlayer=null;
@@ -111,7 +103,7 @@ export function createRigidWorld({scene,ground,stairPoint,walker}){
         if(airflow<3.4+wet*3.3)continue;
         b.wakeUp();
      }
-     b.quaternion.vmult(V(0,1,0),lift);
+     b.quaternion.vmult(up,lift);
      // Quadratic aerodynamic drag normal to the blade and a smaller tangential term.
      relative.set(wind.x*.81-b.velocity.x,-b.velocity.y,wind.z*.81-b.velocity.z);
      const speed=relative.length(),normalSpeed=lift.dot(relative);
@@ -128,13 +120,6 @@ export function createRigidWorld({scene,ground,stairPoint,walker}){
  });
  return (activeWalker=null)=>{
     currentPlayer=activeWalker;
-    for(let i=0;i<count;i++){
-      const l=entries[i],b=l.b;
-      pos.copy(b.position);quat.copy(b.quaternion);
-      const f=l.active?Math.min(1,(l.life-l.age)*1.2,l.age*5):0;
-      axis.set(l.dim.x*f,l.dim.y*f,l.dim.z*f);temp.compose(pos,quat,axis);
-      group.setMatrixAt(i,temp);
-    }
-    group.instanceMatrix.needsUpdate=true;
+    drawLeaves(entries);
  };
 }

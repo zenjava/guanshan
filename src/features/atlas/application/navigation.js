@@ -1,4 +1,4 @@
-import * as T from 'three';
+import {navigationPanel} from '../ui/navigation-panel.js';
 import {ridge,cavern} from '../../../world/atlas/application/sites.js';
 import {createCompass} from '../ui/compass.js';
 import {findLanding} from './compass-landing.js';
@@ -9,13 +9,12 @@ const path={
  'fly-lake':[[-38,210,43],[lake.x,lake.y,lake.z]],
  'fly-snow':[ridge.at(217,1654,333),ridge.at(4,1194,-412)]
 };
-const byId=id=>document.getElementById(id),replace=hash=>history.replaceState(null,'',location.pathname+location.search+hash);
-const V=(...v)=>new T.Vector3(...v);
+const replace=hash=>history.replaceState(null,'',location.pathname+location.search+hash);
 export function wayfinder({camera,terrain,walker,flight,notice,visit,goSnow,goLake,goRaft,walk,clear,reset,snapshot,blocked,back}){
-  const main=document.querySelector('main'),prompt=byId('atlas-near');
+  const panel=navigationPanel(()=>open(),()=>{if(near==='进岩洞')enter();else if(near==='去滑雪')goSnow()});
   let former='',restore,returnHash='',near='';
   const cave=createGrotto({exit(){
-    cave.leave();main.inert=false;
+    cave.leave();panel.release();
     if(restore){const done=restore;restore=null;done()}
     else visit('cave-gate',true);
     back();
@@ -45,21 +44,21 @@ export function wayfinder({camera,terrain,walker,flight,notice,visit,goSnow,goLa
   }
   function hide(){
     if(!compass.visible)return;
-    main.inert=false;compass.hide();
+    panel.release();compass.hide();
     if(location.hash==='#atlas'||location.hash==='#river-map')replace(former);
     back();
   }
   function open(id='atlas',from){
     if(blocked()&&!compass.visible)return;
     if(!compass.visible)former=from??(location.hash==='#atlas'||location.hash==='#river-map'?'':location.hash);
-    flight.clear();main.inert=true;prompt.hidden=true;
+    flight.clear();panel.occupy();
     compass.open(id==='river-map'?'river':'world');
   }
   function enter(deep=false,from,source=null){
     if(blocked()||cave.active)return;
     const direct=location.hash==='#cave'||location.hash==='#cave-deep';
     restore=source||(direct&&!from?null:snapshot(from??location.hash));
-    clear();reset();main.inert=true;prompt.hidden=true;
+    clear();reset();panel.occupy();
     returnHash=deep?'#cave-deep':'#cave';
     replace(returnHash);
     cave.enter(deep);
@@ -68,10 +67,10 @@ export function wayfinder({camera,terrain,walker,flight,notice,visit,goSnow,goLa
     if(blocked())return;
     const [eye,target]=path[id];
     clear();walk();
-    const position=V(...eye),to=V(...target);
-    position.y=Math.max(position.y,terrain.ground(position.x,position.z)+39);
-    const d=to.sub(position),yaw=Math.atan2(d.x,d.z);
-    const pitch=Math.atan2(-d.y,Math.hypot(d.x,d.z));
+    const [x,height,z]=eye,y=Math.max(height,terrain.ground(x,z)+39);
+    const dx=target[0]-x,dz=target[2]-z,yaw=Math.atan2(dx,dz);
+    const pitch=Math.atan2(y-target[1],Math.hypot(dx,dz));
+    const position={x,y,z};
     if(!flight.active)flight.start();
     const resume=flight.suspendForArena();
     resume?.(0,{position,yaw,heading:yaw,pitch,zoom:1.45});
@@ -85,7 +84,7 @@ export function wayfinder({camera,terrain,walker,flight,notice,visit,goSnow,goLa
     else if(key==='cave'||key==='cave-deep')enter(key==='cave-deep',old,source);
     else if(path[key])fly(key);
     else if((key==='jiuhua-mani'||/^(putuo|jiuhua|emei|wutai)-(gold|figure|face|side|reverse|lotus)$/.test(key))&&visit(key.split('-')[0])){
-      byId('figure-angles').querySelector('[data-angle="'+key.split('-')[1]+'"]').click();
+      panel.angle(key.split('-')[1]);
     }else return false;
     return true;
   }
@@ -94,10 +93,8 @@ export function wayfinder({camera,terrain,walker,flight,notice,visit,goSnow,goLa
     compass.tick(camera,p,free);
     const next=walking&&Math.hypot(p.x-cavern.x,p.z-cavern.z)<20&&Math.abs(p.y-cavern.y)<5?'进岩洞':
       walking&&Math.abs(ridge.u(p.x,p.z))<86&&ridge.v(p.x,p.z)<70&&ridge.v(p.x,p.z)>-4520?'去滑雪':'';
-    if(next!==near){near=next;prompt.textContent=next}
-    prompt.hidden=!next;
+    near=next;
+    panel.hint(next);
   }
-  byId('atlas-open').onclick=()=>open();
-  prompt.onclick=()=>{if(near==='进岩洞')enter();else if(near==='去滑雪')goSnow()};
   return {cave,compass,handle,enter,open,tick,get active(){return cave.active||compass.visible}};
 }

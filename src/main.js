@@ -934,7 +934,7 @@ async function startVillage(loading,boot,jobs){
   performance.mark('guanshan:flight');
   basketball=createBasketball({scene,camera,audio:audioWorld,enter:enterCourt,night:()=>air.uNight.value});
   const playHere=$('#court-play');
-  court=createCourtPresence(playHere,basketball,walker,flight,()=>equipment.open||equipment.aiming||
+  court=createCourtPresence(on=>{playHere.hidden=!on},basketball,walker,flight,()=>equipment.open||equipment.aiming||
     guide.open||dialog.open||!$('#climate').hidden||!$('#sound-panel').hidden);
   playHere.onclick=()=>activity('basketball');
   guide=tourGuide({focus:focusSite,walk:arrive,close:()=>setMode(0),activity,blocked:()=>!!activities?.current?.blocksGuide||!!world?.current,

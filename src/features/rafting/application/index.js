@@ -58,7 +58,7 @@ export function createRaft({scene,canvas,camera,air,audio,surface}){
     restore=back;
     saved=borrowProjection(camera,true);
     camera.near=.043;camera.far=7200;
-    scene.add(root);hud.ui.hidden=false;
+    scene.add(root);hud.show(true);
     releaseSurface=claimSurface('at-raft',canvas,'溪源 · 皮筏漂流');
     stopFocus=watchFocus(clearInput,hidden=>{if(hidden&&mode==='run')state('paused')});
     launch(route,route==='raft');
@@ -69,7 +69,7 @@ export function createRaft({scene,canvas,camera,air,audio,surface}){
     if(!back)return;
     restore=null;mode='';clearInput();releaseBody();scene.remove(root);
     stopFocus();
-    hud.ui.hidden=true;
+    hud.show(false);
     releaseSurface();
     saved();
     back(result);

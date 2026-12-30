@@ -24,6 +24,11 @@ features/basketball/
 
 各玩法按需设置子目录。改进球判定看[裁判](./features/basketball/domain/basketball-referee.js)，改回放视角看[相机](./features/basketball/rendering/basketball-camera.js)，改保留场次数看[历史记录](./features/basketball/storage/basketball-history.js)。浏览器数据库的连接、事务和关闭集中在[数据库适配器](./engine/platform/browser/database.js)。
 
+## 从玩法跟到技术实现
+
+- [讲解交互](./features/tour/application/heritage-hosts.js)决定谁能发起对话。[输入](./features/tour/input/host-input.js)处理按键和手势，[界面](./features/tour/ui/host-session.js)控制提示与焦点，[渲染](./features/tour/rendering/host-stage.js)处理取景和人物可见性。
+- [无人机演出](./features/fireworks/application/drone-show.js)根据[编队](./features/fireworks/domain/drone-formations.js)插值。[渲染](./features/fireworks/rendering/drone-stage.js)维护实例缓冲、远近切换和资源释放。
+
 ## 技术分层
 
 - `engine/core` 提供时钟、步进和队列。上线时无需注册全局服务。

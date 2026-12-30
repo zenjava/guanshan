@@ -53,3 +53,6 @@ export function watchPageExit(blur) {
   focus(blur,blur);
   return close;
 }
+export function watchVisibility(listener,options){
+  document.addEventListener('visibilitychange',listener,options);
+}

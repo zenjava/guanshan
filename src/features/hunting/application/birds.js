@@ -4,7 +4,7 @@
 import * as T from 'three';
 import { flockGame } from './flock.js';
 import { meadowRoute, glade } from '../domain/bird-flight.js';
-import { createPerches } from './bird-perches.js';
+import { createPerches } from '../rendering/bird-perches.js';
 const { sin, cos, abs, min, max, sqrt, PI } = Math,
   tau = 2 * PI;
 const { lerp, smoothstep, clamp } = T.MathUtils;

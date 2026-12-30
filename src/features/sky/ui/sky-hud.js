@@ -1,4 +1,4 @@
-import {createSkyArmory,armoryList} from '../application/sky-armory.js';
+import {createSkyArmory,armoryList} from './sky-armory.js';
 import {getSkySkill,readSkySkills,SKY_SKILLS} from '../../skills/storage/sky-skills.js';
 
 const styles=`

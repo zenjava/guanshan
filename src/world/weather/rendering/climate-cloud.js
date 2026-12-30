@@ -103,6 +103,12 @@ export function cloudPixels(key = cloudSeed) {
 }
 
 // Bilinear reconstruction at texel centres, as used by the sky shader.
+function channelAt(tile, bottom, top, l, r, du, dv, channel) {
+  const f = tile[bottom + l + channel] * (1 - du) + tile[bottom + r + channel] * du;
+  const g = tile[top + l + channel] * (1 - du) + tile[top + r + channel] * du;
+  return (f + (g - f) * dv) / 255;
+}
+
 function value(tile, x, z, channel) {
   const u = x * 256 - 0.5,
     v = z * 256 - 0.5;
@@ -110,13 +116,11 @@ function value(tile, x, z, channel) {
     b = Math.floor(v),
     du = u - a,
     dv = v - b;
-  const l = ((a & 255) << 2) + channel,
-    r = (((a + 1) & 255) << 2) + channel;
+  const l = (a & 255) << 2,
+    r = ((a + 1) & 255) << 2;
   const bottom = (b & 255) << 10,
     top = ((b + 1) & 255) << 10;
-  const f = tile[bottom + l] * (1 - du) + tile[bottom + r] * du;
-  const g = tile[top + l] * (1 - du) + tile[top + r] * du;
-  return (f + (g - f) * dv) / 255;
+  return channelAt(tile, bottom, top, l, r, du, dv, channel);
 }
 
 // Integrate all offsets. Reversing the wind changes the velocity without rotating
@@ -143,11 +147,19 @@ export function cloudDensity(x, z, s, tile = cloudPixels()) {
     v = (z - s.cloudZ) * 0.00156;
   const a = u * 2.176 + s.eddyX + 0.451,
     b = v * 2.176 + s.eddyZ + 0.76;
-  const green = value(tile, a, b, 1) - 0.5,
-    alpha = value(tile, a, b, 3) - 0.5;
+  // The four eddy channels share the same texel footprint. Keep the
+  // interpolation order and precision aligned with the scalar sky sampler.
+  const px = a * N - .5, pz = b * N - .5;
+  const i = Math.floor(px), j = Math.floor(pz), du = px - i, dv = pz - j;
+  const l = (i & 255) << 2, r = ((i + 1) & 255) << 2;
+  const bottom = (j & 255) << 10, top = ((j + 1) & 255) << 10;
+  const green = channelAt(tile, bottom, top, l, r, du, dv, 1) - .5;
+  const alpha = channelAt(tile, bottom, top, l, r, du, dv, 3) - .5;
+  const red = channelAt(tile, bottom, top, l, r, du, dv, 0);
+  const blue = channelAt(tile, bottom, top, l, r, du, dv, 2);
   const broad = value(tile, u + 0.037 * alpha, v - 0.037 * green, 0);
   return (
-    broad + 0.179 * (value(tile, a, b, 0) - 0.407) + 0.064 * (value(tile, a, b, 2) - 0.5) + 0.046 * green
+    broad + 0.179 * (red - 0.407) + 0.064 * (blue - 0.5) + 0.046 * green
   );
 }
 

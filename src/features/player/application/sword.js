@@ -1,3 +1,5 @@
+import {flightInput} from '../input/flight-input.js';
+import {flightPanel} from '../ui/flight-panel.js';
 import * as T from 'three';
 import {forge} from '../rendering/jian.js';
 import {climate} from '../../../world/weather/application/weather.js';
@@ -38,7 +40,6 @@ function heightMap(terrain){
  };
 }
 export function swordFlight({scene,walker,camera,terrain,notice,canvas,onAscend}){
- const $=s=>document.querySelector(s);
  const pos=V(),vel=V(),camAnchor=V(),camDir=V(),localWind={};
  const motor=propulsion(),forceInput={},reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
  let residual=0,simTime=0,dash=0,cameraLag=0,lookYaw=0,lookPitch=.28,rangeRate=0;
@@ -48,36 +49,15 @@ export function swordFlight({scene,walker,camera,terrain,notice,canvas,onAscend}
    return {roof:false,y:walker.supportAt(x,z)};
  };
  const deck=forge(),height=heightMap(terrain);
- const buttons=new Set(),touch=new Set();
  scene.add(deck);deck.visible=false;
  let active=false,landing=null,heading=0,yaw=0,pitch=.28,zoom=5.53,range=5.53,bank=0,attitude=0,baseHeight=0,age=0;
- const hud=$('#flight-height'),flyButton=$('#fly'),touchPad=$('#flight-control');
- const pressed=(...keys)=>Number(keys.some(key=>buttons.has(key)||touch.has(key)));
  let rising=0,manualLift=false;
  function checkLift(){
    if(!landing&&pressed('ShiftLeft','ShiftRight')&&pressed('Space','KeyE')&&!pressed('KeyQ'))onAscend?.();
  }
- const clear=()=>{buttons.clear();touch.clear();rising=0;touchPad.querySelectorAll('.pushed').forEach(b=>b.classList.remove('pushed'))};
- const controls=new Set(['KeyA','KeyD','KeyS','KeyW','ArrowRight','ArrowLeft','ArrowUp','ArrowDown','KeyQ','KeyE','KeyZ','KeyB','Space','ShiftLeft','ShiftRight']);
- window.addEventListener('keydown',e=>{
-   if(!active||!controls.has(e.code)||!$('#jump-map').hidden||$('dialog').open||e.target.tagName==='INPUT')return;
-   e.preventDefault();e.stopImmediatePropagation();buttons.add(e.code);if(!e.repeat)checkLift();
- },true);
- window.addEventListener('keyup',e=>buttons.delete(e.code),true);
- window.addEventListener('blur',clear);document.addEventListener('visibilitychange',clear);
- for(const el of touchPad.querySelectorAll('[data-code]')){
-   el.onpointerdown=e=>{e.preventDefault();el.setPointerCapture(e.pointerId);touch.add(el.dataset.code);el.classList.add('pushed');checkLift()};
-   el.onlostpointercapture=el.onpointercancel=el.onpointerup=()=>{touch.delete(el.dataset.code);el.classList.remove('pushed')};
- }
- function ui(){
-   deck.visible=active;
-   document.body.classList.toggle('flying',active);
-   flyButton.setAttribute('aria-pressed',active);
-   flyButton.title=active?'在正下方着陆 (V)':'御剑飞行 (V)';
-   flyButton.querySelector('span').textContent=active?'落地':'御剑';
-   touchPad.hidden=hud.hidden=!active;
-   $('.tip span').textContent=active?(innerWidth<760?'按住快升或快降 · 触地收剑':'空格升 · Q 降 · Z 快升 · B 快降 · Shift 加速 · Shift + 空格登云 · V 直降'):(innerWidth<760?'摇杆行走 · 拖动转向':'WASD 移动 · 空格跑步 · K 跳跃');
- }
+ const panel=flightPanel(toggle);
+ const {pressed,clear,hold}=flightInput({panel,isActive:()=>active,checkLift,reset:()=>{rising=0}});
+ function ui(){deck.visible=active;panel.show(active)}
  function start(){
    if(active||!walker.active)return;
    if(walker.portrait)walker.togglePortrait(false);
@@ -270,9 +250,7 @@ export function swordFlight({scene,walker,camera,terrain,notice,canvas,onAscend}
    camera.fov=damp(camera.fov,reduce?55:51+6*smoothstep(horizontal,0,12)+15*rush+3*dash,4.1,dt);
    const altitude=pos.y>80?'海拔 '+Math.round(pos.y+datum)+' m  ·  离地 ':'';
    const label=altitude+Math.round(Math.max(0,pos.y-floor))+' m  ·  '+Math.round(hypot(horizontal,vel.y)*3.6)+' km/h'+(landing?'  ·  直降':dash>.44?'  ·  加速':'');
-   if(hud.textContent!==label)hud.textContent=label;
-   hud.style.setProperty('--speed',Math.min(100,hypot(horizontal,vel.y)/flightSpec.boost*100)+'%');
-   hud.dataset.dash=String(dash>.5);
+   panel.update(label,Math.min(100,hypot(horizontal,vel.y)/flightSpec.boost*100),dash>.5);
  }
  function update(dt,t){
    residual+=dt;
@@ -310,14 +288,13 @@ export function swordFlight({scene,walker,camera,terrain,notice,canvas,onAscend}
        if(rejoin.motion){
          vel.copy(rejoin.motion).clampLength(0,flightSpec.boost);
          bank=rejoin.bank??0;attitude=rejoin.slope??0;
-         for(const key of rejoin.keys||[])if(controls.has(key))buttons.add(key);
+         for(const key of rejoin.keys||[])hold(key);
        }
-       if(rejoin.lower)buttons.add(rejoin.fast?'KeyB':'KeyQ');
+       if(rejoin.lower)hold(rejoin.fast?'KeyB':'KeyQ');
        walker.position.copy(pos);
      }
      camera.fov=rejoin?.fov??fov;visual(0,time);camera.updateProjectionMatrix();
    };
  }
- flyButton.onclick=toggle;
  return {interrupt,suspendForArena,clear,get model(){return deck},align(){if(active&&walker.viewLocked){yaw=heading;lookYaw=yaw}},get active(){return active},get speed(){return active?vel.length():0},get state(){return {x:pos.x,y:pos.y,z:pos.z,vy:vel.y,speed:vel.length(),heading,yaw,bank,dash,landing:!!landing,age}},start,stop,toggle,update,turn(dx,dy){yaw-=dx*.0056;pitch=clamp(pitch+dy*.004,-.48,1.36)},zoom(k){zoom=clamp(zoom*k,2.57,16)}};
 }

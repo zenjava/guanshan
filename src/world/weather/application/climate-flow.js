@@ -107,6 +107,10 @@ export function makeField(state) {
     B = matrix(),
     pressure = matrix(),
     next = matrix();
+  // Wall connectivity stays fixed until the ground changes. Isolated
+  // cells always have zero pressure after initialization.
+  const fluid = new Uint16Array(COUNT);
+  let fluidCount=0;
   const div = matrix(),
     water = matrix(),
     drop = matrix(),
@@ -120,6 +124,7 @@ export function makeField(state) {
   function initialize(sampleGround = ground) {
     ground = sampleGround;
     links.fill(0);
+    fluidCount=0;
     pressure.fill(0);
     next.fill(0);
     for (let z = 0; z < N; z++)
@@ -153,6 +158,7 @@ export function makeField(state) {
           lo = surface[k];
         }
       }
+      if(!solid[j] && links[j]>0)fluid[fluidCount++]=j;
       onSlope[j] = lowest !== j ? 1 : 0;
     }
     for (let j = 0; j < COUNT; j++) {
@@ -225,16 +231,10 @@ export function makeField(state) {
         pressure[k] *= 0.57;
       }
     for (let l = 0; l < 10; l++) {
-      for (let j = 1; j < N - 1; j++)
-        for (let i = 1; i < N - 1; i++) {
-          const k = j * N + i;
-          if (solid[k] || links[k] < 1) {
-            next[k] = 0;
-            continue;
-          }
-          next[k] =
-            (pressure[k + 1] + pressure[k - 1] + pressure[k + N] + pressure[k - N] - div[k]) / links[k];
-        }
+      for(let index=0;index<fluidCount;index++){
+        const k=fluid[index];
+        next[k]=(pressure[k+1]+pressure[k-1]+pressure[k+N]+pressure[k-N]-div[k])/links[k];
+      }
       const tmp = pressure;
       pressure = next;
       next = tmp;
@@ -282,9 +282,21 @@ export function makeField(state) {
     return (1 - cover(x, y, z)) * mix(local, state.wet, smooth(29, 32, Math.max(Math.abs(x), Math.abs(z))));
   }
   // Millimetres. Only the accumulation and evaporation clock runs fast for visual feedback.
+  let dry=false;
   function hydro(dt) {
     const waterDt = dt * state.waterTimeScale;
     const input = (state.rainRate * waterDt) / 3600;
+    // Even without rain the drifting clouds still modulate sunlight.
+    // Reuse the already empty film/flux arrays until a drop reaches them.
+    if(dry && input===0){
+      for(let i=0;i<COUNT;i++){
+        const x=i%N+.5-N*.5,z=Math.floor(i/N)+.5-N*.5;
+        moisture[4*i+3]=rounded(255*cloudLight(x,surface[i],z,state));
+      }
+      balance.rain=balance.sinks=balance.stored=balance.openEdge=balance.roof=0;
+      state.wet=state.runoff=0;
+      return;
+    }
     const radiation = 0.449 * state.solar * Math.max(0, state.sun.y);
     const thermal =
       Math.exp(0.052 * (state.temperature - 25)) * clamp((1 - state.humidity) / 0.394, 0.07, 1.4);
@@ -331,6 +343,7 @@ export function makeField(state) {
     }
     state.wet = mean / Math.max(1, puddles);
     state.runoff = transfer.eaves;
+    dry=transfer.outGrid===0 && !drop.some(Boolean);
   }
   function pack() {
     for (let i = 0; i < COUNT; i++) {
@@ -342,6 +355,7 @@ export function makeField(state) {
     revision++;
   }
   function resetWater() {
+    dry=false;
     water.fill(0);
     film.fill(0);
     drop.fill(0);
@@ -355,6 +369,7 @@ export function makeField(state) {
     pack();
   }
   function ripple(x, z, amount) {
+    dry=false;
     if (Math.abs(x) >= N * 0.5 || Math.abs(z) >= N * 0.5) return;
     const i = idx(x, z);
     drop[i] = Math.min(1, drop[i] + amount);
