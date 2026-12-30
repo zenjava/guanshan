@@ -1,4 +1,4 @@
-import {CARS} from '../rendering/cars.js';
+import {CARS} from '../domain/cars.js';
 import {GRID,TIME,score} from '../domain/handling.js';
 import {clamp,STEP} from '../domain/course.js';
 
@@ -49,6 +49,18 @@ body.drifting main{visibility:hidden!important}
 #hq .hq-lens{display:flex;gap:2px;background:#06141599;border-radius:9px;padding:3px}
 #hq .hq-lens button{font-size:13px;line-height:1.3;padding:7px 11px;background:none;border:1px solid transparent}
 #hq .hq-lens button[aria-pressed=true]{color:#192523;background:#ffd079}
+#hq .hq-modes{margin-bottom:12px}
+#hq .hq-modes button{flex:1;font-weight:650}
+#hq .hq-order{margin:12px 0 0;padding:0;list-style:none;background:#07171680;border-radius:10px;overflow:hidden}
+#hq .hq-order li{display:grid;grid-template-columns:20px 7px 1fr 1fr auto;align-items:center;gap:8px;text-align:left;padding:8px 12px}
+#hq .hq-order li[aria-current]{color:#ffdb84;background:#ffbf421c;font-weight:700}
+#hq .hq-order i{height:14px;transform:skew(-12deg)}
+#hq .hq-order b{font:bold italic 15px Arial}
+#hq .hq-clock small{white-space:nowrap;letter-spacing:0}
+#hq .hq-place{display:block;color:var(--amber);font-weight:700}
+@media(min-aspect-ratio:123/100) and (min-height:731px){
+  #hq .hq-card:not(.hq-modal){top:calc(50% + 27px);max-height:calc(100vh - 96px);overflow:auto}
+}
 #hq .hq-actions [data-do=camera]{border-color:#fed69080}
 #hq .hq-primary{font-weight:650;letter-spacing:.1em;background:var(--amber);color:#292416;width:100%;padding:13px 9px;border:0;font-size:16px}
 #hq .hq-primary:hover{background:#ffdb8b}
@@ -206,6 +218,9 @@ export function userInterface(track){
       <div class="hq-brand"><strong>黄旗尖</strong><b>漂移</b><div>HUANGQIJIAN · HILL SPRINT</div></div>
       <div class="hq-spec"><div class="hq-name"></div><span></span></div>
       <div class="hq-card">
+        <div class="hq-lens hq-modes" role="group" aria-label="比赛模式">
+          <button data-do="sprint">五车竞速</button><button data-do="solo">单人漂移</button>
+        </div>
         <div class="hq-label">选择赛车 <b>05:00</b></div>
         <div class="hq-cars">${CARS.map((c,i)=>`<button data-car="${i}" aria-label="${c.name} ${c.id}">
           <i style="background:${c.hue}"></i><b>${c.id}</b><small>${c.title}</small></button>`).join('')}</div>
@@ -226,12 +241,13 @@ export function userInterface(track){
       </div>
     </div>
     <div class="hq-racing">
-      <div class="hq-clock"><strong>05:00</strong><div class="hq-meter"><i></i></div><small>0 分</small></div>
+      <div class="hq-clock"><strong>05:00</strong><div class="hq-meter"><i></i></div><span class="hq-place"></span><small>0 分</small></div>
       <div class="hq-route"><div class="hq-map">
         <svg viewBox="0 0 152 132" aria-label="前方道路">
           <path d="M76 0V132M0 66H152" stroke="#fff" stroke-opacity=".12" stroke-dasharray="2 4"/>
           <path id="hq-trace" stroke="#ede0ba" stroke-opacity=".8" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
           <path id="hq-lane" stroke="#6c7668" stroke-width="4" fill="none" stroke-linejoin="round"/>
+          <g id="hq-field" stroke="#142120" stroke-width="1.2">${'<circle r="3.1"/>'.repeat(CARS.length-1)}</g>
           <path id="hq-cursor" d="M76 94L83 111L76 108L69 111Z" fill="#ffae37" stroke="white" stroke-width="1.2"/>
         </svg>
         <div class="hq-caption"><strong></strong><small></small></div>
@@ -246,7 +262,8 @@ export function userInterface(track){
     </div>
     <div class="hq-layer" hidden>
       <div class="hq-card hq-modal" role="dialog" aria-modal="true" aria-labelledby="hq-message">
-        <strong id="hq-message"></strong><div class="hq-result"></div><p></p>
+        <strong id="hq-message"></strong><div class="hq-result"></div>
+        <ol class="hq-order" aria-label="比赛排名"></ol><p></p>
         <button class="hq-primary" data-do="resume">继续比赛</button>
         <button data-do="restart">重新比赛</button>
         <div class="hq-sub"><button data-do="garage">返回车库</button><button data-do="exit">回到村庄</button></div>
@@ -261,14 +278,19 @@ export function userInterface(track){
   const arrow=el('.hq-caption strong'),route=el('.hq-caption small'),feedback=el('.hq-feedback');
   const counter=el('.hq-count'),cameraLabel=button('camera').querySelector('i');
   let cockpit;
-  function select(r,high){
+  const place=el('.hq-place'),field=el('#hq-field'),dots=Array.from(field.children),order=el('.hq-order');
+  function select(r,high,sprint){
+    button('sprint').setAttribute('aria-pressed',sprint);
+    button('solo').setAttribute('aria-pressed',!sprint);
+    field.style.display=sprint?'':'none';place.hidden=!sprint;
+    el('.hq-tips').textContent=sprint?'与 4 名 AI 同场，5 分钟内按各自净里程排名':'5 分钟内跑得越远、漂移越久，得分越高';
     root.querySelectorAll('[data-car]').forEach(b=>b.setAttribute('aria-pressed',CARS[+b.dataset.car]===r.car));
     root.querySelectorAll('[data-dir]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.dir===r.dir));
     el('.hq-name').textContent=r.car.name;
     el('.hq-spec span').textContent=r.car.title+'　·　'+r.car.redline+' RPM　·　拖动查看车身';
-    el('.hq-best').textContent=high?'最佳 '+high+' 分':'25 处发卡弯';
+    el('.hq-best').textContent=high?'最佳 '+high+(sprint?' m':' 分'):'25 处发卡弯';
   }
-  function phase(state,r,high){
+  function phase(state,r,high,competition){
     const over=state==='finish',blocked=state==='pause'||over,showroom=state==='garage';
     root.dataset.phase=state;
     garage.hidden=!showroom;racing.hidden=showroom;layer.hidden=!blocked;actions.hidden=blocked;
@@ -278,14 +300,24 @@ export function userInterface(track){
     button('exit').hidden=!showroom;
     if(blocked){
       el('#hq-message').textContent=over?'比赛结束':'比赛暂停';
-      el('.hq-result').textContent=score(r)+' 分';
+      order.hidden=!competition;
+      if(competition){
+        el('.hq-result').textContent='第 '+competition.rank+' 名';
+        order.replaceChildren(...competition.standings().map((v,i)=>{
+          const row=document.createElement('li');
+          if(v.player)row.setAttribute('aria-current','true');
+          row.innerHTML='<b>'+(i+1)+'</b><i style="background:'+v.car.hue+'"></i><span>'+v.name+
+            '</span><b>'+v.car.id+'</b><span>'+v.distance.toFixed(1)+' m</span>';
+          return row;
+        }));
+      }else el('.hq-result').textContent=score(r)+' 分';
       el('.hq-layer p').textContent=(r.dir>0?'上山':'下山')+' · '+r.car.id+' · 行驶 '+(Math.max(0,r.s-GRID)/1000).toFixed(2)+
-        ' km · 漂移 '+Math.round(r.drift)+' m · 最长连漂 '+r.best.toFixed(1)+' 秒'+(over?' · 最佳 '+high+' 分':'');
+        ' km · 漂移 '+Math.round(r.drift)+' m · 最长连漂 '+r.best.toFixed(1)+' 秒'+(over?' · 最佳 '+high+(competition?' m':' 分'):'');
       button('resume').hidden=over;button('restart').classList.toggle('hq-primary',over);
       button(over?'restart':'resume').focus({preventScroll:true});
     }else root.focus({preventScroll:true});
   }
-  function draw(r,state,count,first,hint){
+  function draw(r,state,count,first,hint,competition){
     if(first!==cockpit){
       cockpit=first;root.classList.toggle('hq-pov',first);
       button('chase').setAttribute('aria-pressed',!first);
@@ -298,7 +330,13 @@ export function userInterface(track){
     if(state==='garage')return;
     const sec=Math.ceil(r.timeLeft);
     timer.textContent=clock(sec);timer.style.color=sec<=15?'#ffc56a':'';
-    bar.style.transform='scaleX('+r.timeLeft/TIME+')';points.textContent=score(r)+' 分';
+    bar.style.transform='scaleX('+r.timeLeft/TIME+')';
+    if(competition){
+      const list=competition.standings(),index=list.findIndex(v=>v.player);
+      const gap=Math.abs(list[index].distance-list[index?index-1:1].distance);
+      place.textContent='第 '+(index+1)+' / '+list.length+' 名';
+      points.textContent=gap<.05?'并列出发':(index?'距前车 ':'领先 ')+gap.toFixed(1)+' m';
+    }else points.textContent=score(r)+' 分';
     speed.textContent=Math.round(r.speed*3.6);rpm.style.transform='scaleX('+clamp(r.rpm/r.car.redline,0,1)+')';
     detail.textContent=r.gear+' 挡　'+Math.round(r.rpm)+' RPM'+(first?'\n':'　')+((r.s-GRID)/1000).toFixed(2)+' km';
     counter.textContent=state==='count'?Math.ceil(count):state==='race'&&r.elapsed<.62?'出发':'';
@@ -319,6 +357,13 @@ export function userInterface(track){
       }
     }
     path.setAttribute('d',poly);lane.setAttribute('d',poly);
+    competition?.rivals.forEach((v,i)=>{
+      const dot=dots[i],q=v.pose,dx=q.x-p.x+q.rx*v.offset,dz=q.z-p.z+q.rz*v.offset;
+      dot.setAttribute('fill',v.car.hue);
+      dot.setAttribute('cx',76+dx*p.rx+dz*p.rz);
+      dot.setAttribute('cy',104-dx*p.rz+dz*p.rx);
+      dot.style.display=v.s-r.s>134||v.s-r.s< -26?'none':'';
+    });
     cursor.setAttribute('transform','translate('+r.offset+' 0) rotate('+(r.heading+r.slip)*57.3+' 76 104)');
     if(hairpin){
       const distance=r.dir>0?hairpin.enter-p.s:p.s-hairpin.end;

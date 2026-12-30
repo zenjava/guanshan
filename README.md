@@ -41,7 +41,7 @@
 | [武学与仙法](./index.html#person) | 按 O 选招，Y 施放。两门掌法默认可用，仙剑速放不占主招。[场景与书册规则](./docs/martial-skills.md) |
 | [皮筏漂流](./index.html#raft) | 选五瀑、主瀑或瀑脚，A、D 转向，W 加速，S 刹桨。[漂流路线](./docs/rafting.md) |
 | [沙田赛马日](./index.html#race) | 选马和途程，W 提速，A、D 变线，空格冲刺。马币仅限本地游戏。[骑手和马票](./docs/horse-racing.md) |
-| [黄旗尖漂移赛车](./index.html#drift) | 选五款车之一和上山或下山，WASD 驾驶，空格手刹，C 切视角。每场 300 秒。 |
+| [黄旗尖漂移赛车](./index.html#drift) | 五车竞速与 4 位 AI 按各自发车位起算的净里程排名，单人漂移保留计分。每场 300 秒，上下山分开记录。WASD 驾驶，空格手刹，C 切视角，P 查看排名。 |
 
 ## 番仔楼开场动画
 

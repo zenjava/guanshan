@@ -4,26 +4,8 @@ import {clamp} from '../domain/course.js';
 import {mirrorOptics} from './mirror-optics.js';
 import {mirrorShell} from './mirror-shell.js';
 import {mirrorGlass} from './mirror-glass.js';
+import {livery} from './race-trim.js';
 
-// Wheelbase and exterior envelope follow the listed road cars. Steering,
-// traction, gearing and the five liveries are tuned specifically for this run.
-export const CARS=[
-  {id:'AE86',name:'Toyota Sprinter Trueno',title:'轻巧后驱',hue:'#f28536',trim:0xffe7ab,
-    length:4.205,width:1.625,height:1.335,wheelbase:2.4,redline:7600,pull:7.6,limit:43,loose:.71,grip:.98,
-    gears:[13,22,31,39,46],spokes:8,base:.80,screen:-1.02,top:-.26,roof:.65,back:1.84,lip:.095,round:.17},
-  {id:'FD3S',name:'Mazda RX-7',title:'转子后驱',hue:'#2ca6a0',trim:0xe4f8f2,
-    length:4.285,width:1.76,height:1.23,wheelbase:2.425,redline:8200,pull:9.5,limit:48,loose:.81,grip:1.02,
-    gears:[15,24,34,42,51],spokes:5,base:.72,screen:-.91,top:-.10,roof:.57,back:1.69,lip:.245,round:.92},
-  {id:'BNR32',name:'Nissan Skyline GT-R',title:'稳健四驱',hue:'#6b81c6',trim:0xccdaff,
-    length:4.545,width:1.755,height:1.34,wheelbase:2.615,redline:7900,pull:9.25,limit:48,loose:.52,grip:1.12,
-    gears:[15,25,35,43,52],spokes:6,base:.83,screen:-1,top:-.19,roof:.82,back:1.55,lip:.185,round:.38},
-  {id:'CE9A',name:'Mitsubishi Lancer Evo III',title:'拉力四驱',hue:'#df4141',trim:0xffc05e,
-    length:4.31,width:1.695,height:1.42,wheelbase:2.51,redline:7800,pull:9,limit:46,loose:.56,grip:1.16,
-    gears:[14,23,32,39,49],spokes:10,base:.84,screen:-1.11,top:-.4,roof:.83,back:1.45,lip:.31,round:.31},
-  {id:'AP1',name:'Honda S2000',title:'敞篷后驱',hue:'#f3e7c3',trim:0xd53538,
-    length:4.135,width:1.75,height:1.285,wheelbase:2.4,redline:9000,pull:8.65,limit:47,loose:.72,grip:1.07,
-    gears:[13,21,29,35,42,50],spokes:7,base:.78,screen:-.75,top:-.085,roof:.73,back:1.02,lip:.045,round:.7}
-];
 const black=0x14191e,coal=0x292e36,chrome=0xcbd1cc;
 const pi=Math.PI;
 const eyeHeight=c=>c.height-.232;
@@ -91,10 +73,10 @@ function lacquer(mat){
   };
   return mat;
 }
-export function vehicle(car,scene){
-  const root=new T.Group(),hull=new T.Group(),cockpit=new T.Group();
+export function vehicle(car,scene,rival=false){
+  const root=new T.Group(),exterior=new T.Group(),hull=new T.Group(),cockpit=new T.Group();
   root.name='黄旗尖·'+car.id;hull.name='车身';cockpit.name='驾驶舱';
-  scene.add(root);root.add(hull,cockpit);
+  scene.add(root);root.add(exterior,cockpit);exterior.add(hull);
   const orange=0xfca841,base=car.base,w=car.width*.5,L=car.length*.5,wb=car.wheelbase*.5;
   const f=car.round,H=car.height,rx=car.id==='FD3S',evo=car.id==='CE9A',gt=car.id==='BNR32',
     hatch=car.id==='AE86',open=car.id==='AP1';
@@ -219,6 +201,12 @@ export function vehicle(car,scene){
       return [u*x,y+.018*arch,z+s*arch*(.056+f*.059-.029*v)];
     }
     glass.skin(16,7,(u,v)=>wind(u*2-1,v),shade);
+    if(s>0&&!rival)for(let j=1;j<9;j++){
+      parts.skin(16,1,(u,v)=>{
+        const [x,y,z]=wind((2*u-1)*.94,j*.108+v*.0045);
+        return [x,y+.003,z+.003];
+      },0x413931);
+    }
     for(const upper of [0,1])parts.skin(16,1,(u,v)=>{
       const [x,y,z]=wind(2*u-1,upper);return [x,y+.029*(v-.5),z+s*.012];
     },black);
@@ -271,21 +259,26 @@ export function vehicle(car,scene){
         }
       }
     }else{
-      brakes.box(0xff3c2a,side*rear.side*.648,rear.top-.107,L+.045,.412,.117,.019);
+      parts.box(0x521419,side*rear.side*.648,rear.top-.107,L+.045,.412,.13,.019);
+      for(let i=0;i<8;i++)for(const row of [-1,1])
+        brakes.box(row>0?0xff3c2a:0xe61f19,side*(rear.side*.648-.18+i*.038),rear.top-.107+row*.03,L+.057,.033,.047,.009);
       lamps.box(orange,side*rear.side*.842,rear.top-.109,L+.059,.088,.113,.018);
     }
     lamps.box(0xf0e7d4,side*.247,rear.top-.135,L+.044,.065,.04,.012);
     const span=car.lip;
     if(span>.06)shell.beam(paintColor,[side*.59,rear.top-.012,L-.26],[side*.59,rear.top+span,L-.091],rx?.072:.054,.161);
-    if(side<0||open)for(let i=0;i<14;i++){
-      const ring=(j,r,z)=>[side*.554+Math.cos(j*pi/7)*r,.211+Math.sin(j*pi/7)*r,z];
-      trim.quad(ring(i,.064,L+.056),ring(i+1,.064,L+.056),ring(i+1,.063,L-.062),ring(i,.063,L-.062),chrome);
-      parts.quad(ring(i,.053,L+.057),ring(i+1,.053,L+.057),[side*.554,.211,L+.057],[side*.554,.211,L+.057],black);
+    if(side<0||open||rx)for(let i=0;i<28;i++){
+      const ring=(j,r,z)=>[side*.554+Math.cos(j*pi/14)*r,.211+Math.sin(j*pi/14)*r,L+z];
+      trim.quad(ring(i,.064,.109),ring(i+1,.064,.109),ring(i+1,.063,-.062),ring(i,.063,-.062),0x888a96);
+      trim.quad(ring(i,.064,.109),ring(i+1,.064,.109),ring(i+1,.055,.105),ring(i,.055,.105),chrome);
+      parts.quad(ring(i,.055,.105),ring(i+1,.055,.105),ring(i+1,.05,.045),ring(i,.05,.045),0x29272c);
+      parts.quad(ring(i,.05,.045),ring(i+1,.05,.045),ring(i,0,.045),ring(i,0,.045),0x07080a);
     }
   }
   shell.round(paintColor,0,rear.top+car.lip,L-.095,w*1.88,.047,.197,.023);
   parts.round(black,0,rear.top+car.lip+.018,L-.004,w*1.89,.038,.028,.013);
-  lamps.box(0xed4833,0,rear.top+car.lip+.024,L+.012,.337,.019,.014);
+  for(let j=-8;j<=8;j++)brakes.box(0xff4539,j*.02,rear.top+car.lip+.024,L+.014,.017,.019,.014);
+  const bonnet=livery(car,shell,parts,body,cap,sidePoint);
   const plate=canvasMap(256,88,(ctx)=>{
     ctx.fillStyle='#eee7cf';ctx.fillRect(0,0,256,88);ctx.fillStyle='#254440';
     ctx.textAlign='center';ctx.font='bold 46px sans-serif';ctx.fillText('闽 · '+car.id,128,62);
@@ -304,7 +297,7 @@ export function vehicle(car,scene){
   for(const side of [-1,1])for(const axle of [-1,1]){
     const wheel=new T.Group(),spin=new T.Group(),rim=new Batch();
     wheel.position.set(side*(w-.101),wheelR+.008,axle*wb);
-    wheel.add(spin);hull.add(wheel);wheels.push({wheel,spin,axle});
+    wheel.add(spin);exterior.add(wheel);wheels.push({wheel,spin,axle});
     const tire=new Batch();
     const pos=(rad,a,x)=>[side*x,rad*Math.cos(a),rad*Math.sin(a)];
     const profile=[[.18,-.112],[wheelR-.041,-.111],[wheelR-.014,-.102],[wheelR,-.076],
@@ -312,16 +305,16 @@ export function vehicle(car,scene){
       [wheelR,.006],[wheelR,.036],[wheelR-.007,.041],[wheelR,.046],[wheelR,.075],
       [wheelR-.014,.101],[wheelR-.034,.112],[wheelR-.046,.114],[wheelR-.051,.115],
       [wheelR-.055,.113],[.209,.112],[.178,.105]];
-    tire.skin(56,profile.length-1,(u,v)=>{
+    tire.skin(rival?32:56,profile.length-1,(u,v)=>{
       const [radius,width]=profile[Math.round(v*(profile.length-1))];
       return pos(radius,2*pi*u,width);
     },0x242528);
-    for(let i=0;i<38;i++){
+    if(!rival)for(let i=0;i<38;i++){
       const a=i*2*pi/38;
       for(const d of [-1,1])tire.quad(pos(wheelR+.001,a,d*.077),pos(wheelR+.001,a+.021,d*.077),
         pos(wheelR+.001,a+.095,d*.009),pos(wheelR+.001,a+.078,d*.009),0x080908);
     }
-    tire.add(spin,matte,'轮胎');
+    if(!rival)tire.add(spin,matte,'轮胎');
     for(let i=0;i<36;i++){
       const a=i*pi/18,b=(i+1)*pi/18;
       rim.quad(pos(.21,a,.114),pos(.21,b,.114),pos(.185,b,.117),pos(.185,a,.117),chrome);
@@ -333,13 +326,23 @@ export function vehicle(car,scene){
     }
     for(let i=0;i<5;i++)rim.oval(chrome,...pos(.036,i*2*pi/5,.128),.016,.013,.013,0,7,4);
     rim.oval(car.trim,...pos(0,0,.134),.011,.043,.043,0,8,6);
-    rim.round(0xe14d28,...pos(.126,pi*.5,.111),.013,.126,.043,.006);
+    if(!rival){
+      const fixed=new Batch();
+      fixed.round(0xd6341f,...pos(.126,pi*.5,.111),.01,.133,.046,.005);
+      fixed.box(0xfcac5d,...pos(.126,pi*.5,.117),.002,.074,.007);
+      fixed.add(wheel,matte,'固定卡钳');
+    }
     for(let i=0;i<car.spokes;i++){
       const a=i*2*pi/car.spokes;
       rim.beam(hatch?0xb79961:evo?0xeeeeea:chrome,pos(.048,a,.124),pos(.201,a+.054,.121),.033,.028);
       rim.beam(black,pos(.064,a,.127),pos(.164,a+.049,.127),.006,.009);
     }
-    rim.add(spin,gloss,'轮毂');
+    if(rival){
+      const offset=tire.pos.length/3;
+      for(const i of rim.indices)tire.indices.push(i+offset);
+      tire.pos.push(...rim.pos);tire.coords.push(...rim.coords);tire.colors.push(...rim.colors);
+      tire.add(spin,matte,'轮组');
+    }else rim.add(spin,gloss,'轮毂');
   }
   const driver=new T.Group();hull.add(driver);
   const head=new T.Mesh(new T.SphereGeometry(.144,18,15),new T.MeshStandardMaterial({color:car.trim,roughness:.26}));
@@ -347,6 +350,23 @@ export function vehicle(car,scene){
   driver.add(head);
   const visor=new Batch();visor.box(black,.354,eyeHeight(car)+.047,.185,.239,.076,.104);
   visor.box(coal,.354,base+.09,.318,.336,.219,.31);visor.add(driver,matte);
+
+  function animateBody(run){
+    const steeringAngle=run.steer*(.43/(1+.0031*run.speed*run.speed))-run.slip*.79;
+    // Tyres remain on the road as the sprung body rolls and pitches.
+    hull.rotation.z=clamp(run.turn*run.speed*.003,-.044,.044);
+    hull.rotation.x=clamp(run.accel*.00154,-.021,.014);
+    tailMat.color.setScalar(run.brake>.14||run.hand?2.4:.53);
+    for(const {wheel,axle,spin} of wheels){
+      if(axle<0)wheel.rotation.y=-steeringAngle;
+      if(axle<0||!run.hand)spin.rotation.x=-run.tread/wheelR;
+    }
+    return steeringAngle;
+  }
+  if(rival){
+    exterior.traverse(o=>o.layers.enable(8));
+    return {root,update:animateBody,dispose(){plate.dispose();removeMeshes(root,true)}};
+  }
 
   // A separate dashboard keeps the bonnet, pillars and wheel visible without
   // clipping into the exterior driver model or putting a glass plane over the eye.
@@ -375,6 +395,7 @@ export function vehicle(car,scene){
     hood.skin(12,8,(u,v)=>cap(body(-L+u*(L-.684)),v*side,.014),paintColor);
     dash.skin(12,1,(u,v)=>cap(body(-L+u*(L-.684)),side*(.72+.01*v),.018),black);
   }
+  bonnet(hood,true);
   dash.add(cockpit,matte,'仪表台');hood.add(cockpit,pearly,'车头');
   // The rear-facing lenses see the painted exterior but never the dashboard.
   hull.children.slice(0,4).forEach(mesh=>mesh.layers.enable(8));
@@ -447,6 +468,10 @@ export function vehicle(car,scene){
   });
   const display=new T.Mesh(new T.PlaneGeometry(.352,.132),new T.MeshBasicMaterial({map:dial}));
   display.position.set(seat.x,dashH+.013,-.249);cockpit.add(display);
+  const shift=new Batch();
+  for(let i=0;i<12;i++)shift.box(i<6?0x52f8a4:i<9?0xffbd2f:0xff3526,
+    seat.x+(i-5.5)*.011,dashH+.089,-.255,.009,.006,.006);
+  const leds=shift.add(cockpit,lit,'换挡指示灯');
   const needles=[-1,1].map(sign=>{
     const g=new T.BoxGeometry(.053,.0029,.001);g.translate(.024,0,0);
     const needle=new T.Mesh(g,new T.MeshBasicMaterial({color:0xff633d}));
@@ -461,11 +486,11 @@ export function vehicle(car,scene){
     });
   }
   function update(run,fp){
-    const steeringAngle=run.steer*(.43/(1+.0031*run.speed*run.speed))-run.slip*.79;
-    hull.visible=!fp;cockpit.visible=fp;helm.rotation.z=clamp(-steeringAngle*2.69,-1.05,1.05);
-    hull.rotation.z=run.turn*run.speed*.003;
-    hull.rotation.x=run.accel*.00154;
+    const steeringAngle=animateBody(run);
+    exterior.visible=!fp;cockpit.visible=fp;helm.rotation.z=clamp(-steeringAngle*2.69,-1.05,1.05);
     if(fp){
+      const count=Math.round(clamp((run.rpm/run.car.redline-.35)/.6,0,1)*12);
+      leds.geometry.setDrawRange(0,count*36);
       needles[0].rotation.z=-pi*(.76+1.48*clamp(run.rpm/rpmMax,0,1));
       needles[1].rotation.z=-pi*(.76+1.48*clamp(run.speed*3.6/200,0,1));
       for(const {sign,sleeve,elbow} of arms){
@@ -475,12 +500,7 @@ export function vehicle(car,scene){
         sleeve.scale.y=axis.length();sleeve.quaternion.setFromUnitVectors(up,axis.normalize());
       }
     }
-    tailMat.color.setScalar(run.brake>.14||run.hand?2.4:.53);
-    for(const {wheel,axle,spin} of wheels){
-      if(axle<0)wheel.rotation.y=-steeringAngle;
-      if(axle<0||!run.hand)spin.rotation.x=-run.tread/wheelR;
-    }
   }
   function dispose(){plate.dispose();dial.dispose();leather.dispose();removeMeshes(root,true)}
-  return {root,seat,hull,cockpit,mirrors,update,dispose};
+  return {root,seat,hull:exterior,cockpit,mirrors,update,dispose};
 }

@@ -3,8 +3,9 @@ import {inputScope,isEmbedded} from '../../../engine/platform/browser/input.js';
 import {invalidateShadows} from '../../../engine/rendering/scene-state.js';
 import {claimSurface} from '../../../engine/presentation/scene-surface.js';
 import {saves} from '../../../engine/resources/saves.js';
-import {CARS} from '../rendering/cars.js';
+import {CARS} from '../domain/cars.js';
 import {course} from '../domain/course.js';
+import {createCompetition} from '../domain/competition.js';
 import {advance,GRID,newRun,neutral,resetCar,score,TIME} from '../domain/handling.js';
 import {stage} from '../rendering/stage.js';
 import {userInterface} from '../ui/interface.js';
@@ -17,12 +18,13 @@ const controls={
 const momentary={KeyC:'camera',KeyR:'reset',KeyP:'pause',Escape:'pause'};
 const params=new URLSearchParams(location.search);
 const preview=params.has('inspect')&&params.get('qa')==='hydro'&&isEmbedded();
-function highScore(r,save=false){
-  const id='guanshan.hill.v1.'+r.dir;
+function highScore(r,racing,save=false){
+  const id=(racing?'guanshan.sprint.v1.':'guanshan.hill.v1.')+r.dir;
   const old=Math.max(0,Number(saves.read(id))||0);
-  if(!save||score(r)<=old)return old;
-  if(!preview)saves.write(id,score(r));
-  return score(r);
+  const value=racing?Math.round(r.s-GRID):score(r);
+  if(!save||value<=old)return old;
+  if(!preview)saves.write(id,value);
+  return value;
 }
 
 // Only this controller is allocated during a village visit. Building the
@@ -30,6 +32,7 @@ function highScore(r,save=false){
 export function createDrift({canvas,renderer,render,environment,audio,notice}){
   let releaseSurface;
   let exit,ui,track,world,sound,run,input,scope;
+  let racing=true,competition=null;
   let phase='inactive',pausedFrom='',count=0,first=false,dir=1,choice=0;
   let pan=-.982,clearDrag,dirty=false,skip=false,refresh=0,hint='',hintUntil=0;
   let lastError='',invalidRows=0;
@@ -48,22 +51,25 @@ export function createDrift({canvas,renderer,render,environment,audio,notice}){
   function mark(){dirty=true;refresh=0}
   function setPhase(next){
     phase=next;
-    ui.phase(phase,run,highScore(run,phase==='finish'));
+    ui.phase(phase,run,highScore(run,racing,phase==='finish'),competition);
     mark();
   }
   function choose(){
     clearInput();
+    competition=null;world.grid([]);
     run=newRun(CARS[choice],dir);
     advance(run,track,input,0);
     world.select(run.car);
     hint='';hintUntil=0;count=0;
-    ui.select(run,highScore(run));
+    ui.select(run,highScore(run,racing),racing);
     setPhase('garage');
   }
   function launch(){
     clearInput();audio.unlock();
     run=newRun(CARS[choice],dir);
     advance(run,track,input,0);
+    competition=racing?createCompetition(track,run,CARS):null;
+    world.grid(competition?.rivals||[]);
     world.reset();skip=true;count=3;hint='';hintUntil=0;
     setPhase('count');
   }
@@ -77,7 +83,7 @@ export function createDrift({canvas,renderer,render,environment,audio,notice}){
     clearInput();exit=null;phase='inactive';
     scope.close();clearDrag=null;
     ui?.root.remove();world?.dispose();
-    ui=world=track=sound=run=input=null;
+    ui=world=track=sound=run=input=competition=null;
     releaseSurface();
     invalidateShadows(renderer);resume();
   }
@@ -88,6 +94,9 @@ export function createDrift({canvas,renderer,render,environment,audio,notice}){
   function act(id){
     switch(id){
       case 'start':if(phase==='garage')launch();break;
+      case 'sprint':case 'solo':
+        if(phase==='garage'){racing=id==='sprint';ui.select(run,highScore(run,racing),racing)}
+        break;
       case 'restart':if(phase==='finish'||phase==='pause')launch();break;
       case 'pause':
         if(phase==='pause')act('resume');
@@ -170,13 +179,14 @@ export function createDrift({canvas,renderer,render,environment,audio,notice}){
     }
     if(phase!=='race')return;
     advance(run,track,input,dt);
+    competition?.advance(dt);
     if(run.timeLeft<=0){
       clearInput();setPhase('finish');
     }
   }
   function paint(){
     refresh=.06;
-    ui.draw(run,phase,count,first,run.elapsed<hintUntil?hint:'');
+    ui.draw(run,phase,count,first,run.elapsed<hintUntil?hint:'',competition);
   }
   function update(dt,skills){
     if(!exit)return;
@@ -196,6 +206,8 @@ export function createDrift({canvas,renderer,render,environment,audio,notice}){
     if(!exit||!run)return {active:false,error:lastError};
     return {
       active:true,phase,vehicle:run.car.id,models:CARS.map(c=>c.id),direction:dir===1?'up':'down',
+      mode:racing?'sprint':'solo',rank:competition?.rank,
+      ...(preview&&competition?{standings:competition.standings().map(v=>[v.id,v.distance])}:{}),
       camera:first?'cockpit':'chase',...(preview?{mirrors:world.mirrors}:{}),countdown:count,remaining:run.timeLeft,elapsed:run.elapsed,
       speed:run.speed*3.6,angle:run.slip*180/Math.PI,yaw:run.heading,gear:run.gear,
       distance:run.s-GRID,altitude:run.pose.y,lateral:run.offset,grade:run.pose.g,

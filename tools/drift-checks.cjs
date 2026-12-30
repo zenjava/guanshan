@@ -68,6 +68,7 @@ module.exports=function installDriftChecks(){
     nav.appendChild(b);
   };
   bind('验收漂移',({w,demand,query,click,state,step,key,touch,snap})=>{
+    click('solo');
     const cars=query('#hq .hq-cars').children;
     demand(cars.length===5,'必须有五款车');
     for(let i=4;i>=0;i--){
@@ -116,6 +117,29 @@ module.exports=function installDriftChecks(){
     demand(state().vehicle==='BNR32'&&state().direction==='up'&&state().altitude>low+1,'上山未生效');
     click('pause');query('#hq .hq-modal [data-do=exit]').click();
     demand(!state().active&&!query('#hq')&&!query('main').inert&&w.location.hash!=='#drift','未恢复村庄');
+  });
+  bind('验收五车竞速',({query,demand,click,state,key,step,snap})=>{
+    click('sprint');click('chase');
+    query('#hq [data-dir="-1"]').click();
+    query('#hq [data-car="2"]').click();click('start');
+    const before=state();
+    demand(before.mode==='sprint'&&before.standings.length===5&&before.standings.every(p=>!p[1]),'发车位差未扣除');
+    key('KeyW');step(5.2);snap('同场发车');
+    demand(state().standings.every(p=>p[1]>0)&&state().speed>30,'未同步起跑');
+    key('KeyW',false);click('pause');
+    const frozen=JSON.stringify(state().standings);
+    step(5);demand(JSON.stringify(state().standings)===frozen,'暂停未冻结全场');
+    click('resume');click('camera');step(.2);
+    demand(state().camera==='cockpit','座舱切换失败');
+    key('KeyW');step(298);key('KeyW',false);snap('五分钟');
+    const end=state(),rows=end.standings;
+    demand(end.elapsed===300&&end.phase==='finish'&&rows.every((p,i)=>Number.isFinite(p[1])&&(!i||p[1]<=rows[i-1][1])),'结算里程异常');
+    demand(end.rank===rows.findIndex(p=>p[0]==='player')+1&&query('#hq .hq-order').children.length===5,'名次异常');
+    click('restart');step(1);
+    demand(state().standings.every(p=>!p[1])&&state().phase==='count','重赛未复位');
+    click('pause');click('garage');click('solo');click('start');step(3.1);
+    demand(!state().standings&&state().mode==='solo','单人模式残留对手');
+    click('pause');click('garage');click('sprint');click('chase');click('start');
   });
   bind('黄旗尖车库',({state,query,snap})=>{
     query('#hq [data-dir="1"]').click();query('#hq [data-car="0"]').click();snap(state().phase);

@@ -20,7 +20,7 @@ export function rearViews(renderer,scene,route){
     lastRoad=-1;
     for(const record of records){record.visible=false;record.stamp=-1}
   }
-  function draw(view,car,run,active){
+  function draw(view,car,run,active,traffic){
     if(!active){
       if(records[0].visible||records[1].visible)reset();
       return;
@@ -47,7 +47,7 @@ export function rearViews(renderer,scene,route){
       // Skip a stationary car and cap the cadence on a fast display.
       // A sudden turn or a camera switch is reflected immediately.
       if(!entering&&record.stamp>=0&&
-        (stationary||(run.elapsed-record.stamp<.032&&translation<2.56&&alignment>.9999)))continue;
+        ((stationary&&!traffic)||(run.elapsed-record.stamp<.032&&translation<2.56&&alignment>.9999)))continue;
       if(!record.buffer){
         const width=renderer.domElement.width>=1600?448:320;
         const target=record.buffer=new T.WebGLRenderTarget(width,width/2,{

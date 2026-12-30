@@ -93,6 +93,30 @@ export function stage({track,renderer,environment,render}){
   const direction=new T.Vector3(),origin=new T.Vector3();
   const skillStage={scene,camera,origin,direction,lift:1.5};
   let car,model,angle=0;
+  const field=[];
+  function grid(rivals){
+    // Retain the four exteriors on a restart. They have no cockpit, mirror
+    // targets or separate shadow textures. The garage owns only one car.
+    while(field.length>rivals.length){
+      const item=field.pop();item.car.dispose();scene.remove(item.contact);
+    }
+    rivals.forEach((run,i)=>{
+      if(!field[i]){
+        const contact=shadow.clone();scene.add(contact);
+        field.push({contact,car:vehicle(run.car,scene,true)});
+      }
+      field[i].run=run;
+    });
+  }
+  function place(run,vehicle,footprint,driver){
+    const p=run.pose,root=vehicle.root;
+    root.position.set(p.x+p.rx*run.offset,p.y+.012,p.z+p.rz*run.offset);
+    root.rotation.set(Math.atan(p.g),-p.a,0,'YXZ');
+    root.rotateY(-run.heading-run.slip);
+    vehicle.update(run,driver);
+    footprint.position.copy(root.position);footprint.position.y+=.017;
+    footprint.quaternion.copy(root.quaternion);footprint.rotateX(-Math.PI/2);
+  }
   const chase={},look={},target=new T.Vector3(),pov=new T.Vector3(),right=new T.Vector3();
   function select(spec){
     if(model!==spec){
@@ -109,17 +133,21 @@ export function stage({track,renderer,environment,render}){
   }
   function draw(r,dt,garage,first,pan,skills){
     const p=r.pose,root=car.root;
-    const x=p.x+p.rx*r.offset,z=p.z+p.rz*r.offset;
     // Align the chassis to the grade before applying yaw. Local rotation
     // preserves the road's tangent plane under all four tyres during a slide.
-    root.position.set(x,p.y+.012,z);
-    root.rotation.set(Math.atan(p.g),-p.a,0,'YXZ');
-    root.rotateY(-r.heading-r.slip);
-    car.update(r,!garage&&first);
+    place(r,car,shadow,!garage&&first);
+    const {x,z}=root.position;
+    let traffic=false;
+    for(const item of field){
+      const delta=item.run.s-r.s;
+      const visible=delta<300&&delta>(first?-124:-12);
+      item.car.root.visible=item.contact.visible=visible;
+      if(!visible)continue;
+      if(delta<4)traffic=true;
+      place(item.run,item.car,item.contact,false);
+    }
     origin.copy(root.position);direction.set(0,0,-1).applyQuaternion(root.quaternion);
     route.move(r);
-    shadow.position.copy(origin);shadow.position.y+=.017;
-    shadow.quaternion.copy(root.quaternion);shadow.rotateX(-Math.PI/2);
     const snap=v=>Math.round(v*12)/12;
     lamp.target.position.set(snap(x+p.rz*8),snap(p.y),snap(z-p.rx*8));
     lamp.position.set(36,57,25).add(lamp.target.position);
@@ -159,16 +187,17 @@ export function stage({track,renderer,environment,render}){
         p.y+.982+(look.y-p.y)*.37,z-p.rx*3.37+p.rz*Math.sin(angle)*1.51);
       camera.lookAt(target);orient((aspect<1?63:54)+r.speed*.24);
     }
-    mirrors.draw(camera,car,r,!garage&&first);
+    mirrors.draw(camera,car,r,!garage&&first,traffic);
     effects.tick(dt,r,root,first);
     skills();
     renderer.shadowMap.needsUpdate=true;
     render(camera,scene);
   }
   function dispose(){
+    grid([]);
     mirrors.dispose();car?.dispose();effects.dispose();route.dispose();lamp.shadow.dispose();
     shadow.geometry.dispose();shadow.material.dispose();contact.dispose();
     scene.clear();
   }
-  return {draw,select,dispose,skillStage,get mirrors(){return mirrors.status()},reset(){effects.reset();mirrors.reset();angle=0},get chunks(){return route.chunks}};
+  return {draw,select,grid,dispose,skillStage,get mirrors(){return mirrors.status()},reset(){effects.reset();mirrors.reset();angle=0},get chunks(){return route.chunks}};
 }
