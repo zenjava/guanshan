@@ -73,14 +73,19 @@ export function animalStage(scene){
       a.shadow.material.opacity = 0.74 * alpha;
       a.rig.castShadow = alpha > 0.54;
     },
-    display(a, cast){
+    display(a, cast, distanceSquared, fov){
+      a.detail?.(distanceSquared,fov);
       a.rig.material = a.normal;
       a.rig.castShadow = cast;
     },
     impact(a){
       a.root.updateMatrixWorld(true);
       hits.length = 0;
-      return caster.intersectObject(a.rig, false, hits)[0];
+      const rendered=a.rig.geometry;
+      try{
+        if(a.detail)a.rig.geometry=a.collisionSkin;
+        return caster.intersectObject(a.rig, false, hits)[0];
+      }finally{a.rig.geometry=rendered}
     },
     clone(a){
       const object = cloneRig(a.rig);

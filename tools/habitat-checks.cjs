@@ -73,6 +73,47 @@ module.exports=function habitatChecks(){
     });
   }
   button('动物核对',detail);
+  button('验收寻狮',async()=>{
+    const doc=w.document,btn=doc.querySelector('#lion-guide'),map=doc.querySelector('#hunt-guide');
+    if(!btn||!map)throw Error('未找到猎场指针');
+    // Clicking the fixture outside the iframe fires a real window blur.
+    // Restore the sight through its visible control before testing the dial.
+    if(!snap().gear.aiming){doc.querySelector('#gear-aim').click();await pause();await pause()}
+    const original=frameStatus().s.gear;
+    if(!original.aiming)throw Error('未能进入瞄准');
+    const press=async()=>{
+      for(const type of ['pointerdown','pointerup'])btn.dispatchEvent(new w.PointerEvent(type,{pointerType:'mouse',bubbles:true}));
+      btn.click();await pause();await pause();
+    };
+    const enabled=()=>btn.getAttribute('aria-pressed')==='true';
+    const verify=()=>{
+      const {t,s}=frameStatus();
+      const lion=t.find(a=>a.species==='lion'&&a.alive);
+      if(!s.gear.aiming || s.gear.kind!==original.kind||JSON.stringify(s.gear.last)!==JSON.stringify(original.last))throw Error('指针影响瞄准或触发射击');
+      if(!btn.offsetWidth||!map.offsetWidth)throw Error('瞄准时指针不可见');
+      if(!lion||!enabled())throw Error('尚未启用寻狮');
+      const x=lion.point[0]-s.character.x,z=lion.point[2]-s.character.z;
+      const expected=180/Math.PI*(Math.atan2(z,x)-Math.atan2(s.facing.z,s.facing.x));
+      const angle=parseFloat(btn.querySelector('svg').style.transform.slice(7));
+      const metres=parseFloat(btn.querySelector('small').textContent);
+      if(!(Math.abs(Math.hypot(x,z)-metres)<.56&&Math.abs((angle-expected+900)%360-180)<.65))throw Error('方位不一致 '+[x,z,angle,expected,metres]);
+      return metres+' 米 '+angle+'°';
+    };
+    if(!enabled())await press();
+    const from=verify();
+    await press();
+    if(enabled()||!btn.querySelector('small').hidden||!snap().gear.aiming)throw Error('无法关闭指针');
+    await press();verify();
+    const screen=doc.querySelector('canvas');
+    for(let i=0;i<3;i++){
+      screen.dispatchEvent(new w.PointerEvent('pointermove',{pointerType:'mouse',bubbles:true,movementX:121,movementY:0}));
+      await pause();
+    }
+    await pause();
+    const to=verify();
+    if(from===to)throw Error('转向未更新');
+    output.textContent='验收寻狮通过 · '+from+' → '+to+' · 切换未改变装备、瞄准和发射记录';
+  });
   button('逐站核对',async()=>{
     const lines=[];
     const order=keys.slice();

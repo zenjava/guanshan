@@ -11,6 +11,8 @@ import { fieldDetail } from '../rendering/wildlife-field.js';
 const { sin, cos, PI, atan2, hypot, min, max, abs, exp } = Math;
 const V = vec3;
 import {gameSpecies,meadow,meadowHeight,huntingSpot,inRange,waterDistance,huntArea,huntRadius,outposts,populateRange,habitats,pond} from '../domain/wildlife-range.js';
+import {lionBearing} from '../domain/lion-bearing.js';
+import {strideScale} from '../domain/wildlife-gait.js';
 import {ecology} from '../domain/wildlife-ecology.js';
 import {createPond,pondLevel} from '../rendering/wildlife-pond.js';
 export {huntingSpot};
@@ -446,7 +448,7 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
       } else {
         p.x = x;
         p.z = z;
-        const stretch=s.hoof?1+.72*smoothstep(a.speed,1.2,5.3):1+(s.stretch??.35)*smoothstep(a.speed,.95,3.58);
+        const stretch=strideScale(s,a.speed);
         a.phase = (a.phase + (d / (a.stride * stretch * a.scale)) * 2 * PI) % (2 * PI);
       }
     }
@@ -478,7 +480,7 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
         stage.fadeIn(a, smoothstep(clock, a.fadeIn - 0.54, a.fadeIn));
         continue;
       }
-      stage.display(a, distance < 46 * 46);
+      stage.display(a, distance < 46 * 46, distance, camera.fov);
       if (distance > 43 * 43 && a.huntable && camera.fov > 19 && !a.hunt?.prey && clock>=a.fleeUntil) {
         a.elapsed += dt;
         if (a.elapsed < (distance>100*100?.18:.081)) continue;
@@ -612,8 +614,10 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
     alarm(ray);
     return target ? hit({ ...ray, ...target }) : { hit: false, score };
   }
+  const bearing={angle:0,metres:0},forward=V();
   return {
     update,
+    lionBearing:()=>lionBearing(bearing,walker.position,camera.getWorldDirection(forward),animals),
     preparePlants,
     prepareHunt: () => prepareAnimals(true)?.point.clone(),
     enterPost,

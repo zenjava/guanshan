@@ -4,7 +4,8 @@ import * as T from 'three';
 import { air } from '../../../world/weather/application/weather.js';
 import { pond } from '../domain/wildlife-range.js';
 import { pondLevel } from './wildlife-pond.js';
-import {lion,leopard,croc,predatorMotion} from './wildlife-predators.js';
+import {lion,lionMotion} from './lion.js';
+import {leopard,croc,predatorMotion} from './wildlife-predators.js';
 import {giraffe,zebra,gazelle,plainsMotion} from './wildlife-plains.js';
 import {elephant,rhino,giantMotion} from './wildlife-giants.js';
 import {deer, ibex, hoofMotion} from './wildlife-hoof.js';
@@ -217,6 +218,18 @@ const sampleCoat = `
   float coatHeight = mix(coatTexel.r, coatFolds + .164 * coatGrain, coatHide) * vCoatFinish.w;
   float coatTone = mix(coatTexel.r, .31 * coatFolds + .11 * coatGrain, coatHide);
   diffuseColor.rgb *= coatMean.r + coatVisible * coatTone;
+  // Long locks carry their own strand-space UV. Suppress the sub-pixel
+  // strands before they can shimmer in a distant scope or a moving camera.
+  if (vCoatFinish.y > .92) {
+    float x = vMapUv.x + .019 * sin(13. * vMapUv.y + vMapUv.x * .39);
+    vec2 strand = vec2(.47 * vMapUv.y + .023 * x, x * .107);
+    float width = fwidth(x);
+    float fibre = (textureGrad(map, strand, dFdx(strand), dFdy(strand)).r - coatMean.r) * 1.39;
+    fibre += .173 * sin(27. * x + sin(x * 6.)) * (1. - smoothstep(.03,.216,width))
+           + .11 * sin(72. * x) * (1. - smoothstep(.008,.074,width));
+    diffuseColor.rgb *= max(.29, 1. + fibre);
+    coatHeight += fibre * .00027;
+  }
   float coatMoisture = clamp(coatWet, 0., 1.);
 `;
 const filteredDye = `
@@ -252,7 +265,7 @@ class WildlifeSkin extends T.MeshStandardMaterial {
     super(options);
     this.defaultAttributeValues = { coatPattern: [0, 0, 0, 0] };
   }
-  customProgramCacheKey() { return 'guanshan-wildlife-coat-3'; }
+  customProgramCacheKey() { return 'guanshan-wildlife-coat-5'; }
   onBeforeCompile(shader) {
     shader.uniforms.coatWet = air.uWet;
     shader.uniforms.coatPond = { value: new T.Vector4(pond.x, pond.z, 1 / pond.rx, 1 / pond.rz) };
@@ -283,7 +296,20 @@ function material() {
   }
   return skin;
 }
+// At field distance a fine hair is much smaller than one pixel. Share
+// vertex buffers between both levels, keeping the original collision skin.
+const fieldMeshes = new WeakMap();
+function coarseGrid(dest,base,width,rows,xStep,yStep){
+  for(let j=0;j<rows;j+=yStep){
+    const row=base+j*(width+1), next=base+min(rows,j+yStep)*(width+1);
+    for(let i=0;i<width;i+=xStep){
+      const end=min(i+xStep,width);
+      dest.push(row+i,row+end,next+i,next+i,row+end,next+end);
+    }
+  }
+}
 function author(id, seed) {
+  const field = id === 'lion' ? [] : null;
   const p = [],
     v = [],
     n = [],
@@ -399,6 +425,7 @@ function author(id, seed) {
         }
       }
     }
+    if (field) coarseGrid(field,base,seg,count,seg>=10?2:1,count>=6?2:1);
     if (pattern) filterDye(id, c, pattern, base, seg, count, u);
     if (!hair) return;
     const A = vec(),
@@ -447,6 +474,41 @@ function author(id, seed) {
         ix.push(first, first + 1, first + 2);
       }
   }
+  // A curved surface with normals computed from its two tangents. This lets
+  // a lens or a marking follow the very same shape as the underlying skin.
+  const seams = new Map();
+  function patch(cols, rows, bind, surface, { wrap = false, join = false, vertical = false, finish = pelt[id] || shortFur } = {}) {
+    const first = p.length / 3, stride = cols + 1;
+    if (field) coarseGrid(field,first,cols,rows,cols>50?3:2,2);
+    const tmp = vec(), du = vec(), dv = vec(), shade = new T.Color();
+    for (let j = 0; j <= rows; j++) {
+      for (let i = 0; i <= cols; i++) {
+        const h = first + i + j * stride;
+        const [x,y,z,tint] = surface(i / cols, j / rows);
+        const [a,b,weight] = typeof bind === 'function' ? bind(i / cols, j / rows,[x,y,z]) : [bind,bind,0];
+        put(tmp.set(x,y,z), du, shade.copy(tint), i / cols, j / rows, a,b,weight,finish,vertical);
+        if (join && j === 0) {
+          const key=[x,y,z].map(v=>Math.round(v*1e5)).join('/');
+          if (!seams.has(key)) seams.set(key,[]);
+          seams.get(key).push(h);
+        }
+        if (i < cols && j < rows) ix.push(h,h+1,h+stride, h+stride,h+1,h+stride+1);
+      }
+    }
+    function delta(vector, l, r) {
+      return vector.fromArray(p,3*r).sub(tmp.fromArray(p,3*l));
+    }
+    for (let j = 0; j <= rows; j++) {
+      for (let i = 0; i <= cols; i++) {
+        const h = first + i + j * stride;
+        delta(du, i ? h-1 : wrap ? h+cols-1 : h, i < cols ? h+1 : wrap ? h-cols+1 : h);
+        delta(dv, j ? h-stride : h, j < rows ? h+stride : h);
+        du.cross(dv).normalize().toArray(n,3*h);
+        const light = .91+.09*du.y;
+        for (let k = 3*h; k < 3*h+3; k++) c[k] *= light;
+      }
+    }
+  }
   function round(x, y, z, rx, ry, rz, b, col, seg = 10, opts = {}) {
     const m = max(6, Math.round(seg * 0.63)),
       rows = [];
@@ -460,7 +522,44 @@ function author(id, seed) {
     const rows = points.map(([x, y, z], i) => [x, y, z, ...Array(2).fill(Array.isArray(r) ? r[i] : r)]);
     loft(rows, bind, dye, { seg, steps: 2, ...opts });
   };
+  // One tapered strip in the existing skinned buffer. The broad normal
+  // follows the swept coat, never the view. Both roots and tips can be
+  // weighted against the skull/neck so the silhouette survives a turn.
+  function feather(path, out, bind, color, seed, width, loose = false) {
+    const first=p.length/3,up=vec(...out).normalize(),along=vec(),cross=vec(),normal=vec(),point=vec();
+    const finish=[1,.94,.81,.00066];
+    for(let i=0;i<path.length;i++){
+      const f=i/(path.length-1),row=path[i];
+      const prev=path[max(0,i-1)],next=path[min(path.length-1,i+1)];
+      along.set(next[0]-prev[0],next[1]-prev[1],next[2]-prev[2]).normalize();
+      cross.crossVectors(up,along);
+      if(cross.lengthSq()<.001)cross.set(0,0,1).cross(along);
+      cross.normalize();
+      const [A,B,mix]=typeof bind==='function'?bind(f,row,i):[bind,bind,0];
+      const h=width*(row[3]??(1-f));
+      const shade=color.clone().multiplyScalar(.62+.48*f+.07*sin(f*4+seed));
+      for(const side of [-1,1]){
+        point.set(row[0],row[1],row[2]).addScaledVector(cross,h*side);
+        normal.copy(up).addScaledVector(cross,.146*side).addScaledVector(along,-.18*f).normalize();
+        put(point,normal,shade,seed+side*.5,f,A,B,mix,finish);
+      }
+      const b=first+i*2;
+      if(i)ix.push(b-2,b,b-1,b-1,b,b+1);
+      if(field && !loose && i && (!(i%2)||i===path.length-1)){
+        const a=b-(i%2?2:4);
+        field.push(a,b,a+1,a+1,b,b+1);
+      }
+    }
+  }
   function finish() {
+    // Average the adjacent tangents on the shared trunk and belly edges.
+    for(const edge of seams.values()){
+      const sum=vec(),delta=vec();
+      for(const h of edge)sum.add(delta.fromArray(n,3*h));
+      if(sum.lengthSq()<1e-8)sum.set(-1,0,0);
+      sum.normalize();
+      for(const h of edge)sum.toArray(n,3*h);
+    }
     const geom = new T.BufferGeometry();
     for (const [name, data, size] of [
       ['position', p, 3],
@@ -482,11 +581,18 @@ function author(id, seed) {
     mesh.receiveShadow = true;
     mesh.castShadow = true;
     geom.computeBoundingSphere();
+    if(field){
+      const distant=new T.BufferGeometry();
+      for(const [name,attribute] of Object.entries(geom.attributes))distant.setAttribute(name,attribute);
+      distant.setIndex(field);
+      distant.boundingSphere=geom.boundingSphere;
+      fieldMeshes.set(geom,distant);
+    }
     mesh.boundingSphere = geom.boundingSphere.clone();
     mesh.boundingSphere.radius *= 1.5;
     return mesh;
   }
-  return { loft, round, stroke, joint, finish };
+  return { loft, round, stroke, joint, feather, patch, finish };
 }
 function stretch(a, b, at, from, to) {
   return [a, b, smoothstep(at, from, to)];
@@ -1254,7 +1360,7 @@ function squirrel(g) {
   );
 }
 const types = { pig, hare, cat, hen, squirrel, deer, ibex, fox, badger, ringneck, quail, elephant, lion, leopard, giraffe, zebra, gazelle, rhino, croc };
-const motion = {...hoofMotion, ...burrowMotion, ...grassbirdMotion, ...giantMotion, ...predatorMotion, ...plainsMotion};
+const motion = {...hoofMotion, ...burrowMotion, ...grassbirdMotion, ...giantMotion, ...predatorMotion, lion:lionMotion, ...plainsMotion};
 const prefabs = new Map();
 // 每条支撑腿用矢状面内的两段关节链求解。
 // 以实际位移决定相位，脚掌在支撑期等距向后移动。
@@ -1321,6 +1427,12 @@ export function makeAnimal(id) {
   const joints = Object.fromEntries(rig.skeleton.bones.map((b) => [b.name, b]));
   const root = new T.Group();
   root.add(rig);
+  const close = rig.geometry, field = fieldMeshes.get(close);
+  function detail(distanceSquared,fov) {
+    const limit=rig.geometry===close?25:21;
+    const radius=limit/max(.025,Math.tan(fov*PI/360));
+    rig.geometry=distanceSquared>radius*radius?field:close;
+  }
   const sole = soleSamples(rig),
     contact = vec();
   const body = joints.spine,
@@ -1338,11 +1450,11 @@ export function makeAnimal(id) {
   }
   if(external) {
     const state={joints,stride,placeFeet};
-    return { root,rig,stride,pose(t,phase,speed,alert,feed,strike=0,swim=0) {
+    return { root,rig,stride,collisionSkin:close,detail:field?detail:null,pose(t,phase,speed,alert,feed,strike=0,swim=0) {
       state.strike=strike;state.swim=swim;
       state.t=t;state.phase=phase;state.speed=speed;state.alert=alert;state.feed=feed;
       const lift=external.pose(state);
-      return lift>.045||swim>.05?lift:groundFeet(lift);
+      return state.airborne||lift>.045||swim>.05?lift:groundFeet(lift);
     }};
   }
   // 步态由实际位移驱动。野兔先收拢双后腿，再同时蹬伸。

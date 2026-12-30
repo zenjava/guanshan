@@ -1,4 +1,4 @@
-// 草地上的两种大型猫科和浅水伏击的鳄鱼。每个物种一套骨架，一个蒙皮。
+// 草地上的花豹和浅水伏击的鳄鱼。每个物种一套骨架，一个蒙皮。
 import { Color, Vector3, MathUtils } from 'three';
 
 const { abs, sin, cos, max, min, floor, hypot, PI, atan2 } = Math;
@@ -90,10 +90,6 @@ function rosettes(t, up, side, p, angle) {
   return C(0xe3a444).lerp(C(0x9c5925), 0.59 * (1 - S(r, 0.18, 0.29)))
     .lerp(C(0xffefcd), cream).lerp(C(0x1c1713), max(ring, solid)).multiplyScalar(grain(p));
 }
-function tawny(t, a, b, p) {
-  return C(0xc88c4f).lerp(C(0x995b30), S(a, 0.56, 0.96))
-    .lerp(C(0xffe2b0), 1 - S(a, -0.9, -0.42)).multiplyScalar(grain(p));
-}
 const spots = (t, a, b, p) => {
   const u = 36 * p.x + 17 * p.y + 11 * abs(p.z);
   const v = 24 * p.y - 19 * p.x + 7 * abs(p.z);
@@ -101,43 +97,7 @@ const spots = (t, a, b, p) => {
     .lerp(C(0x201a14), S(sin(u * 1.83) * cos(v * 1.39), 0.22, 0.56)).multiplyScalar(grain(p));
 };
 
-function mane(g, neck, head, bind) {
-  const dye = (t, a, b, p) => C(0x442517).lerp(C(0xb56d32), S(a + t * 0.29, -0.67, 1))
-    .multiplyScalar(grain(p));
-  g.loft(
-    [[0.337, 0.838, 0, 0.24, 0.257], [0.521, 0.885, 0, 0.389, 0.387],
-      [0.677, 0.951, 0, 0.408, 0.398], [0.871, 0.991, 0, 0.414, 0.393],
-      [1.019, 1.011, 0, 0.34, 0.344], [1.142, 1.012, 0, 0.252, 0.256]],
-    bind, dye, { seg: 25, steps: 4, hair: -0.127, fuzz: 1 },
-  );
-  // Swept locks overlap the shoulder ruff. The underside is longer and
-  // darker, with alternating breaks along the silhouette.
-  for (let i = 0; i < 25; i++) {
-    const angle = tau * (i + 0.146 * sin(i * 9)) / 25;
-    const a = cos(angle), b = sin(angle), short = i % 2;
-    const length = 0.54 + 0.145 * sin(i * 3.26) - 0.065 * short;
-    const fall = 0.085 + 0.135 * (1 - S(a, -1, 0.25));
-    const base = C(0x472516).lerp(C(0xae632a), S(a, -0.81, 0.89)).multiplyScalar(0.94 + 0.28 * sin(i * 5));
-    const lock = (t, r, size) => [
-      1.113 - t * length, 1.024 - fall * t + r * cos(angle + 0.13 * t),
-      r * sin(angle + 0.13 * t), size * 0.8, size,
-    ];
-    g.loft([lock(0, 0.26, 0.049), lock(0.25, 0.335, 0.079), lock(0.59, 0.407, 0.086),
-      lock(0.813, 0.434, 0.059), lock(1, 0.46, 0.001)],
-    bind, (t, c, d, p) => base.clone().multiplyScalar((0.81 + 0.28 * t + 0.21 * c) * grain(p)),
-    { seg: 7, steps: 2, hair: 0.078, fuzz: 0.94, twist: 0.24 * b });
-  }
-  for (const s of sides) {
-    g.loft(
-      [[1.079, 0.992, 0.217 * s, 0.074, 0.056], [1.101, 0.907, 0.27 * s, 0.105, 0.088],
-        [1.076, 0.748, 0.297 * s, 0.082, 0.072], [1.006, 0.614, 0.276 * s, 0.003, 0.003]],
-      t => mix(head, neck, t, 0.34, 0.97), (t, a) => C(0xc88a47).lerp(C(0x5c321a), 0.54 * t + 0.13 * (a + 1)),
-      { seg: 11, steps: 3, hair: 0.068, fuzz: 0.96 },
-    );
-  }
-}
-
-function catHead(g, head, spotted) {
+function leopardHead(g, head) {
   const jaw = g.joint('jaw', head, 1.142, 0.865);
   g.loft(
     [[0.832, 1.042, 0, 0.11, 0.131], [0.941, 1.039, 0, 0.22, 0.221],
@@ -148,10 +108,10 @@ function catHead(g, head, spotted) {
     head, (t, a, b, p) => {
       const cheek = S(t, 0.25, 0.66) * (1 - S(a, -0.43, 0.035));
       const tear = S(t, 0.46, 0.61) * (1 - S(t, 0.66, 0.797)) * (1 - S(abs(a - 0.26), 0.06, 0.25));
-      const base = spotted && t < 0.62 ? spots(t, a, b, p) : C(spotted ? 0xd39d49 : 0xd59a50);
+      const base = t < 0.62 ? spots(t, a, b, p) : C(0xd39d49);
       return base.lerp(C(0xffefcf), cheek).lerp(C(0x382318), 0.88 * tear)
         .lerp(C(0x8a542c), 0.37 * S(a, 0.57, 0.91)).multiplyScalar(grain(p));
-    }, { seg: 28, steps: 4, hair: spotted ? -0.006 : -0.012, fuzz: 0.55 },
+    }, { seg: 28, steps: 4, hair: -0.006, fuzz: 0.55 },
   );
   g.loft(
     [[1.019, 0.87, 0, 0.075, 0.107], [1.167, 0.818, 0, 0.098, 0.164],
@@ -177,10 +137,10 @@ function catHead(g, head, spotted) {
       ear, (t, a, b) => {
         const rim = max(S(abs(b), 0.67, 0.98), S(t, 0.62, 0.84));
         const inner = C(0x563020).lerp(C(0xdfb076), rim);
-        return a < 0 ? inner : C(0x211a18).lerp(C(0xffefcc), spotted ? 1 - S(abs(t - 0.47), 0.095, 0.21) : 0);
+        return a < 0 ? inner : C(0x211a18).lerp(C(0xffefcc), 1 - S(abs(t - 0.47), 0.095, 0.21));
       }, { seg: 14, steps: 3, hair: 0.01, fuzz: 0.62, twist: 0.34 * s },
     );
-    eye(g, head, s, 1.305, 1.075, 0.17, 0.046, false, spotted ? 0xc8b156 : 0xefad45);
+    eye(g, head, s, 1.305, 1.075, 0.17, 0.046, false, 0xc8b156);
     g.round(1.445, 0.919, s * 0.071, 0.067, 0.062, 0.077, head, 0xf4dcb7, 11);
     g.round(1.505, 0.977, s * 0.057, 0.012, 0.016, 0.021, head, 0x110e0d, 7);
     g.stroke([[1.258, 0.898, 0.141 * s], [1.356, 0.859, 0.129 * s],
@@ -200,7 +160,7 @@ function catHead(g, head, spotted) {
   g.stroke([[1.511, 0.959, 0], [1.509, 0.917, 0], [1.492, 0.874, 0]], [0.006, 0.004, 0.002], head, 0x271a16, 6);
 }
 
-function catLimbs(g, spine, spotted) {
+function leopardLimbs(g, spine) {
   for (const s of sides) for (const sign of sides) {
     const fore = sign > 0, id = sign + ':' + s;
     const x = fore ? 0.555 : -0.551, z = (fore ? 0.206 : 0.214) * s;
@@ -216,28 +176,28 @@ function catLimbs(g, spine, spotted) {
         [ankle - 0.011, 0.113, z, 0.057, 0.057], [ankle, 0.066, z, 0.045, 0.044]],
       t => t < 0.31 ? mix(spine, leg, t, 0.016, 0.304) :
         t < 0.72 ? mix(leg, shin, t, 0.347, 0.642) : mix(shin, foot, t, 0.742, 0.944),
-      spotted ? spots : (t, a, b, p) => C(0xbe8145).lerp(C(0xe8bb7b), S(t, 0.56, 0.98)).multiplyScalar(grain(p)),
-      { seg: 13, steps: spotted ? 3 : 2, hair: -0.009, fuzz: 0.39 },
+      spots,
+      { seg: 13, steps: 3, hair: -0.009, fuzz: 0.39 },
     );
-    const pad = spotted ? 0xd29958 : 0xc69153;
+    const pad = 0xd29958;
     g.round(ankle + 0.031, 0.063, z, 0.106, 0.063, 0.094, foot, pad, 9);
     for (let i = 0; i < 4; i++) {
       const u = i - 1.5;
       const toeX = ankle + 0.122 - 0.014 * u * u, toeZ = z + u * 0.041;
       g.round(toeX, 0.042, toeZ, 0.058, 0.042, 0.032,
-        foot, spotted ? 0xdca75c : 0xdfab69, 6);
+        foot, 0xdca75c, 6);
       if (fore) g.stroke([[toeX + 0.044, 0.046, toeZ], [toeX + 0.059, 0.037, toeZ],
         [toeX + 0.066, 0.013, toeZ]], [0.009, 0.006, 0.0004], foot, 0x6a5240, 5, { steps: 1 });
     }
   }
 }
 
-function feline(author, spotted) {
-  const g = spotted ? leopardFrame(author) : author;
+export function leopard(author) {
+  const g = leopardFrame(author);
   const spine = g.joint('spine', null, 0, 0.8), neck = g.joint('neck', spine, 0.448, 0.858);
   const head = g.joint('head', neck, 1.065, 1.033);
   const bind = (t, q) => {
-    const x = q[0] / (spotted ? 0.761 : 1);
+    const x = q[0] / 0.761;
     return x < 0.865 ? mix(spine, neck, x, 0.307, 0.814) : mix(neck, head, x, 0.866, 1.109);
   };
   g.loft(
@@ -247,41 +207,31 @@ function feline(author, spotted) {
       [0.387, 0.797, 0, 0.371, 0.33], [0.582, 0.828, 0, 0.353, 0.309],
       [0.755, 0.898, 0, 0.288, 0.246], [0.929, 0.994, 0, 0.234, 0.203],
       [1.082, 1.04, 0, 0.15, 0.18]],
-    bind, spotted ? rosettes : tawny, spotted
-      ? { seg: 44, steps: 6, hair: -0.011, fuzz: 0.17 }
-      : { seg: 21, steps: 3, hair: -0.018, fuzz: 0.39 },
+    bind, rosettes, { seg: 44, steps: 6, hair: -0.011, fuzz: 0.17 },
   );
-  if (!spotted) mane(g, neck, head, bind);
-  catHead(g, head, spotted);
-  catLimbs(g, spine, spotted);
+  leopardHead(g, head);
+  leopardLimbs(g, spine);
   const tail = g.joint('tail', spine, -0.768, 0.914);
   const mid = g.joint('mid', tail, -1.201, 0.594);
   const tip = g.joint('tip', mid, -1.547, 0.329);
   const end = g.joint('end', tip, -1.806, 0.274);
   const bones = [tail, mid, tip, end];
-  const path = spotted
-    ? [[-0.748, 0.928, 0, 0.071], [-0.915, 0.863, 0, 0.068], [-1.112, 0.663, 0.016, 0.062],
+  const path = [[-0.748, 0.928, 0, 0.071], [-0.915, 0.863, 0, 0.068], [-1.112, 0.663, 0.016, 0.062],
       [-1.304, 0.475, 0.034, 0.06], [-1.544, 0.334, 0.049, 0.059], [-1.811, 0.275, 0.092, 0.056],
-      [-2.034, 0.3, 0.163, 0.054], [-2.169, 0.429, 0.19, 0.046], [-2.208, 0.553, 0.18, 0]]
-    : [[-0.761, 0.9, 0, 0.073], [-0.948, 0.812, 0.001, 0.046], [-1.207, 0.581, 0.013, 0.036],
-      [-1.383, 0.407, 0.032, 0.032], [-1.577, 0.309, 0.065, 0.029], [-1.757, 0.285, 0.106, 0.032],
-      [-1.839, 0.318, 0.116, 0.057], [-1.919, 0.372, 0.125, 0.004]];
+      [-2.034, 0.3, 0.163, 0.054], [-2.169, 0.429, 0.19, 0.046], [-2.208, 0.553, 0.18, 0]];
   g.loft(path.map(([x, y, z, r]) => [x, y, z, r, r]), t => chain(bones, min(1, t * 1.34)),
     (t, a, b, p) => {
-      if (!spotted) return C(0xba7e45).lerp(C(0x3b251b), S(t, 0.69, 0.807)).multiplyScalar(grain(p));
       const bars = S(sin(71 * t + 2.14 * b * (1 - S(t, 0.34, 0.73))), -0.27, 0.35);
       return C(0xdba14e).lerp(C(0xffedcd), S(t, 0.43, 0.82)).lerp(C(0x211a18), max(bars, S(t, 0.92, 1)));
-    }, { seg: 13, steps: spotted ? 6 : 4, hair: t => !spotted && t > 0.696 ? 0.082 : 0.009, fuzz: 0.74 },
+    }, { seg: 13, steps: 6, hair: 0.009, fuzz: 0.74 },
   );
 }
-export function lion(g) { feline(g, false); }
-export function leopard(g) { feline(g, true); }
 
 // Re-time support for real travel, including the extra airborne part of a gallop.
-function catPose({ joints: j, t, phase, speed, alert, feed, strike = 0, stride, placeFeet }, spotted) {
-  const scale = spotted ? 0.71875 : 1;
+function leopardPose({ joints: j, t, phase, speed, alert, feed, strike = 0, stride, placeFeet }) {
+  const scale = 0.71875;
   const move = S(speed, 0.014, 0.81), run = S(speed, 1.8, 5.8);
-  const stretch = 1 + (spotted ? 1.54 : 1.25) * S(speed, 0.95, 3.58);
+  const stretch = 1 + 1.54 * S(speed, 0.95, 3.58);
   const contact = 0.61 - 0.16 * run, stance = contact / stretch;
   const eating = feed * (1 - move) * (1 - alert) * (1 - strike);
   const low = S(0.5 + 0.5 * cos(1.64 * t + sin(0.67 * t)), 0.06, 0.72) * eating;
@@ -517,7 +467,6 @@ function crocPose({ joints: j, t, phase, speed, alert, feed, strike = 0, swim = 
 }
 
 export const predatorMotion = {
-  lion: { stride: 1.48, pose: state => catPose(state, false) },
-  leopard: { stride: 1.16, pose: state => catPose(state, true) },
+  leopard: { stride: 1.16, pose: leopardPose },
   croc: { stride: 0.79, pose: crocPose },
 };

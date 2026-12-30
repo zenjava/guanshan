@@ -28,6 +28,7 @@ import {isLake} from './world/water/domain/watershed.js';
 import {createBasketball} from './features/basketball/application/basketball.js';
 import {createFireworks} from './features/fireworks/application/fireworks.js';
 import {stormDanger} from './world/weather/application/storm-danger.js';
+import {lionGuide} from './features/hunting/ui/lion-guide.js';
 import {lootUi} from './features/hunting/ui/loot-ui.js';
 import {updateCanola} from './world/flora/rendering/canola.js';
 import {findSite} from './features/tour/application/tour-places.js';
@@ -717,7 +718,7 @@ function drawVillage(dt){
   if(mode===5&&!duel.active&&!danger.active&&!rides?.active)court.update();
   const outdoors=mode===5&&!duel.active&&!danger.active&&!rides.active&&!guide.open&&!equipment.open&&!document.body.classList.contains('clean');
   const byHunt=outdoors&&!flight.active&&inRange(walker.position.x,walker.position.z,-1);
-  if(huntButton.hidden===byHunt)huntButton.hidden=!byHunt;
+  huntCompass.update(byHunt,wildlife);
   journeys.tick(outdoors&&flight.active,outdoors&&!flight.active);
   audioWorld.step(dt,danger.active);
   if(firstVillageFrame){
@@ -728,7 +729,7 @@ function drawVillage(dt){
   else drawShadows(duel.active?drawArena:drawVillageScene,walker.position,elapsed,localShadow);
   world.afterDraw();
 }
-const huntButton=$('#hunt-guide');
+const huntCompass=lionGuide($('#hunt-nav'));
 let previousStance,byLake=false;
 function updateStance(){
  const near=!flight.active&&!duel.active&&isLake(walker.position.x,walker.position.z,5);
@@ -828,6 +829,7 @@ function huntPost(zone){
  enterWalk();
  if(['none','sword'].includes(equipment.status.kind))equipment.equip('bow');
  if(!goHunt(zone)){notice('落点暂不可用，请在地图中选附近空地');return}
+ huntCompass.arrive(zone);
  history.replaceState(null,'',location.pathname+location.search+(zone==='camp'?'#hunt':'#hunt-'+zone));
  equipment.aim(true);
 }
