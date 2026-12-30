@@ -9,52 +9,91 @@ const gold=0xdca557,brass=0xa56c39,ink=0x0c2331,black=0x101421,
 // All facial details use the same cheek and jaw surface. This keeps the
 // lipstick, upper lids and brows attached when the visitor looks sideways.
 function features(g,eyes,id,jaw){
-  const {sqrt,max,exp,abs}=Math;
+  const {sqrt,max,exp,abs,hypot,atan2}=Math;
   const lady=id==='lady',fan=id==='fan';
-  const width=h=>(lady?.192:fan?.198:.187)*(1-(fan?.235:.302)*max(0,-h-.11));
+  const cheek=lady?.186:fan?.193:.181;
+  const width=h=>cheek*(1-(fan?.284:lady?.393:.324)*max(0,-h-.099));
+  const jawline=fan?.219:lady?.239:.231;
+  const delta=fan?-.002:lady?.002:.006;
   const bell=(x,y,w,h)=>exp(-(x*x/(w*w)+y*y/(h*h)));
   const relief=(x,y)=>{
     const d=abs(x);
-    return .027*bell(x,y-1.803,.023,.061)+.035*bell(x,y-1.769,.025,.021)
-      +.014*bell(d-.027,y-1.764,.015,.013)+.011*bell(x,y-1.718,.057,.026)
-      +.012*bell(d-.103,y-1.769,.056,.039)-.008*bell(d-.078,y-1.823,.051,.034)
-      +.013*bell(x,y-1.649,.058,.025);
+    const wing=.017*bell(d-.024,y-1.766,.014,.013);
+    const philtrum=.004*bell(d-.009,y-1.739,.007,.016);
+    return (.033+delta)*bell(x,y-1.808,.019,.07)+.03*bell(x,y-1.769,.022,.023)
+      +wing+philtrum+.014*bell(x,y-1.708,.052,.027)
+      +.013*bell(d-.098,y-1.776,.048,.042)-.009*bell(d-.078,y-1.823,.049,.036)
+      +.01*bell(d-.091,y-1.865,.057,.033)+.019*bell(x,y-1.652,.058,.025)
+      -.005*bell(d-.046,y-1.719,.012,.02);
   };
   const point=(x,y,d=0)=>{
-    const h=(y-1.814)/.234,w=width(h);
+    const h=(y-1.814)/jawline,w=width(h);
     return [x,y,.023+.181*sqrt(max(0,1-h*h-x*x/(w*w)))+relief(x,y)+d];
   };
   const skin=new T.Color(lady?0xe7b195:fan?0xdeaa8c:0xe5af9a),red=new T.Color(0xd96d6a),rouge=new T.Color();
-  let blush=0;
-  g.surface(()=>rouge.copy(skin).lerp(red,blush),74,53,(u,v)=>{
-    const a=u*PI*2-.52*sin(u*PI*2),b=(v-.5)*PI,h=sin(b);
-    const x=width(h)*cos(b)*sin(a),y=1.814+.234*h,d=abs(x);
-    blush=.42*bell(d-.109,y-1.77,.052,.033)+.24*bell(d-.081,y-1.837,.052,.029)
-      +.22*bell(x,y-1.764,.035,.022)+.11*max(0,-h);
+  const shade=new T.Color(0x8d453b);
+  g.surface(()=>rouge,78,61,(u,v)=>{
+    const a=u*tau-.52*sin(u*tau),b=(v-.5)*PI,h=sin(b);
+    const x=width(h)*cos(b)*sin(a),y=1.814+jawline*h,d=abs(x);
+    const blush=.527*bell(d-.099,y-1.763,.051,.031)+.261*bell(d-.076,y-1.837,.049,.024)
+      +.26*bell(x,y-1.766,.035,.023)+.15*max(0,-h);
+    rouge.copy(skin).lerp(red,blush).lerp(shade,.32*bell(d-.076,y-1.823,.054,.032)
+      +.24*bell(d-.031,y-1.758,.017,.011)+.271*bell(x,y-1.683,.039,.012)
+      +.34*bell(d-.144,y-1.922,.072,.08));
     return cos(a)>0?point(x,y):[x,y,.023+.181*cos(a)*cos(b)];
   });
   for(const s of S){
     const p=(x,y,d=.003)=>point(s*x,y,d);
     // Inner and outer corners meet. The upper eyelash extends just past
     // the outer corner, with a fine fold above it.
-    const rim=(u,v,d=0)=>p(.035+.089*u,1.818+(fan?.006:lady?.011:.016)*u+sin(PI*u)*(.03*v-.012),d);
-    eyes.surface(0xffedd6,18,5,(u,v)=>rim(u,v,.003+.005*sin(PI*u)*sin(PI*v)),0,0,true);
+    const canthus=fan?.034:lady?.034:.037,span=fan?.083:.079;
+    const size=fan?.028:lady?.026:.025;
+    const lens=(u,v)=>{
+      const lid=sin(PI*u),h=1.815+(.005+delta)*u+(size*v-.009)*lid;
+      return p(canthus+span*u,h,.004+.009*lid*(.71+.29*sin(PI*v)));
+    };
+    const iris=new T.Color(),brown=new T.Color(0x713d2b),shadow=new T.Color(0x231b21);
+    const white=new T.Color(0xfdebda);
+    eyes.surface(()=>iris,34,13,(u,v)=>{
+      const dx=(u-.492)*span,dy=(v-.391)*sin(PI*u)*size,r=hypot(dx,dy);
+      const shade=.885+.115*cos(atan2(dy,dx)*17);
+      iris.copy(brown).multiplyScalar(shade*(1.341-.724*v)).lerp(shadow,
+        max(1-T.MathUtils.smoothstep(r,.006,.009),T.MathUtils.smoothstep(r,.011,.014)));
+      iris.lerp(white,T.MathUtils.smoothstep(r,.014,.016)).multiplyScalar(.719+.26*sin(PI*v));
+      return lens(u,v);
+    },0,0,true);
     const lash=[],lid=[],fold=[];
-    for(let i=0;i<=9;i++){
-      lash.push(rim(i/9,1,.006));lid.push(rim(i/9,0,.005));fold.push(rim(i/9,1.32,.003));
+    for(let i=0;i<=12;i++){
+      const u=i/12;
+      lash.push(lens(u,1));lid.push(lens(u,0));fold.push(lens(u,1.369));
     }
-    lash.push(p(.139,1.842,.002));
-    eyes.tube(0x351f23,lash,[.001,.004,.005,.004,.0006],0,6,19);
-    eyes.tube(0x6a3832,lid,[.0005,.0017,.002],0,5,13);
-    eyes.tube(0xc7785f,fold,[.0005,.0017,.0006],0,5,13);
-    const [x,y,z]=p(.076,1.825,.009);
-    eyes.oval(0x402521,x,y,z,.016,.0165,.005,0,0,15);
-    eyes.oval(0x75422b,x,y-.002,z+.003,.012,.014,.004,0,0,13);
-    eyes.oval(0x1a1820,x,y,z+.006,.008,.011,.004);
-    eyes.oval(pale,x-.004,y+.005,z+.01,.0032,.0031,.0018,0,light,8);
-    g.tube(0x522c24,[p(.032,1.864),p(.055,1.87),p(.099,1.883),p(.131,1.877),p(.148,1.868)],
-      [.0028,.0054,.0056,.0029,.0004],0,7,16);
-    g.tube(0x8d493e,[p(.014,1.753),p(.022,1.754),p(.029,1.758)],[.0009,.0026,.0005],0,5,7);
+    lash.push(p(canthus+span+.015,1.83+delta,.005));
+    eyes.tube(0x30191d,lash,[.0006,.002,.0038,.0034,.0002],0,6,20);
+    eyes.tube(0x8d4f49,lid,[.0004,.0011,.0016],0,5,14);
+    eyes.tube(0x9a5749,fold,[.0002,.0014,.00025],0,5,14);
+    for(let i=0;i<5;i++){
+      const u=.689+.059*i,[x,y,z]=lens(u,1);
+      eyes.tube(0x30191d,[[x,y,z],[x+s*.004,y+.002,z+.004],[x+s*.008,y+.006,z+.005]],[.0009,.0002],0,4,4);
+    }
+    const [x,y,z]=lens(.492-s*.071,.596);
+    eyes.oval(pale,x,y,z+.002,.0026,.0026,.0018,0,light,8);
+    const browY=fan?1.865:lady?1.873:1.868;
+    for(let q=-2;q<=2;q++){
+      const path=Array.from({length:12},(_,j)=>{
+        const t=j/11;
+        return p(.034+t*.102,browY+(.012+delta)*sin(t*PI)-.006*t*t+q*.0021*(1-t*t),.003);
+      });
+      g.tube(q===2?0x75473b:0x4f302c,path,[.0004,.0018,.0013,.0002],fiber,5,13);
+    }
+    g.tube(0x844438,[p(.011,1.756),p(.02,1.755),p(.028,1.758)],[.0007,.0022,.0006],0,5,8);
+    g.tube(0xc87b64,[p(.027,1.754),p(.033,1.76),p(.029,1.768)],[.0003,.0011,.0003],0,5,8);
+    for(let j=0;j<5;j++){
+      const f=j/4;
+      g.tube(j%2?0x2b1e26:0x141322,[p(.007+f*.027,1.989+.003*j,.01),
+        p(.067+f*.019,1.968+.004*j,.012),p(.13+.009*f,1.927+.008*f,.009),
+        p(.156-.006*f,1.89-.009*f,.009),p(.168-.004*f,1.823-.014*j,.005)],
+      [.0015,.004,.006,.002,.0002],fiber,5,14);
+    }
     g.tube(black,[[s*.008,2.013,.109],[s*.086,1.976,.146],[s*.152,1.922,.112],
       [s*.177,1.864,.077],[s*.171,1.771,.084]],[.021,.033,.023,.019,.002],0,10,22);
     g.oval(rose,s*.183,1.788,.027,.026,.05,.024,-s*.16);
@@ -71,15 +110,15 @@ function features(g,eyes,id,jaw){
   }
   const lip=(u,v,top)=>{
     const a=2*u-1,k=1-a*a;
-    const y=1.708+.009*a*a+k*v*(top?.011+.005*bell(abs(a)-.31,0,.204,1):-.014);
-    return point(a*.049,y,.003+k*(.004+.004*sin(PI*v)));
+    const y=1.709+.006*a*a+k*v*(top?.006+.005*bell(abs(a)-.31,0,.204,1):-.011);
+    return point(a*.045,y,.003+k*(.003+.003*sin(PI*v)));
   };
   g.surface(0x531b1f,24,3,(u,v)=>{
     const a=2*u-1;
-    return point(a*.049,1.708+.009*a*a-.014*(1-a*a)*v,.002);
+    return point(a*.045,1.709+.006*a*a-.011*(1-a*a)*v,.002);
   },0,0,true);
-  g.surface(0x902732,24,6,(u,v)=>lip(u,v,true),0,0,true);
-  jaw.surface(0xc1424f,24,6,(u,v)=>lip(u,v,false),0,0,true);
+  g.surface(0xa43845,24,6,(u,v)=>lip(u,v,true),0,0,true);
+  jaw.surface(0xd35d62,24,6,(u,v)=>lip(u,v,false),0,0,true);
   g.tube(0x783036,Array.from({length:11},(_,j)=>lip(j/10,0,true)),[.0005,.0019,.0005],0,5,15);
   if(lady)g.oval(0xbf4533,...point(0,1.919,.003),.007,.014,.004,0,metal,12);
 }

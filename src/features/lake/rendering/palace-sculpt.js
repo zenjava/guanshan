@@ -4,7 +4,7 @@ import * as T from 'three';
 // the curved surfaces of the robe, all its embroidery and the anatomy.
 // Ring seams share vertices, preventing a visible line through the face.
 const {PI,sin,cos}=Math,TAU=2*PI;
-export const fiber=-1,silk=.32,metal=.67,light=1;
+export const fiber=-1,scaleSkin=-.36,silk=.32,metal=.67,light=1;
 export function courtFinish(clock){
   const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.52,side:T.DoubleSide});
   mat.onBeforeCompile=s=>{
@@ -24,9 +24,28 @@ export function courtFinish(clock){
         float brass=1.-smoothstep(.04,.21,abs(vCourt.w-.67));
         float hair=1.-smoothstep(-1.,-.6,vCourt.w);
         vec2 cloth=vec2(vCourt.x+vCourt.z*.37,vCourt.y)*49.;
+        float detail=1.-smoothstep(.42,2.61,length(fwidth(cloth)));
         float knot=sin(cloth.x+sin(cloth.y))*sin(cloth.y*1.43);
-        float detail=1.-smoothstep(.46,2.8,length(fwidth(cloth)));
-        diffuseColor.rgb*=1.+brocade*detail*(.15*knot+.036*sin(cloth.y*4.));
+        // Offset the arcs on each row of the woven sea pattern.
+        vec2 weave=cloth*.0689;
+        weave.x+=.5*mod(floor(weave.y),2.);
+        vec2 tile=vec2(fract(weave.x)-.5,fract(weave.y));
+        float scallop=length(tile*vec2(1.,.94));
+        float threads=smoothstep(.74,.996,cos(scallop*38.1))*(1.-smoothstep(.496,.661,scallop));
+        float hem=brocade*detail;
+        diffuseColor.rgb*=1.+hem*(.131*knot+.052*sin(cloth.y*3.));
+        diffuseColor.rgb+=vec3(.078,.054,.016)*threads*hem;
+        // A signed coordinate around each lock gives strand-aligned
+        // highlights without UV seams, texture requests or another pass.
+        float thread=vCourt.w*72.+1.51*sin(vCourt.y*6.);
+        float floss=hair*(1.-smoothstep(.63,2.89,fwidth(thread)));
+        float groove=sin(thread)+.635*sin(thread*1.89)+.326*sin(thread*.36);
+        diffuseColor.rgb*=1.+floss*groove*.166;
+        float scaleSkin=1.-smoothstep(.05,.14,abs(vCourt.w+.36));
+        vec2 snout=vec2(vCourt.x+.442*vCourt.z,vCourt.y)*21.;
+        vec2 fold=sin(snout*6.283+vec2(sin(snout.y*3.14),.62*cos(snout.x*6.283)));
+        float scales=scaleSkin*(1.-smoothstep(.046,.413,length(fwidth(snout))));
+        diffuseColor.rgb*=1.+scales*(.054*fold.x-.044*fold.y);
         vec3 p=vCourt.xyz*4.;
         float caustic=sin(p.x+p.y*.44+sin(p.z+courtTime*.57))+sin(p.y+p.z*.47+cos(p.x+courtTime*.29));
         diffuseColor.rgb+=vec3(.033,.071,.11)*smoothstep(1.51,2.,caustic);
@@ -34,7 +53,7 @@ export function courtFinish(clock){
       .replace('#include <roughnessmap_fragment>',`
         #include <roughnessmap_fragment>
         roughnessFactor-=brass*.219+brocade*.065;
-        roughnessFactor+=.265*hair;
+        roughnessFactor+=.233*hair+.053*floss*groove-.1*scaleSkin;
       `)
       .replace('#include <metalnessmap_fragment>',`
         #include <metalnessmap_fragment>
@@ -45,12 +64,16 @@ export function courtFinish(clock){
         totalEmissiveRadiance+=diffuseColor.rgb*(.032+brass*.12+1.39*smoothstep(.92,.99,vCourt.w));
       `)
       .replace('#include <opaque_fragment>',`
+        float rim=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+        float edge=rim*rim;
+        outgoingLight+=brass*edge*(.23*diffuseColor.rgb+vec3(.036,.055,.06));
+        outgoingLight+=vec3(.073,.142,.127)*scales*edge;
         float fiberPeak=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));
         outgoingLight/=1.+hair*.62*max(0.,fiberPeak-.36);
         #include <opaque_fragment>
       `);
   };
-  mat.customProgramCacheKey=()=> 'guanshan-court-v2';
+  mat.customProgramCacheKey=()=> 'guanshan-court-v3';
   return mat;
 }
 export function sculpt(){
@@ -66,7 +89,8 @@ export function sculpt(){
         points.push(p[0],p[1],p[2]);
         if(typeof c==='function')shade.set(c(u,v,j));
         color.push(shade.r,shade.g,shade.b);
-        finish.push(typeof sway==='function'?sway(u,v):sway,kind);
+        const channel=kind===fiber?-1.5+.419*sin(TAU*u):kind;
+        finish.push(typeof sway==='function'?sway(u,v):sway,channel);
         if(j&&i<n){
           const k=start+j*count+i,l=i===count-1?k-i:k+1;
           indices.push(k-count,l-count,l,k-count,l,k);

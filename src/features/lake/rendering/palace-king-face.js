@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {metal,light,fiber} from './palace-sculpt.js';
+import {metal,light,fiber,scaleSkin} from './palace-sculpt.js';
 
 const {sin,cos,exp,abs,max,min,sqrt,PI}=Math,TAU=2*PI;
 const gold=0xe5b461,brass=0xb97836,jade=0x74b4a6,cream=0xd6dfce;
@@ -48,7 +48,7 @@ function skin(x,y,lift=0){
   return [x,y,forward(x,y,sqrt(max(0,1-x*x/(w*w))),d,z,n,r)+lift];
 }
 function visage(head){
-  const base=new T.Color(0x66ab9b),pale=new T.Color(0xa0ceaa),deep=new T.Color(0x225e63);
+  const base=new T.Color(0x55998c),pale=new T.Color(0x9fc69d),deep=new T.Color(0x225e63);
   const tint=new T.Color();
   head.surface(()=>tint,66,44,(u,v)=>{
     const a=TAU*u-.572*sin(TAU*u),y=4.435+1.425*(v+.35/TAU*sin(TAU*v));
@@ -57,7 +57,7 @@ function visage(head){
       .lerp(deep,min(.75,.41*(1-cos(a))+.51*bell(x-.298,y-5.132,.196,.086)
         +.42*bell(x-.177,y-4.955,.143,.062)));
     return p;
-  });
+  },scaleSkin);
 }
 
 // Tapered, ridged locks with a twisting elliptical section. The changing
@@ -70,10 +70,23 @@ function lock(g,path,width,colors,sway,steps=15,kind=fiber){
   });
   g.surface((u,v)=>colors[u===0?2:u>.25&&u<.74?0:1],7,steps,(u,v,j)=>{
     const p=pts[j],q=dirs[j],a=TAU*u+.55*sin(v*PI*2);
-    const w=width*(.67+.58*sin(v*PI))*(1-v**1.48)+.0011;
+    const w=width*(.62+.52*sin(v*PI))*(1-v**1.48)+.0009;
     const r=w*sin(a);
     return [p.x+r*q.x,p.y+r*q.y,p.z+w*(.46*cos(a)+.08*cos(3*a))];
   },kind,(u,v)=>sway*v*v);
+  if(kind!==fiber||width<.034)return;
+  // A few finer hairs leave the sheet and then taper away. Their motion
+  // shares the lock phase so the roots stay attached during a turn.
+  for(const k of [-1,0,1]){
+    const strand=pts.map((p,j)=>{
+      const v=j/steps,q=dirs[j],phase=1.62*k+sin(path[0][1]*97);
+      const widthAt=width*(1-v**1.48);
+      const offset=widthAt*(k*.834+.222*sin(phase+6*v))+k*v*v*.017;
+      return [p.x+q.x*offset,p.y+q.y*offset,p.z+widthAt*(.445+.173*cos(phase+7*v))];
+    });
+    g.tube(k===0?colors[2]:colors[1],strand,[.001,width*.079,width*.057,.0001],
+      fiber,4,steps,(u,v)=>sway*v*v*(1+.048*k));
+  }
 }
 function antler(head,s){
   const {tube,band}=head;

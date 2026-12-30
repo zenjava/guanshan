@@ -82,7 +82,7 @@ function fingers(g,s,h){
       .006,0,5,6);
   }
 }
-function sleeve(g,s){
+function sleeve(g,s,raised){
   const h=s>0?3.258:3.073;
   const line=new T.CatmullRomCurve3([[s*.61,4.031,0],[s*.944,3.741,.069],[s*1.141,3.366,.203],
     [s*1.167,h,.47],[s*1.116,h,.793],[s*1.101,h,1.093]].map(p=>new T.Vector3(...p)));
@@ -109,7 +109,7 @@ function sleeve(g,s){
     const a=(i+.5)/9;
     g.tube(gold,[at(a-.049,22,-.008),at(a,23,-.012),at(a+.049,22,-.008)],.009,metal,5,5);
   }
-  fingers(g,s,h);
+  fingers(s>0?raised:g,s,h);
 }
 function shoulder(g,s){
   // Overlapping lacquer lamellae turn from the raised collar over the
@@ -146,7 +146,7 @@ function collar(g,s){
     g.tube(gold,[at(.516,v),at(.716,v+.039),at(.813,v)],.009,metal,5,6);
   }
 }
-export function royalRobes(body,lower){
+export function royalRobes(body,lower,raised){
   const {form,oval,band,tube}=body;
   train(lower);
   form(sapphire,[[2.752,.799,.511,.131],[2.991,.763,.526,.084],[3.256,.708,.461,.051],
@@ -161,7 +161,7 @@ export function royalRobes(body,lower){
   }
   oval(navy,0,3.521,.593,.324,.318,.079,0,silk,18);
   for(const s of S){
-    sleeve(body,s);shoulder(body,s);collar(body,s);
+    sleeve(body,s,raised);shoulder(body,s);collar(body,s);
     const spiral=points(22,u=>{
       const a=u*5.148,r=.307-u*.243;
       return [s*(r*cos(a)+.052*u),3.521+s*r*sin(a),.674];

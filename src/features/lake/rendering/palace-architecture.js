@@ -1,4 +1,6 @@
 import * as T from 'three';
+import {hallFloor} from './palace-floor.js';
+import {palaceWindows} from './palace-windows.js';
 import {hallZ,gateZ,spireX} from '../domain/palace.js';
 
 const {sin,cos,PI}=Math,TAU=2*PI;
@@ -63,15 +65,24 @@ export function architecture(kit,root){
       block(i===1?bronze:jade,x,h-.29+.185*i,z,r*1.37,.16,len);
     }
   }
+  const windows=palaceWindows(root);
   function lattice(x,y,z,w,h,side=false){
     const panel=(c,X,Y,W,H,D,offset=0,lit=false)=>{
       if(side)block(c,x+offset,y+Y,z+X,D,H,W,0,lit);
       else block(c,x+X,y+Y,z+offset,W,H,D,0,lit);
     };
     panel(ink,0,0,w,h,.19);
-    panel(0xe89643,0,.06,w*.86,h*.75,.204,0,true);
-    const count=Math.max(5,Math.round(w/.215));
-    for(let i=0;i<=count;i++)panel(beam,w*.86*(i/count-.5),.06,.052,h*.77,.25);
+    const count=Math.max(1,Math.round(w/(h*.89)));
+    const span=w*.884/count;
+    for(let i=0;i<count;i++){
+      const k=span*(i+.5-count*.5);
+      windows.insert(side?x:x+k,y+.06,side?z+k:z,span,h*.771,side);
+    }
+    for(let i=0;i<=count;i++){
+      const k=span*(i-count*.5);
+      panel(beam,k,.06,.09,h*.791,.257);
+      for(const s of signs)panel(bronze,k+s*.043,.06,.017,h*.782,.268);
+    }
     for(const f of [-.4,-.235,.235,.4]){
       panel(bronze,0,h*f+.06,w,.092,.266);
       panel(gilt,0,h*f+.11,w,.026,.287);
@@ -180,5 +191,5 @@ export function architecture(kit,root){
       halo(mint,x,10.32,gateZ,6.27,.96);
     }
   }
-  court();hall();
+  court();hall();hallFloor(root);windows.finish();
 }

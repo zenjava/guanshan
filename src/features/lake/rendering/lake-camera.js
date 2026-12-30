@@ -8,18 +8,27 @@ export function lakeCamera(camera,lake,lakeDepth,p,vel) {
   function audience(person,range,yaw,pitch){
     const king=person.id==='king',near=clamp((1-range)/.47,0,1);
     const elder=person.id==='turtle',guard=person.id==='shrimp'||person.id==='crab';
-    const size=king?6.94:elder?3.54:guard?3.86:3.11;
-    const dist=size*range*clamp(.762/camera.aspect,1,1.45);
     const attendant=person.id==='fan'||person.id==='flute';
-    const bearing=(person.yaw||0)+(attendant?clamp(yaw,-.184,.184):clamp(yaw,-.62,.62));
+    // Reserve the lower fifth for the dialogue, including the ends of
+    // the trident, court hat and robe. Portrait already has extra height.
+    const wide=MathUtils.smoothstep(camera.aspect,.5,1.04);
+    const whole=wide*(1-near);
+    const size=king?6.94:elder?3.54:guard?3.86:3.11;
+    const frame=king?8.22:elder?3.59:guard?4.61:3.63;
+    const dist=MathUtils.lerp(size,frame,whole)*range*clamp(.762/camera.aspect,1,1.45);
+    // Stay in the opening between columns during a wide orbit.
+    const arc=attendant?.127:king?.405+.215*MathUtils.smoothstep(7.31-dist,0,1.21):guard?.62:.514;
+    const bearing=(person.yaw||0)+clamp(yaw,-arc,arc);
     const tilt=clamp(pitch,-.26,.35);
     const headroom=king?.091:elder?.218:guard?.282:.139;
-    const focus=person.face-(1-near)*(king?.876:guard?.948:.741)-near*headroom;
+    const waist=person.face-(king?1.662:guard?1.07:.872);
+    const standing=person.y+(king?1.901:guard?1.092:.902);
+    const focus=MathUtils.lerp(MathUtils.lerp(waist,standing,wide),person.face-headroom,near);
     look.set(lake.x+person.x,bedY+focus,lake.z+person.z+(king?.574:.128));
     camera.position.set(sin(bearing)*cos(tilt),sin(tilt),cos(bearing)*cos(tilt)).multiplyScalar(dist).add(look);
     camera.position.y=clamp(camera.position.y,bedY+person.y+.48,bedY+(dist>5.1?5.88:6.27));
     camera.up.set(0,1,0);camera.lookAt(look);
-    camera.fov=50;camera.near=.044;camera.far=250;
+    camera.fov=50+6*whole;camera.near=.044;camera.far=250;
     camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
   }
   function study(size,t,schools,range,yaw,pitch){

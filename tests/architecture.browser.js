@@ -1,3 +1,4 @@
+import {palaceChecks} from './palace.browser.js';
 import {competitionChecks} from './drift-competition.browser.js';
 import {visibilityChecks} from './indexed-visibility.browser.js';
 import {spatialChecks} from './spatial.browser.js';
@@ -58,6 +59,7 @@ function fixture() {
 
 const cases = {
   ...competitionChecks(equal),
+  ...palaceChecks(equal),
   ...framePathChecks(equal),
   ...portChecks(equal),
   ...technicalChecks(equal),
