@@ -3,6 +3,7 @@ import {
   createSnowSuit, legUpper, legLower, hipWidth, shoulder, shoulderY, upper, lower, soleDrop, soleFore,
 } from './snow-rig-suit.js';
 import { createSnowGear, soleHeight } from './snow-rig-gear.js';
+import { snowBalance } from './snow-balance.js';
 
 const { PI, sin, cos, abs, sqrt, max, min, atan2 } = Math;
 const { lerp, clamp, smoothstep } = T.MathUtils;
@@ -53,7 +54,7 @@ export function createSnowRig({ scene, env }) {
   const basis = new T.Matrix4(), euler = new T.Euler(), inverse = quat(), surface = quat();
   const local = quat(), ref = quat(), normal = vec(), hint = vec(), offset = vec();
   const anchor = vec(), goal = vec(), center = vec(), restore = vec(), direction = vec();
-  const solve = limbSolver();
+  const solve = limbSolver(), body = snowBalance();
   const foothold = vec(), release = vec(), startPosition = vec(), footRotation = quat();
   const plantedRotation = quat(), releaseRotation = quat();
   let planted = false, previousPhase = 0, endPush = 0, returning = 0;
@@ -289,10 +290,12 @@ export function createSnowRig({ scene, env }) {
     const skate = single ? sin(PI*phase) : 0;
     const skid = clamp(state.skidAngle || 0,-1.4,1.4);
     const turn = clamp(state.lean,-1,1);
-    const lean = .83*turn+.11*state.edge;
-    const stanceYaw = single ? -front*1.345 : .18*skid;
+    const motion = body.sample(state,dt,turn,single);
+    const lean = clamp(motion.transfer,-.98,.98);
+    const toe = single ? front*lean : 0, heel = max(0,-toe);
+    const stanceYaw = single ? -front*(1.345-.085*heel)+.079*skid : .18*skid-.055*motion.lead;
     const breathing = sin(time*2.13);
-    const bounce = .004 * breathing + .008*speed*sin(time*9.5);
+    const bounce = .003*breathing-.012*abs(motion.brace)-.023*motion.retract;
     const f = state.fallen ? state.fallTime : 0;
     if (state.fallen && !wasDown) fallenSide = Math.sign(lean || state.edge || 1);
     wasDown = state.fallen;
@@ -309,51 +312,67 @@ export function createSnowRig({ scene, env }) {
     const racing = low*(1-smoothstep(press,.06,.87));
     // As the arms open for a jump, the legs keep loading from the current
     // tuck. Shift and landing compression retain their full range.
-    const compression = sat(state.crouch + .167*moving+.083*press+.13*impact+.31*air + .4*getUp + collapse - takeoff*.34);
+    // Tuck after take-off. Open the legs before touching down, then absorb
+    // the measured impact instead of holding a crouch through the landing.
+    const compression = sat(state.crouch+.167*moving+.083*press+.13*impact+.31*air
+      +.4*getUp+collapse-takeoff*.34-.26*motion.settle+.11*heel);
     const bend = compression + low*max(0,.667+.04*steep+.077*tuck+.145*press-compression);
-    const gripTuck = tuck + .89*racing*(1-tuck);
+    const gripTuck = (tuck + .89*racing*(1-tuck))*(1-.81*air)*(1-.54*abs(lean));
     const length = .832-.32*bend-.025*abs(turn)-.025*push+bounce;
     const load = (left.front+right.front-left.rear-right.rear) / max(.45,left.pressure+right.pressure);
-    const shift = (single ? .136*drive-.088*brake+.063*skate : -.061-.21*bend+.064*drive-.067*brake)
-      + .043*clamp(load || 0,-1,1);
+    const shift = (single ? .097*drive-.064*brake+.085*skate : -.046-.192*bend+.046*drive-.037*brake)
+      + .043*clamp(load||0,-1,1)-.042*motion.brace+.022*motion.plant;
     center.copy(limbs[0].foot.position).lerp(limbs[1].foot.position,.5);
-    offset.set(-sin(lean)*length + (single ? front*.094*bend : 0),cos(lean)*length,shift);
+    // A snowboarder sits back over the heels, but drives the shins into
+    // the bindings on the toe edge. Reversing the front boot mirrors both.
+    const seatBack = single ? front*(.078*bend+.062*heel-.042*max(0,toe)) : 0;
+    offset.set(-sin(lean)*length+seatBack,cos(lean)*length,shift);
     offset.y -= (single ? .017 : 0) + .011*shake;
     hips.position.copy(offset).applyQuaternion(surface).add(center);
     hips.position.lerp(restore.set(-fallenSide*.34,.154,-.527).applyQuaternion(surface),fall);
-    const hipRoll = single ? .42*turn : .045*turn;
+    const hipRoll = single ? .39*lean : .13*lean-.084*motion.load;
     pose(hips,lerp(.07+.076*bend,-.61,fall),stanceYaw,lerp(hipRoll,fallenSide*.55,fall));
     limitReach();
-    const yawTorso = single ? -front*(.954-.174*moving-.111*racing)+.27*skid-.093*turn : .46*skid-.096*turn;
-    const fold = (single ? .156+.29*bend : .139+.245*moving+.288*bend+.344*tuck)
-      + .108*press+.14*push+.065*drive+.012*breathing-.11*takeoff
-      + racing*(single ? .245+.048*tuck-.046*steep : .282*(1-tuck)-.069*steep);
-    const shoulderRoll = .43*turn+.06*shake*sin(time*9);
+    const yawTorso = single ? -front*(.978-.172*moving-.107*racing)+.27*skid-.14*motion.lead
+      : .48*skid-.127*motion.lead+.052*motion.load;
+    const pitch = .5*(left.slope+right.slope);
+    const fold = clamp((single ? .156+.29*bend+.087*heel : .139+.225*moving+.294*bend+.318*tuck)
+      +.105*press+.128*motion.plant+.053*drive+.009*breathing-.11*takeoff
+      +.073*motion.brace-.14*max(0,pitch)
+      +racing*(single ? .245+.048*tuck-.046*steep : .282*(1-tuck)-.069*steep),
+      -.04,max(.36,1.49-pitch));
+    const shoulderRoll = (single?.42:.34)*motion.upper-.107*motion.load+.04*shake*sin(time*9);
     pose(chest,lerp(fold,single ? -.48 : -.972,fall),lerp(yawTorso,-fallenSide*.27,fall),
       lerp(shoulderRoll,fallenSide*1.03,fall));
-    const gaze = (single ? -.143*front : 0) + .77*skid - .27*turn + (1-moving)*.146*sin(.87*time);
+    const gaze = (single ? -.143*front : 0)+.77*skid-.34*motion.lead+(1-moving)*.121*sin(.87*time);
     const look = yawTorso + clamp(gaze-yawTorso,-1.17,1.17);
-    pose(head,lerp(.064+.13*speed+.057*tuck-.119*state.slope-racing*(.041+.078*steep),-.244,fall),
-      lerp(look,-fallenSide*.32,fall),lerp(.18*turn,fallenSide*.91,fall));
+    const chin = .076+.081*speed+.045*tuck-.255*pitch+.11*motion.settle-.049*racing;
+    pose(head,lerp(chin,-.244,fall),lerp(look,-fallenSide*.32,fall),
+      lerp(.105*motion.upper,fallenSide*.91,fall));
     torso();
     legs(fall);
     for (let i = 0; i < 2; i++) {
       const limb = limbs[i], { s, hand } = limb;
-      const inside = -s*turn, pressure = (s > 0 ? state.pressureL : state.pressureR) || 0;
-      const rear = -s*front, swing = sin(phase*2*PI);
+      const inside = -s*lean, pressure = s*motion.load;
+      const rear = -s*front, swing = sin(phase*2*PI)*(1-smoothstep(state.speed,4.1,5.3));
       if (single) {
-        goal.set(s*(.355+.179*moving+.135*air+.064*shake-.063*tuck),
-          -.51+.221*moving+.173*air-.097*inside+.111*rear*skate+.124*shake*sin(time*12+s),
-          .08+.117*moving+.12*turn+.129*rear-.156*rear*skate);
+        goal.set(s*(.353+.147*moving+.125*air+.057*shake-.046*tuck+.057*motion.retract),
+          -.494+.166*moving+.183*air-.114*inside+.077*rear*skate+.102*shake*sin(time*12+s),
+          .106+.107*moving+.088*toe-.087*rear-.133*rear*skate-.11*rear*motion.lead);
         // Keep the leading glove ahead of the front knee and let the rear
         // arm trail the hip. Mirroring the stance also swaps those roles.
         if (racing) goal.lerp(restore.set(s*(.321-.034*tuck),-.27-.038*rear,.192-.131*rear),racing);
       } else {
-        goal.set(s*(.351+.103*moving+.115*air-.216*tuck+.044*abs(turn)),
-          -.368+.091*moving+.176*tuck+.118*air-.17*inside-.098*push+.036*pressure,
-          .198+.13*moving+.16*tuck+.187*swing+.055*inside-.069*push);
+        goal.set(s*(.354+.078*moving+.098*air+.059*abs(turn)+.048*motion.retract),
+          -.342+.067*moving+.114*air-.119*inside-.114*motion.plant+.034*pressure,
+          .23+.142*moving+.178*swing+.076*inside-.109*motion.plant+.043*motion.brace);
       }
-      goal.applyQuaternion(chest.quaternion).add(chest.position);
+      // Keep free hands forward in the snow frame, even as the chest
+      // folds into the turn. A shoulder-relative reach would put the
+      // skier's hands behind the knees under a strong forward hinge.
+      if (single) goal.applyQuaternion(chest.quaternion);
+      else goal.applyQuaternion(surface);
+      goal.add(chest.position);
       goal.add(offset.set(0,shoulderY-.24,0).applyQuaternion(chest.quaternion));
       if (!single && gripTuck > 0) {
         // Fold the elbows under the rib cage while the grips stay in front
@@ -387,7 +406,7 @@ export function createSnowRig({ scene, env }) {
       previousPhase = returning = 0;
     }
     gear.configure(single,front,seat?.kind === 'cabin',released);
-    if (seat) ride(seat,single,front,time);
+    if (seat) {body.reset();ride(seat,single,front,time)}
     else ski(state,single,front,time,dt);
   }
   function dispose() {

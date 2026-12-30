@@ -5,6 +5,7 @@ import {tiles} from '../../../world/graphics/surfaces.js';
 import {lightShafts} from '../../../world/water/rendering/shafts.js';
 import {hydroUniforms,sampleGLSL} from '../../../world/water/application/basin.js';
 import {air} from '../../../world/weather/application/weather.js';
+import {dragonPalace} from './dragon-palace.js';
 
 const {sin,cos,pow,abs,min,max}=Math;
 const {smoothstep}=T.MathUtils;
@@ -146,7 +147,9 @@ export function deepWorld(){
   scene.add(sky,sun,sun.target,lamp,lamp.target,fill);
   const shaft=movingLight(scene,time),plants=environment(scene,time),dawn=paint(0x216d75),
     mid=paint(0x0d385c),deep=paint(0x03132c),bottom=paint(0x020b18);
-  const wake=waterTrails(scene),drift=driftLines(scene,time);
+  const wake=waterTrails(scene),drift=driftLines(scene,time),aqua=paint(0x06415a);
+  let palace;
+  function releasePalace(){palace?.dispose();palace=null}
   function update(t,depth,position,view,study,actor,mode,velocity){
     time.value=t;
     wake(actor,t,study?'':mode,study?0:velocity.length());
@@ -164,6 +167,18 @@ export function deepWorld(){
     lamp.intensity=study?0:92+451*dark+106*night;
     fill.position.copy(view.position).lerp(position,.33);fill.position.y+=1.44;
     fill.intensity=study?6:31;
+    // The palace belongs to this lake, including the ordinary G descent.
+    // Allocate only within visual range and keep a little hysteresis when
+    // rising so that holding at the threshold cannot rebuild the complex.
+    if(depth>lake.depth-104&&!study){
+      palace??=dragonPalace(scene,time);
+      palace.update(t);
+      const k=smoothstep(depth,lake.depth-99,lake.depth-37);
+      scene.background.lerp(aqua,k);scene.fog.color.copy(scene.background);
+      scene.fog.density-=.008*k;
+      sky.intensity+=.89*k;sun.intensity+=1.39*k;
+      lamp.intensity*=1-.79*k;fill.intensity*=1-.67*k;
+    }else if(palace&&(depth<lake.depth-149||study))releasePalace();
     if(study){
       // Diffuse neutral inspection light so scales retain colour at a
       // palm's length, even without the sun in the deep zone.
@@ -172,5 +187,5 @@ export function deepWorld(){
     shaft(position,depth,lux);plants(depth);
   }
   const offset=new T.Vector3();
-  return {scene,update};
+  return {scene,update,releasePalace,get palace(){return !!palace}};
 }

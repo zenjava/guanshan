@@ -1,7 +1,9 @@
 import {species,lures,bands} from '../storage/lake-species.js';
 import {lakeStyle} from './lake-style.js';
+import {palaceRoute} from '../domain/palace.js';
 export const lakeModes={'lake':'码头','fishing':'钓鱼','swim':'游泳','dive':'潜水','submarine':'潜艇','dragon-dive':'骑龙'};
 const paths={
+ palace:'M2 21h20M4 18h16M6 18v-5m12 5v-5m-8 5v-5m4 5v-5M2 11l2 2h16l2-2M4 11l8-5 8 5M7 7l5-4 5 4M12 3V1',
  sound:'M3 9h4l5-4v14l-5-4H3z M15 9q3 3 0 6M18 6q6 6 0 12',
  muted:'M3 9h4l5-4v14l-5-4H3z M16 10l5 5m0-5-5 5',
  lake:'M3 11 12 4l9 7M6 9v9m12-9v9M2 18q3-2 6 0t6 0 7 0M9 13h6',
@@ -45,7 +47,9 @@ export function lakeUI({command,input,book,aim,print}){
      <button data-hold="KeyZ">快升</button><button data-hold="Space">${icon('up')}上浮</button>
      <button data-hold="KeyB">快潜</button><button data-hold="KeyQ">${icon('down')}下潜</button>
     </div>
-    <div class="lc-mode" role="group" aria-label="水上活动">${Object.entries(lakeModes).map(([id,title])=>`<button data-command="${id}">${icon(id)}${title}</button>`).join('')}</div>
+    <div class="lc-mode" role="group" aria-label="水上活动">${Object.entries(lakeModes).map(([id,title])=>`<button data-command="${id}">${icon(id)}${title}</button>`).join('')}
+      <button data-command="${palaceRoute}" title="直达潭底龙宫 (7)" aria-keyshortcuts="7">${icon('palace')}龙宫</button>
+    </div>
     <dialog id="lake-book" aria-label="青潭鱼谱"><div class="lc-head"><h2>青潭鱼谱</h2><small></small><button data-command="close" aria-label="关闭鱼谱">${icon('x')}</button></div>
       <div class="lc-tabs" role="group" aria-label="鱼类水层">${bands.map((b,i)=>`<button data-list="${i}">${b.name}</button>`).join('')}</div>
       <div class="lc-species"></div>
@@ -123,8 +127,11 @@ export function lakeUI({command,input,book,aim,print}){
       for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.command===mode));
       panel.hidden=reel.hidden=!fishing;gauge.hidden=stick.hidden=!moving;
       $('.lc-motion').hidden=!moving;
-      text($('.lc-name small'),lakeModes[mode]+'　·　100 亩');
     }
+    text($('.lc-name strong'),s.palace?'龙宫':'青潭');
+    text($('.lc-name small'),lakeModes[mode]+(s.palace?'　·　潭底 5,000 米':'　·　100 亩'));
+    const portal=$('[data-command=dragon-palace]');
+    portal.title=(s.palace?'前往'+s.nextView:'直达潭底龙宫')+' (7)';
     const focus=$('.lc-inspect'),on=!!s.observe;
     focus.hidden=!on;
     $('[data-command=ashore]').hidden=!s.canWalk||!surface||bottom>=2.35;
@@ -139,7 +146,7 @@ export function lakeUI({command,input,book,aim,print}){
       return;
     }
     const n=s.closest;
-    near.hidden=!moving||!n;
+    near.hidden=!moving||!n||!!s.palace;
     if(!near.hidden)text(near,n.name+'　'+n.style+' · '+n.distance.toFixed(1)+' m');
     if(moving){
       text($('.lc-gauge em'),zone);
@@ -152,7 +159,9 @@ export function lakeUI({command,input,book,aim,print}){
       const launch=$('.lc-gauge [data-command=fly]');
       launch.hidden=mode!=='dragon-dive';
       if(!launch.hidden)text(launch.lastElementChild,s.rising?'停止上浮 N':'出水腾空 N');
-      text($('.lc-note'),s.rising?'正在上浮 · 出水后继续骑龙飞行':automatic?'自动向潭心下潜 · 移动可接管':atBottom?'抵达 5000 米 · WASD 探索潭底 · 按 Z 快速上浮':s.edge?'已到岸边或潭底，可转向或上浮':
+      text($('.lc-note'),s.rising?'正在上浮 · 出水后继续骑龙飞行':automatic?'自动向潭心下潜 · 移动可接管':
+        s.palace?(s.edge?'请绕开殿柱或飞檐':'自由探索')+' · 点龙宫前往'+s.nextView+' · 码头返回':
+        atBottom?'抵达 5000 米 · WASD 探索潭底 · 按 Z 快速上浮':s.edge?'已到岸边或潭底，可转向或上浮':
         surface?'WASD 游泳 · Q 下潜 · 拖动环视':'WASD 移动 · 空格上浮 · Q 下潜 · Z / B 加速');
     }else if(!fishing)text(note,'钓鱼、游泳、潜水已解锁 · 选择一种活动入水');
     const c=catching;

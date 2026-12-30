@@ -3,6 +3,7 @@ import {springStart,springLip,spring,waterway,mouth,lake} from '../../../world/w
 import {highWater} from '../../../world/water/domain/highland.js';
 import {waveAt} from '../../../world/water/application/basin.js';
 import {steerAngle} from '../domain/clearance.js';
+import {crestSpeed} from '../domain/hull-water.js';
 
 // Retain a second of past hull contacts. The foam is advected with the
 // local current instead of rotating in place as the paddler steers.
@@ -116,13 +117,14 @@ export function wake(root){
     const q=r.q,flow=Math.max(.0001,fall?Math.min(1.16,r.flow):r.flow);
     const grade=q.x<springStart?q.slope:q.slope/q.tx;
     const cross=r.n+(z-r.z)*q.tx-(x-r.x)*q.tz;
+    const drift=fall?0:r.water.cross,thrust=fall?0:(r.brake>.5?1:-1)*r.water.load*.38;
     for(let k=0;k<4;k++){
       const i=4*(sections+slot)+k;
       const side=k&2?1:-1;
       uv[i*2+1]=side*Math.max(0,q.width*.5-side*cross-.055);
       pos[3*i]=x;pos[3*i+1]=y;pos[3*i+2]=z;
       field[i]=-amount;
-      kick[i*4]=stamp;kick[i*4+1]=q.tx*flow;kick[i*4+2]=q.tz*flow;kick[i*4+3]=grade;
+      kick[i*4]=stamp;kick[i*4+1]=q.tx*(flow+thrust)-q.tz*drift;kick[i*4+2]=q.tz*(flow+thrust)+q.tx*drift;kick[i*4+3]=grade;
     }
     until=Math.max(until,stamp+(fall?2.04:.79));
     ribbon.attributes.kick.needsUpdate=true;
@@ -137,13 +139,14 @@ export function wake(root){
       last=r.time;
     }
     const angle=steerAngle(r),c=Math.cos(angle),s=Math.sin(angle);
-    const u=knots[0],speed=Math.min(r.speed*.78,r.flow);
+    const u=knots[0],w=r.water;
     u.x=r.x;u.z=r.z;u.y=r.waterY;u.t=r.time;
     u.tx=q.tx*c-q.tz*s;u.tz=q.tz*c+q.tx*s;
-    u.dx=speed*q.tx;u.dz=speed*q.tz;
+    u.dx=r.flow*q.tx-w.cross*q.tz;u.dz=r.flow*q.tz+w.cross*q.tx;
     u.slope=q.x<springStart?q.slope:q.slope/q.tx;
-    u.force=Math.min(1,.1+.21*Math.abs(r.speed-r.flow)+r.churn*.4+r.impact);
-    u.gust=.38+.063*r.speed;
+    u.force=Math.min(.92,.67*w.displaced+.16*w.froude+r.churn*.31+.56*r.impact);
+    u.gust=crestSpeed(w.depth)*.77;
+    u.loading=Math.max(-.68,Math.min(.68,w.sway*.33));
     material.uniforms.light.value=1-.79*night;material.uniforms.time.value=r.time;
     let drawn=0;
     for(let k=0;k<count;k++){
@@ -161,7 +164,7 @@ export function wake(root){
         const y=k===0?r.waterY+(x-u)*p.slope+.036:bed?bed.y+(x-u)*p.slope+.044:lake.y+waveAt(u,v,wave).y+.044;
         const edge=bed?Math.min(1,Math.max(0,(bed.w-Math.abs(v-bed.z))/.34)):1;
         pos[i*3]=u;pos[i*3+1]=y;pos[i*3+2]=v;
-        uv[i*2+1]=a;field[i]=edge*p.force;
+        uv[i*2+1]=a;field[i]=edge*p.force*(1+p.loading*sign);
       }
       drawn++;
     }

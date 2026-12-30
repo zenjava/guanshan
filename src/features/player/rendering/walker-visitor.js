@@ -2,6 +2,7 @@ import { sampleForm } from '../../equipment/domain/forms.js';
 import * as T from 'three';
 import { tiles } from '../../../world/graphics/surfaces.js';
 import { sculptHead } from './walker-head.js';
+import { swordRider } from './sword-rider.js';
 
 const { sin, cos, PI, pow, abs, sqrt, atan2, acos } = Math;
 const { smoothstep, clamp, lerp } = T.MathUtils;
@@ -1428,54 +1429,13 @@ export function createVisitor(world, weaponSocket = new T.Group()) {
     upperBody(pose, 0, 0, 0, true);
     palmPose(dt,pose);
   }
-  // Both soles use the sword deck as their local contact plane. Banking
-  // rotates the complete support frame, independently of the upper body.
+  const balance = swordRider(rig, ankleY);
   function fly(dt, position, yaw, bank, pitch, speed, wind) {
     clock += Math.min(0.12, dt);
     group.position.copy(position);
     group.rotation.set(-pitch, yaw, bank, 'YXZ');
-    const drive = smoothstep(abs(speed), 0, 23);
-    const sideWind = wind.x * cos(yaw) - wind.z * sin(yaw);
-    const sway = clamp(-bank * 0.047 + sin(clock * 2.08) * 0.005, -0.026, 0.026);
-    const h = 0.838 - 0.043 * drive - 0.042 * abs(bank) + sin(clock * 2.9) * 0.007;
-    hips.position.set(sway, h, 0);
-    hips.rotation.set(0, 0, 0);
-    for (const { s, leg, shin, foot, arm, elbow, hand, shadow, fingers, tips } of limbs) {
-      shadow.visible = false;
-      fingers.rotation.z = tips.rotation.z = 0;
-      const z = s === 1 ? 0.207 : -0.305;
-      const dx = s * (0.041 - 0.092) - sway;
-      const down = h - ankleY;
-      const bankLeg = atan2(dx, down),
-        vertical = Math.hypot(dx, down);
-      const d = Math.min(thighLength + shinLength - 0.0007, Math.hypot(vertical, z));
-      const a = acos(clamp((thighLength ** 2 + d * d - shinLength ** 2) / (2 * thighLength * d), -1, 1));
-      const b = acos(
-        clamp((d * d - thighLength ** 2 - shinLength ** 2) / (2 * thighLength * shinLength), -1, 1),
-      );
-      const upper = -atan2(z, vertical) - a;
-      leg.rotation.set(upper, 0, bankLeg, 'ZXY');
-      shin.rotation.x = b;
-      foot.rotation.set(-upper - b, s * 0.119, -bankLeg, 'XZY');
-      arm.rotation.set(
-        0.19 + 0.235 * s + 0.31 * drive + 0.074 * sin(3 * clock + s),
-        -0.19 * s,
-        s * (0.55 + 0.2 * drive) - 0.36 * bank,
-      );
-      elbow.rotation.set(-0.265 - 0.06 * drive + s * 0.046 * cos(clock * 2), 0, 0);
-      hand.rotation.set(0.065, -s * 0.23, -s * 0.17);
-    }
-    torso.rotation.set(0.087 + 0.214 * drive + 0.07 * abs(bank), -0.21, -bank * 0.26);
+    balance(dt, clock, yaw, bank, pitch, speed, wind);
     fitShirt();
-    chest.rotation.set(0.018 * sin(clock * 3), 0.084, -0.013 * sideWind);
-    bag.rotation.set(0.083 * drive + 0.018 * sin(clock * 8), 0, 0.04 * sin(clock * 4) + 0.004 * sideWind);
-    neck.rotation.set(-0.64 * torso.rotation.x + 0.32 * pitch, 0.127, 0.1 * bank);
-    head.rotation.set(-0.04 + 0.13 * pitch, 0.043 * sin(clock * 1.35), 0.031 * sin(clock * 0.9));
-    tails.rotation.set(
-      0.12 + drive * (0.29 + 0.124 * sin(clock * 17)),
-      0.045 * sideWind,
-      0.083 * cos(clock * 12),
-    );
     palmPose(dt);
   }
   // Rotate the pelvis, not the world origin. The limbs fold independently on

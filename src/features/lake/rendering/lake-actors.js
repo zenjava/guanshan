@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {swimmerMotion} from './swimmer-motion.js';
 import {buildVisitor,walkingOutfit} from '../../player/rendering/walker-visitor.js';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {createRideModel} from '../../rides/rendering/ride-dragon.js';
@@ -203,38 +204,33 @@ function swimmer(){
   const tip=new T.Object3D();tip.position.y=-.255;pieces.at(-1).add(tip);
   pipe(pole,navy,-.05,-.082,.051,.035,-.082,.051,.049);
   const local=new T.Quaternion(),turn=new T.Quaternion(),angleOfRod=new T.Quaternion();
+  const swimming=swimmerMotion(rig,pivot);
   let stroke=0;
   return {root,tip,get stroke(){return stroke},pose(dt,t,speed,mode,angling){
     const shore=mode==='fishing'||mode==='lake',diving=mode==='dive';
     mask.visible=pack.visible=diving;pole.visible=mode==='fishing';
     bag.scale.setScalar(shore?1:.001);
     for(const fin of fins)fin.visible=diving;
-    const effort=Math.min(1,speed/1.86);
-    stroke=(stroke+dt*(1.74+effort*2.9))%(PI*20);
-    const pulse=stroke;
-    pivot.rotation.x=shore?0:diving?1.49:.64+.68*effort;
-    pivot.rotation.z=shore?0:sin(pulse)*(.097+.122*effort);
-    hips.rotation.y=shore?0:.14*cos(pulse);
-    torso.rotation.x=shore?.064:.056;
-    chest.rotation.set(shore?.014:-.096,shore?.108:sin(pulse)*.19,0);
-    neck.rotation.x=shore?.054:-.46;head.rotation.x=shore?.068:-.23;
+    if(!shore){
+      stroke=swimming.update(dt,t,speed,mode);
+      return;
+    }
+    // The fishing rod and line are sampled from this exact bind chain.
+    // Clear the swimmer's roll and finger curls before returning to shore.
+    swimming.reset();stroke=0;
+    pivot.rotation.set(0,0,0);pivot.position.y=0;
+    hips.rotation.set(0,0,0);torso.rotation.set(.064,0,0);
+    chest.rotation.set(.014,.108,0);
+    neck.rotation.set(.054,0,0);head.rotation.set(.068,0,0);
     for(const {s,leg,shin,foot,arm,elbow,hand,fingers,tips} of limbs){
-      const angle=pulse+(s===1?0:PI);
-      leg.rotation.set(shore?-.089:sin(angle*2.7)*.28-.136,0,s*(shore?.123:.092));
-      shin.rotation.x=shore?.135:.21+.23*cos(angle*2.7);
-      foot.rotation.x=shore?-.046:1.19+.13*sin(angle);
-      if(shore){
-        arm.rotation.set(pole.visible?-.76+.08*s:-.14,0,s*(pole.visible?-.24:.12));
-        elbow.rotation.set(pole.visible?-.91:-.122,0,.036*s);
-      }else if(diving){
-        arm.rotation.set(-1.91-.54*cos(angle),.18*s,s*(.42+.29*sin(angle)));
-        elbow.rotation.set(-.52-.37*sin(angle),0,-s*.5);
-      }else{
-        const cycle=.36+2.18*effort;
-        arm.rotation.set(-.72-.64*effort+cos(angle)*cycle,-s*.24,s*(.65+.55*sin(angle)));
-        elbow.rotation.set(-.42-.64*Math.max(0,sin(angle)),0,s*.08);
-      }
-      hand.rotation.x=-.068;fingers.rotation.x=pole.visible?-.66:-.11;tips.rotation.x=fingers.rotation.x;
+      leg.rotation.set(-.089,0,s*.123);
+      shin.rotation.set(.135,0,0);
+      foot.rotation.set(-.046,0,0);
+      arm.rotation.set(pole.visible?-.76+.08*s:-.14,0,s*(pole.visible?-.24:.12));
+      elbow.rotation.set(pole.visible?-.91:-.122,0,.036*s);
+      hand.rotation.set(-.068,0,0);
+      fingers.rotation.set(pole.visible?-.66:-.11,0,0);
+      tips.rotation.set(fingers.rotation.x,0,0);
     }
     if(pole.visible){
       mesh.updateMatrixWorld(true);pole.parent.getWorldQuaternion(local).invert();

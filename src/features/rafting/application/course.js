@@ -8,6 +8,7 @@ import {jetAt} from '../../../world/water/domain/jet.js';
 import {waveAt,hydroUniforms} from '../../../world/water/application/basin.js';
 import {sheetDrift} from '../../../world/water/domain/fall-profile.js';
 import {clearRails} from '../domain/clearance.js';
+import {hullWater,driveHull,floatHull,plunge} from '../domain/hull-water.js';
 
 const {sin,cos,min,max,exp,hypot,abs,atan}=Math;
 export const limit=(v,a,b)=>max(a,min(b,v));
@@ -76,7 +77,7 @@ export function newRun(route,profile){
   const sample=new Float32Array(3);
   const totalRise=first.y-lake.y;
   const r={route,x:start,y:first.y,z:first.z,q:first,start,progress:0,time:0,speed:0,peak:0,travel:0,
-    flow:0,n:0,side:0,turn:0,stroke:0,roll:0,pitch:0,fold:0,drive:0,brake:0,
+    flow:0,water:hullWater(),n:0,side:0,turn:0,stroke:0,roll:0,pitch:0,fold:0,drive:0,brake:0,
     low:0,high:0,churn:0,guard:0,
     gates:gates(start),next:0,hits:0,streak:0,best:0,bumps:0,air:null,
     drops:0,lastHit:null,impact:0,edge:0,done:false,waterY:first.y,stage:'',note:'',noteTime:0,
@@ -93,7 +94,8 @@ export function newRun(route,profile){
     r.air={x:lip.x,y,z:lip.z+r.n/lip.tx,drop,vx:vx+boost,vz:(main?.vz||0)+limit(r.side*.09,-.17,.17),
       down,age:0,duration:landingTime(y-base,down,vx+boost,wind.x,main?.grade,main?.lipX),base,windX:wind.x,windZ:wind.y};
     r.x=lip.x;r.z=r.air.z;r.y=y;
-    r.waterY=null;r.flow=vx;r.edge=0;r.side=0;
+    r.waterY=null;r.flow=vx;
+    r.water.relative=r.water.load=r.water.displaced=r.water.heaveRate=0;r.edge=0;r.side=0;
     r.upcoming++;if(r.upcoming===lipX.length)r.upcoming=-1;
     r.noteTime=0;
   }
@@ -113,29 +115,25 @@ export function newRun(route,profile){
     r.z=q.z+r.n/q.tx;
     r.lastHit={time:r.time,x:r.x,y:r.y,z:r.z,speed:r.speed,drop:a.drop};
     r.waterY=q.y;r.y=q.y;r.air=null;r.impact=1;r.drops++;
+    plunge(r,vertical);
     r.speed=min(8.6,a.vx+.097*vertical);
     announce('落水  ·  '+a.drop+' 米飞瀑');
   }
-  function wet(h,scale,clock,power,brake){
+  function wet(h,scale,clock,brake){
     const q=r.q,s=S(r.x),k=ease((s+1)/2),f=r.n*2/q.width;
     const sampled=profile?.(q,f,sample);
     let current=q.speed*scale*(sampled?sample[0]:lateralSpeed(f,2.5*q.bend));
     let cross=sampled?q.speed*scale*sample[1]:0;
     r.churn=sampled?sample[2]:q.impactFoam||0;
+    let depth=q.depth*scale**1.5*limit((1-abs(f))/.44,0,1);
     if(k){
       const jet=jetAt(s,r.n,clock,scale,r.jet);
-      current=mix(current,jet.u,k);cross=k*jet.v;
+      current=mix(current,jet.u,k);cross=mix(cross,jet.v,k);
+      depth=mix(depth,jet.height||q.depth,k);
     }
     r.flow=current;
-    // Relative paddle thrust and water drag. The fastest stream is not at
-    // the bank. A backstroke nearly holds position on a gentle reach.
     const fold=bridgeFold(q.x),row=(1-fold)*(1-.8*r.impact);
-    const pull=brake?0:power?5.8:2.05;
-    const target=brake?max(.19,current*.23):current+pull*row;
-    r.speed=damp(r.speed,target,h*(brake?4.5:1.58+.22*abs(target-r.speed)));
-    r.speed=max(.15,r.speed);
-    const bend=limit(-q.bend*r.speed*r.speed*.48,-1.1,1.1);
-    r.side+=((r.turn*2.8*row+cross-r.side)*3.9+bend-r.n*(fold*9+.34))*h;
+    const bend=driveHull(r,h,current,cross,depth,fold,brake);
     const oldX=r.x,oldN=r.n;
     r.x=min(finish,r.x+h*r.speed*q.tx);
     if(r.upcoming>=0&&r.x>=lipX[r.upcoming]){
@@ -156,10 +154,10 @@ export function newRun(route,profile){
     r.z=b.z+r.n/b.tx;
     r.waterY=waterline(b,r.n,scale,clock,r.churn);
     const shock=r.lastHit?r.time-r.lastHit.time:0;
-    r.y=r.waterY-.14*r.impact*sin(10.9*shock);
+    floatHull(r,h);
     const grade=b.x<springStart?b.slope*b.tx:b.slope;
     r.pitch=damp(r.pitch,atan(grade)*(1-r.fold)+.07*r.impact*cos(10*shock),h*10);
-    r.roll=damp(r.roll,limit((-r.side*.075+.018*sin(2*r.stroke)+bend*.045)*(1-r.fold),-.21,.21),h*6);
+    r.roll=damp(r.roll,limit((-r.water.sway*.075+.018*sin(2*r.stroke)+bend*.045)*(1-r.fold),-.21,.21),h*6);
     const cadence=mix(3.82+3.08*r.drive,-2.6,r.brake);
     r.stroke+=h*row*cadence;
     const g=r.gates[r.next];
@@ -180,7 +178,7 @@ export function newRun(route,profile){
       r.time+=h;r.edge*=exp(-h*3.8);r.impact*=exp(-h*2.34);
       r.turn=damp(r.turn,steer,h*6);r.drive=damp(r.drive,keys.power?1:0,h*5);r.brake=damp(r.brake,keys.brake?1:0,h*6);
       if(r.air)flying(h);
-      else wet(h,scale,clock+(i+1)*h*scale,keys.power,keys.brake);
+      else wet(h,scale,clock+(i+1)*h*scale,keys.brake);
       r.travel+=hypot(r.x-x,r.y-y,r.z-z);
       r.peak=max(r.peak,r.speed);
     }

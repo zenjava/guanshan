@@ -23,6 +23,10 @@ body.at-lake main,body.at-lake #restore,body.at-lake #jump-note{display:none!imp
 #lake-ui .lc-mode{position:absolute;left:50%;transform:translateX(-50%);bottom:var(--base);gap:2px;border-radius:44px;padding:6px;
  background:var(--water);border:1px solid var(--line)}
 #lake-ui .lc-mode button{background:transparent;border:0;padding:11px 18px}
+#lake-ui .lc-mode [data-command=dragon-palace]{color:#ffe5a2;background:#ffd06a14;box-shadow:inset 0 0 0 1px #ffd79755}
+@media(min-width:991px) and (max-width:1190px){
+ #lake-ui .lc-mode button{padding:11px 10px}
+}
 #lake-ui .lc-mode button[aria-pressed=true]{background:#c1f6e5}
 #lake-ui .lc-mode button:hover:not([aria-pressed=true]){background:#ffffff1f}
 #lake-ui .lc-note,#lake-ui .lc-near{position:absolute;left:50%;transform:translateX(-50%);border-radius:34px;background:var(--water);
@@ -97,7 +101,7 @@ body.at-lake main,body.at-lake #restore,body.at-lake #jump-note{display:none!imp
  #lake-ui .lc-controls{gap:5px}
  #lake-ui button{padding:7px 10px;min-height:35px;gap:4px}
  #lake-ui button svg{width:17px;height:17px}
- #lake-ui .lc-mode{width:min(455px,96vw);display:grid;grid-template-columns:repeat(6,1fr);padding:4px;gap:0}
+ #lake-ui .lc-mode{width:min(488px,96vw);display:grid;grid-template-columns:repeat(7,minmax(0,1fr));padding:4px;gap:0}
  #lake-ui .lc-mode button{border-radius:23px;display:grid;justify-items:center;gap:1px;padding:4px 1px}
  #lake-ui .lc-gauge,#lake-ui .lc-gear{top:65px;width:175px;padding:10px 11px;border-radius:14px}
  #lake-ui .lc-gauge strong{font-size:23px}

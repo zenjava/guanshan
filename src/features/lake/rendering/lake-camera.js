@@ -1,4 +1,5 @@
 import {Vector3,MathUtils} from 'three';
+import {bedY,palaceSolid,palaceFloor} from '../domain/palace.js';
 const {sin,cos,min,max}=Math;
 const {clamp}=MathUtils;
 
@@ -35,6 +36,18 @@ export function lakeCamera(camera,lake,lakeDepth,p,vel) {
       for(let i=0;i<12&&lake.y-camera.position.y+.16>lakeDepth(camera.position.x,camera.position.z);i++)
         camera.position.lerp(look,.204);
       camera.position.y=max(camera.position.y,lake.y-lakeDepth(camera.position.x,camera.position.z)+.13);
+      if(p.y<bedY+51){
+        // Sweep from the pilot to the camera to keep the boom on the same
+        // side of a screen or roof even when the far endpoint is clear.
+        const dx=camera.position.x-look.x,dy=camera.position.y-look.y,dz=camera.position.z-look.z;
+        const steps=Math.ceil(Math.hypot(dx,dy,dz)/.31);
+        for(let i=1;i<=steps;i++){
+          const t=i/steps,x=look.x+dx*t-lake.x,h=look.y+dy*t-bedY,z=look.z+dz*t-lake.z;
+          if(h>palaceFloor(x,z)+.11&&!palaceSolid(x,h,z,.12))continue;
+          const k=max(.01,(i-1)/steps);
+          camera.position.set(look.x+dx*k,look.y+dy*k,look.z+dz*k);break;
+        }
+      }
     }else camera.position.y=max(lake.y+.31,camera.position.y);
     if(mode==='swim')camera.position.y=max(lake.y+1.12,camera.position.y);
     camera.up.set(0,1,0);camera.lookAt(look);

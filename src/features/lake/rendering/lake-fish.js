@@ -3,6 +3,7 @@ import {buildFish} from './lake-fish-model.js';
 import {fishPrints} from '../ui/lake-fish-print.js';
 import {species,layer} from '../storage/lake-species.js';
 import {lake,lakeDepth} from '../../../world/water/domain/watershed.js';
+import {bedY,palaceSolid,palaceFloor} from '../domain/palace.js';
 import {tiles} from '../../../world/graphics/surfaces.js';
 
 const {sin,cos,max,min}=Math;
@@ -147,7 +148,12 @@ export function createSchools(parent,journal){
         centre.x=anchor.x+(lake.x-anchor.x)*.091+2*cos(a);
         centre.z=anchor.z+(lake.z-anchor.z)*.091+2*sin(a);
       }
-      const floor=lake.y-lakeDepth(centre.x,centre.z);
+      let floor=lake.y-lakeDepth(centre.x,centre.z);
+      if(centre.y<bedY+23){
+        const x=centre.x-lake.x,z=centre.z-lake.z;
+        floor=Math.max(floor,bedY+palaceFloor(x,z));
+        if(palaceSolid(x,centre.y-bedY,z,.5))centre.y=bedY+19+sin(phase);
+      }
       if(f.style==='贴底'&&centre.y-floor<8)centre.y=floor+.38+sin(phase)*.25;
       centre.y=min(lake.y-.43,max(floor+max(.28,f.base*f.height*.67),centre.y));
       const steering=Math.atan2(cos(phase)+cos(a)*.41+flee.x,-sin(phase*.93)-sin(a)*.48+flee.z);

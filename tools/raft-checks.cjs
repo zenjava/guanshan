@@ -88,6 +88,8 @@ module.exports=function installRaftChecks(){
         const err=Math.abs(p.y-p.waterY);
         waterError=Math.max(waterError,err);
         check(err<=.15,'浮力误差 '+err);
+        check(Number.isFinite(p.hydro.force+p.hydro.cross+p.hydro.depth+p.hydro.relative),'局部水动力出现非有限数');
+        check(Math.abs(p.hydro.heave)<=.145,'艇身升沉超出安全范围');
         check(Math.abs(p.offset)+.55<p.width*.5,'船身超出岸线 '+p.x);
       }
       if(Math.abs(p.x+30.5)<1&&p.folded>.97)bridge=true;
@@ -138,6 +140,20 @@ module.exports=function installRaftChecks(){
       });
     });
   }
+  capture('验收筏流','pool',()=>{
+    let fast,stop;
+    try{
+      key('KeyW',true);fast=step(2.35);key('KeyW',false);
+      key('KeyS',true);stop=step(1.2);key('KeyS',false);
+    }finally{key('KeyW',false);key('KeyS',false)}
+    check(fast.hydro.slip>0&&fast.hydro.force>0,'加速时应有反向水阻');
+    check(stop.hydro.slip<0&&stop.hydro.force<0,'刹桨后水应推艇前行');
+    check(fast.speed>stop.speed&&stop.flow>stop.speed,'相对流速未反转');
+    return p=>{
+      check(p.hydro.peak>0&&p.hydro.peak<=.126,'局部波场未响应或超出边界');
+      return {加速相对速度:fast.hydro.slip,刹桨相对速度:stop.hydro.slip,水面扰动米:p.hydro.peak};
+    };
+  });
   for(const [name,drop,after] of [['主瀑着水',98,.1],['主瀑消浪',98,1.55],['第四瀑触水',54,.1]]){
     capture(name,drop===54?'source':'start',()=>{
       // Select the actual flight, including the three previous drops when

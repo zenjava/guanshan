@@ -5,6 +5,8 @@ import {flights} from '../../../world/water/domain/highland.js';
 import {springLip,springStart} from '../../../world/water/domain/watershed.js';
 import {sectionAt,ease,mix,limit} from '../application/course.js';
 import {wake} from './wake.js';
+import {wetContact} from './wet-contact.js';
+import {steerAngle} from '../domain/clearance.js';
 
 const {min,max,abs,sin,cos,atan2,exp,random,PI}=Math;
 const lips=[...flights.map(f=>f.x),springLip];
@@ -120,12 +122,12 @@ export function markers(root){
 // One point buffer for the diverging crest foam, blade droplets and
 // ballistic touchdown plume. Birth points are world-space, never tied to the
 // boat once emitted. Depth testing against the bow hides the far wake.
-export function spray(root){
-  const trail=wake(root);
+export function spray(root,profile){
+  const trail=wake(root),contact=wetContact(root,profile);
   const count=360,geo=new T.BufferGeometry();
   const pos=new Float32Array(count*3),size=new Float32Array(count),vel=new Float32Array(count*3);
   const age=new Float32Array(count),life=new Float32Array(count),radius=new Float32Array(count);
-  const y0=new Float32Array(count),foam=new Uint8Array(count);
+  const y0=new Float32Array(count),gradient=new Float32Array(count),foam=new Uint8Array(count);
   const attr=(k,array,item)=>geo.setAttribute(k,new T.BufferAttribute(array,item).setUsage(T.DynamicDrawUsage));
   attr('position',pos,3);attr('radius',size,1);
   const shader=new T.ShaderMaterial({
@@ -151,19 +153,20 @@ export function spray(root){
   });
   const cloud=new T.Points(geo,shader);
   cloud.name='艇艏水花与回流';cloud.renderOrder=5;cloud.frustumCulled=false;root.add(cloud);
-  let next=0,alive=0,debt=0,hit=null,immersed=false;
+  let next=0,alive=0,debt=0,hit=null,immersed=false,slopeAtBirth=0;
+  let bladeSide=0,bladeTime=0,bladeX=0,bladeZ=0,bladeSpeed=0;
   function emit(x,y,z,u,v,w,s,l,onSurface=false){
     const i=next;
     next=(next+1)%count;
     if(!life[i])alive++;
     const j=i*3;
     pos[j]=x;pos[j+1]=y0[i]=y;pos[j+2]=z;
-    vel[j]=u;vel[j+1]=v;vel[j+2]=w;
+    vel[j]=u;vel[j+1]=v;vel[j+2]=w;gradient[i]=slopeAtBirth;
     life[i]=l;radius[i]=s;age[i]=0;foam[i]=onSurface?1:0;
   }
   function reset(){
-    trail.reset();
-    debt=next=alive=0;hit=null;immersed=false;
+    trail.reset();contact.reset();
+    debt=next=alive=0;hit=null;immersed=false;bladeSide=bladeTime=bladeSpeed=0;
     life.fill(0);size.fill(0);geo.attributes.radius.needsUpdate=true;
   }
   function splashdown(r){
@@ -202,44 +205,60 @@ export function spray(root){
       immersed=false;return;
     }
     const y=r.waterY-dx*grade;
+    const side=cross<0?-1:1;
+    const delta=r.time-bladeTime;
+    if(side===bladeSide&&delta>.0001&&delta<.22){
+      const along=(tip.x-bladeX)*tx+(tip.z-bladeZ)*tz;
+      bladeSpeed=limit(along/delta-r.flow,-6,6);
+    }else bladeSpeed=r.brake>.5?1:-1;
+    bladeSide=side;bladeTime=r.time;bladeX=tip.x;bladeZ=tip.z;
     const wet=tip.y<y+(immersed?.012:-.007);
     if(wet===immersed)return;
     immersed=wet;
-    const side=cross<0?-1:1;
     const room=width*.5-side*(r.n+cross)-.05;
-    const amount=wet?.19+.054*r.drive:.104;
+    const amount=wet?.17+.019*abs(bladeSpeed)+.048*r.drive:.104;
     trail.pulse(r,tip.x,y,tip.z,amount);
     const points=wet?10:5;
     for(let i=0;i<points;i++){
-      const tangent=r.flow+(r.brake>.5?1:-1)*(.25+random()*.7);
+      const tangent=r.flow+bladeSpeed*(.23+.28*random());
       const outward=side*min(room/.34,.1+.58*random());
       emit(tip.x,y+.012,tip.z,tx*tangent-tz*outward,(wet?1.53:.73)*random()+.3,
         tz*tangent+tx*outward,.017+.022*random(),.19+random()*.15);
     }
   }
-  function step(r,tip,dt,night){
+  function step(r,tip,dt,night,light){
     shader.uniforms.intensity.value=1-night*.78;
     shader.uniforms.pixels.value=Math.min(1400,innerHeight*devicePixelRatio);
+    slopeAtBirth=r.q.x<springStart?r.q.slope:r.q.slope/r.q.tx;
     if(r.lastHit&&r.lastHit!==hit)splashdown(r);
     if(r.air||r.done)immersed=false;
     if(dt&&!r.air&&!r.done){
-      const {tx,tz,slope}=r.q;
-      const grade=r.x<springStart?slope:slope/tx;
-      const bias=.5-r.edge*.34*Math.sign(r.n);
+      const grade=slopeAtBirth,{tx,tz}=r.q,w=r.water;
+      const angle=steerAngle(r),c=cos(angle),s=sin(angle);
+      const ax=tx*c-tz*s,az=tz*c+tx*s;
+      const bias=limit(.5-r.edge*.32*Math.sign(r.n)-.16*w.sway,.06,.94);
       blade(r,tip,grade);
-      debt+=dt*min(252,23*r.speed+50*r.churn+90*r.edge);
+      // Volume swept by the two chambers and local breaking control air
+      // entrainment. A boat advected with the water produces little spray.
+      const crest=limit((w.froude-.36)/1.4,0,1);
+      debt+=dt*min(252,w.displaced*(88+136*crest)+47*r.churn+82*r.edge);
       while(debt>=1){
         debt--;
-        const s=random()>bias?1:-1,z=random()*1.2-.31,n=s*(.51+.141*random());
-        const x=r.x+tx*z-tz*n,side=r.z+tz*z+tx*n,y=r.waterY+.039-grade*(x-r.x);
-        const room=max(0,r.q.width*.5-s*(r.n+n)-.055);
-        const tangent=.55*r.flow+random()*.36,w=s*min(room/.47,.26+random()*.42);
-        const riding=random()<.46;
-        const u=tx*tangent-tz*w;
-        emit(x,y,side,u,riding?-grade*u:.29+random()*(.58+.76*r.edge),tz*tangent+tx*w,
-          riding?.019+random()*.036:.018+random()*.023,.15+random()*.32,riding);
+        const side=random()>bias?1:-1;
+        const z=(w.slip<0?-1:1)*(random()*1.13-.2),n=side*(.51+.12*random());
+        const x=r.x+ax*z-az*n,Z=r.z+az*z+ax*n,y=r.waterY+.033-grade*(x-r.x);
+        const room=max(0,r.q.width*.5-side*(r.n+z*s+n*c)-.055);
+        if(room<=0)continue;
+        const riding=random()<.51;
+        const tangent=r.flow+(r.speed-r.flow)*(riding?.1:.46);
+        const sideways=w.cross+side*min(room/.45,(.14+.6*random())*(.35+crest+.27*abs(w.sway)));
+        const u=tx*tangent-tz*sideways;
+        const rise=riding?0:.16+random()*(.16+.52*crest+.58*r.edge+.11*abs(w.sway));
+        emit(x,y,Z,u,rise-grade*u,tz*tangent+tx*sideways,
+          riding?.019+random()*.039:.015+random()*.022,.19+random()*.33,riding);
       }
     }
+    contact.step(r,tip,immersed,dt,night,light);
     trail.step(r,night);
     cloud.visible=alive>0;
     if(!alive||!dt)return;
@@ -249,9 +268,10 @@ export function spray(root){
       if(age[i]>life[i]||(!foam[i]&&pos[j+1]<y0[i]-.027)){size[i]=life[i]=0;alive--;continue}
       size[i]=radius[i]*Math.sqrt(1-age[i]/life[i]);
       pos[j]+=vel[j]*dt;pos[j+1]+=vel[j+1]*dt;pos[j+2]+=vel[j+2]*dt;
-      if(!foam[i])vel[j+1]-=G*dt;
+      y0[i]-=gradient[i]*vel[j]*dt;
+      if(!foam[i]){pos[j+1]-=.5*G*dt*dt;vel[j+1]-=G*dt}
     }
     geo.attributes.position.needsUpdate=geo.attributes.radius.needsUpdate=true;
   }
-  return {step,reset};
+  return {step,reset,get waveHeight(){return contact.peak},get paddleWet(){return immersed}};
 }

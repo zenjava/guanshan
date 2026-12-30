@@ -36,7 +36,7 @@ export function createRaft({scene,canvas,camera,air,audio,surface}){
   function build(){
     root=sceneLayer('溪源 · 皮筏漂流');
     profile=riverProfile(scene);
-    boat=packraft(root);flags=markers(root);foam=spray(root);follow=chase(camera);
+    boat=packraft(root);flags=markers(root);foam=spray(root,profile);follow=chase(camera);
     hud=makeHUD(command,input);
   }
   function state(next){
@@ -127,7 +127,7 @@ export function createRaft({scene,canvas,camera,air,audio,surface}){
       trackBody(p,boat.group.rotation.y,velocity,0,'raft',r.stroke,step);
     }
     if(snap||shadow.distanceToSquared(p)>121)shadow.copy(p);
-    flags(r);foam.step(r,boat.strokeTip,mode==='ready'?0:step,air.uNight.value);
+    flags(r);foam.step(r,boat.strokeTip,mode==='ready'?0:step,air.uNight.value,air.uLight?.value);
     audio.water(step,0,waiting||paused?0:r.speed,'raft');
     hud.update(mode,run,audio.silent);
     surface(shadow,step,t);
@@ -138,6 +138,8 @@ export function createRaft({scene,canvas,camera,air,audio,surface}){
     const r=run.r;
     return {active:true,route:r.route,mode,stage:r.stage,progress:round(r.progress),speed:round(r.speed),time:round(r.time),
       x:round(r.x),y:round(r.y),z:round(r.z),offset:round(r.n),width:round(r.q.width),flow:round(r.flow),
+      hydro:{depth:round(r.water.depth),cross:round(r.water.cross),slip:round(r.water.slip),relative:round(r.water.relative),
+        force:round(r.water.drag),load:round(r.water.load),heave:round(r.water.heave),peak:round(foam.waveHeight),paddleWet:foam.paddleWet},
       limits:[round(r.low),round(r.high)],bumps:r.bumps,churn:round(r.churn),
       air:r.air?{drop:r.air.drop,t:round(r.air.age),base:r.air.base}:null,waterY:r.waterY===null?null:round(r.waterY),
       drops:r.drops,impact:round(r.impact),distance:round(r.travel),gates:r.gates.length,passed:r.next,hits:r.hits,
