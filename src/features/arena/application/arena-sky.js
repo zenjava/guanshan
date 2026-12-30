@@ -1,10 +1,11 @@
-import * as T from 'three';
+import { degToRad } from '../../../engine/core/scalars.js';
+import { vec3 } from '../../../engine/spatial/coordinates.js';
 import { coverDepth } from './arena-field.js';
 import { createSkyEffects } from '../../sky/rendering/sky-combat-effects.js';
 import { sourceHeight, targetHeight } from '../../skills/rendering/accents.js';
 import { currentSkySkill, skyRemaining, useSkySkill, spellPulses, spellFactor } from '../../skills/storage/sky-skills.js';
 
-const V = () => new T.Vector3();
+const V = () => vec3();
 const { min, max } = Math;
 const chest = (a) => a.p.clone().setY(a.p.y + 1.24 - .36 * a.low);
 const soundIndex = id => id === 'lei' || id === 'ziya' || id === 'rulai' ? 3 : id === 'nezha' || id === 'xianglong' ? 2 : 1;
@@ -60,7 +61,7 @@ export function createArenaSky({ scene, camera, walker, terrain, mounted, red, a
   // third-person boom. A dragon casts from the seated rider, not the ground.
   function target(skill, origin) {
     const eye = camera.getWorldPosition(V()), forward = camera.getWorldDirection(V());
-    const cone = Math.tan(T.MathUtils.degToRad(min(19, camera.fov * .32)));
+    const cone = Math.tan(degToRad(min(19, camera.fov * .32)));
     const ground = skill.id === 'tuxing' ? groundPoint(origin) : null;
     let best = Infinity, chosen = null;
     for (const a of red.people) {

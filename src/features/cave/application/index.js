@@ -1,7 +1,8 @@
+import { clamp, lerp } from '../../../engine/core/scalars.js';
+import { vec3 } from '../../../engine/spatial/coordinates.js';
 import {bindCaveInput} from '../ui/cave-input.js';
 import {claimSurface} from '../../../engine/presentation/scene-surface.js';
 import {saves} from '../../../engine/resources/saves.js';
-import * as T from 'three';
 import {createCaveStage,release} from '../rendering/stage.js';
 import {halls,area,SHAFT,trailX,ledge,waterY} from '../domain/survey.js';
 import {hall,shaft} from '../rendering/geology.js';
@@ -9,8 +10,7 @@ import {field,tintField} from '../rendering/mineral.js';
 import {display} from '../ui/view.js';
 
 const {PI,min,max,hypot,sin,cos,atan2,exp,abs}=Math;
-const {clamp,lerp}=T.MathUtils;
-const V=(...q)=>new T.Vector3(...q);
+const V = vec3;
 const archive='guanshan.cavern.samples.1';
 function restoreBag(){
   try{

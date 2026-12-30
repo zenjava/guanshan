@@ -1,4 +1,6 @@
-import * as T from 'three';
+import { clamp, lerp, smoothstep } from '../../../engine/core/scalars.js';
+import { vec3, unitRotation } from '../../../engine/spatial/coordinates.js';
+import { sceneLayer } from '../../../engine/rendering/scene-queries.js';
 import {createSkyPalace} from '../rendering/sky-palace.js';
 import {createDeity} from '../rendering/sky-deities.js';
 import {createSkyCombat} from './sky-combat.js';
@@ -11,9 +13,8 @@ import {eastX,eastZ,northX,northZ} from '../../../world/village/domain/site.js';
 import {ridge,torrent} from '../../../world/atlas/application/sites.js';
 import {falls,lake} from '../../../world/water/domain/watershed.js';
 
-const V=(...xyz)=>new T.Vector3(...xyz);
+const V = vec3;
 const {sin,cos,hypot,PI,atan2,exp,max,min}=Math;
-const {clamp,lerp,smoothstep}=T.MathUtils;
 const wrap=a=>atan2(sin(a),cos(a));
 const actor=()=>({position:V(),heading:PI,speed:0,attack:0,cast:0,hit:0,defeat:0});
 const stops=[['ziya',0,-20],['yang',24,-12],['nezha',25,20],['lei',-25,20],['yun',-24,-12],
@@ -29,7 +30,7 @@ const ringFloor=(x,z)=>hypot(x,z-2)<12?.018:0;
 export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear}){
   const palace=createSkyPalace({scene,renderer});
   const masters=new Map(),player=actor(),opponent=actor();
-  const grip=new T.Group(),hero=createVisitor({
+  const grip=sceneLayer(),hero=createVisitor({
     floorAt:(x,z,y)=>ringFloor(x,z)||(palace.floorAt(x,z)??y),onRoof:true,
   },grip);
   const sword=forge();
@@ -44,7 +45,7 @@ export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear})
   const weapons=skyWeapons({scene,camera,gear,player,opponent,combat,palace,grip,sword});
   const interactive=()=>!overlay&&(phase==='fight'||phase==='walk');
   let scope=0;
-  const from=V(),rot=new T.Quaternion(),goal=V(),focus=V(),temp=V(),flightPose=V();
+  const from=V(),rot=unitRotation(),goal=V(),focus=V(),temp=V(),flightPose=V();
   let fromFov=53,initialYaw=PI,near='';
   const pose={kind:'none',swing:0,side:0,forward:1,low:0,pitch:0,locked:false};
   function warm(){

@@ -35,9 +35,10 @@ features/basketball/
 - `engine/runtime` 管理手势、指针锁、音频会话、存档读写策略和帧循环。浏览器能力通过参数传入。
 - `engine/platform/browser` 对接事件、音频设备、存储、网络和 Worker。
 - `engine/resources` 组合读取策略和设备接口，向游戏提供共用实例。
-- `engine/rendering` 管理 WebGL 设备、预热、栅栏、网格传输和投影恢复。
+- [engine/spatial](./engine/spatial/) 提供空间向量、旋转、射线和包围盒。逐帧计算复用调用方的可变对象。
+- [engine/rendering](./engine/rendering/) 管理 WebGL 设备、预热、栅栏、网格传输、投影恢复、视锥查询和静态实例分区。
 - `engine/presentation` 处理共用界面、焦点与可访问性。具体玩法的界面留在对应的 `ui` 目录。
 
-[构建检查](../tools/technical-layers.cjs)读取打包器解析的实际依赖。玩法和世界模块不能回引应用装配层。规则目录只允许依赖规则、核心计算和 Three.js 主模块，后者用于向量、曲线等计算。检查器无法判断具体使用了哪些 Three.js 类。详细规则和扩展方式见[技术架构](../docs/technical-architecture.md)和[玩法接入](../docs/village-architecture.md)。
+[构建检查](../tools/technical-layers.cjs)读取打包器解析的实际依赖。玩法和世界模块不能回引应用装配层。`features/*/application` 不能直接导入 Three.js、插件或读取网格材质。角色造型与材质处理见[动物渲染](./features/hunting/rendering/animal-stage.js)，地形网格读取见[行走表面](./features/player/rendering/walk-surfaces.js)。规则目录只允许依赖规则、核心计算和 Three.js 主模块，后者用于向量、曲线等计算。检查器无法判断具体使用了哪些 Three.js 类。详细规则和扩展方式见[技术架构](../docs/technical-architecture.md)和[玩法接入](../docs/village-architecture.md)。
 
 独立页面保留各自入口，包括[小鸡](../chick/)、[开场](../intro/)和[造像展示](../portraits/)。打包工具、浏览器用例和资源文件分别保留在仓库根目录的 `tools`、`tests` 和 `assets`。

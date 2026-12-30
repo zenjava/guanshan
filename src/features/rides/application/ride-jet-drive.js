@@ -1,9 +1,9 @@
-import {MathUtils,Vector3} from 'three';
+import { clamp, lerp, smoothstep } from '../../../engine/core/scalars.js';
+import { vec3 } from '../../../engine/spatial/coordinates.js';
 import {LOCAL_CEILING} from '../../sky/domain/sky-boundaries.js';
 export {createJetField,jetSpawn} from '../rendering/rides-airfield.js';
 
 const {abs,atan2,cos,exp,hypot,max,min,sin,sqrt}=Math;
-const {clamp,lerp,smoothstep}=MathUtils;
 const step=1/120;
 const move=(a,b,d)=>a+clamp(b-a,-d,d);
 const damp=(a,b,rate)=>lerp(a,b,1-exp(-step*rate));
@@ -20,7 +20,7 @@ export const jetSpec={
 
 export function jetDrive(ground,home){
   const spec=jetSpec,sy=sin(home.heading),cy=cos(home.heading),edge=ground.radius-53;
-  const p=new Vector3(home.x,home.y,home.z),velocity=new Vector3();
+  const p=vec3(home.x,home.y,home.z),velocity=vec3();
   const patch={y:home.y,center:home.y,rough:0,pitch:0,roll:0,cross:0,rise:0,heights:new Float64Array(4).fill(home.y)};
   // The contact renderer expects four samples. Split the nose wheel contact.
   const wheel=(x,z)=>({x,y:0,z});

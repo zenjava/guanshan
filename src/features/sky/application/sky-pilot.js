@@ -1,11 +1,11 @@
-import {MathUtils,Vector3} from 'three';
+import { clamp } from '../../../engine/core/scalars.js';
+import { vec3 } from '../../../engine/spatial/coordinates.js';
 import {SKY_HEIGHT} from '../rendering/sky-aether.js';
 import {flightSpec} from '../../player/domain/flight-dynamics.js';
 import {skyIsles} from '../rendering/sky-palace.js';
 import {TERRAIN_CHECK} from '../domain/sky-boundaries.js';
 
 const {sin,cos,hypot,atan2,abs,max,min,exp}=Math;
-const {clamp,smoothstep}=MathUtils;
 const cruiseHeight=SKY_HEIGHT,margin=11;
 const approach=(v,w,k,dt)=>v+(w-v)*(1-exp(-k*dt));
 const angle=(v,w,k,dt)=>v+atan2(sin(w-v),cos(w-v))*(1-exp(-k*dt));
@@ -14,7 +14,7 @@ const main=[0,0,0,1],zones=[main,...skyIsles];
 // Position is in the same metre space as the village. Only the offset used
 // when submitting vertices to the high-altitude scene changes at the clouds.
 export function skyPilot(terrain){
-  const vel=new Vector3(),dir=new Vector3();
+  const vel=vec3(),dir=vec3();
   const info={speed:0,down:false,distance:0,limit:''};
   const state={info,velocity:vel,yaw:0,pitch:0,heading:0,zoom:1,bank:0,slope:0,climb:0,enterLow:false};
   let targetPitch=0,basePitch=.36,dragon=false;

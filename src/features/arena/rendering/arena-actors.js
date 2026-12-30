@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { clone as copySkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { createVisitor } from '../../player/rendering/walker-visitor.js';
 import { crowdRifle } from '../../equipment/rendering/equipment-models.js';
-import { prepareContact } from '../domain/arena-contact.js';
+import { prepareContact } from './arena-contact.js';
 
 const { sin, cos, PI } = Math;
 const { smoothstep, clamp, lerp } = T.MathUtils;

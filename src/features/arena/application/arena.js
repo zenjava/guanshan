@@ -1,6 +1,7 @@
+import { clamp } from '../../../engine/core/scalars.js';
+import { vec3 } from '../../../engine/spatial/coordinates.js';
 import {duelCue} from '../../../engine/resources/audio-events.js';
 import {bindKeyboard,focusCanvas,isHidden} from '../../../engine/platform/browser/input.js';
-import * as T from 'three';
 import {arenaSurface} from '../ui/arena-surface.js';
 import { atField, arenaSite, coverDepth, fieldSelector } from './arena-field.js';
 import { matchOptions, matchHash, CLASSIC } from '../domain/arena-layouts.js';
@@ -11,7 +12,7 @@ import { createArenaSky } from './arena-sky.js';
 import { createSwordArts } from '../../skills/rendering/immortal-sword.js';
 import { duelUi } from '../ui/arena-ui.js';
 import { createArenaDragon } from './arena-dragon.js';
-const V = (...args) => new T.Vector3(...args);
+const V = vec3;
 const { sin, cos, hypot, min, max, atan2 } = Math;
 const delay = [1.05, 3.1, 6.4];
 const sound = (name, info) =>
@@ -281,7 +282,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
       dz = a.z - p.z,
       d = hypot(dx, dz);
     const dy = p.y + 0.13 - a.y;
-    const shoulder = walker.firstPerson||kind === 'sniper' ? 0 : 0.42 * T.MathUtils.clamp(camera.aspect * 1.53, 0.6, 1);
+    const shoulder = walker.firstPerson||kind === 'sniper' ? 0 : 0.42 * clamp(camera.aspect * 1.53, 0.6, 1);
     const shift = Math.asin((walker.viewLocked ? shoulder : (shoulder * (30 - hypot(d, dy))) / 32.05) / d);
     const yaw = atan2(dx, dz) + shift,
       pitch = atan2(dy, d * cos(shift));

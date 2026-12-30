@@ -1,6 +1,7 @@
+import { clamp, lerp, smoothstep } from '../../../engine/core/scalars.js';
+import { vec3, unitRotation } from '../../../engine/spatial/coordinates.js';
 import {bindKeyboard,watchFocus,bindPointers,focusCanvas,isHidden} from '../../../engine/platform/browser/input.js';
 import {claimSurface} from '../../../engine/presentation/scene-surface.js';
-import * as T from 'three';
 import {windLines} from '../rendering/wind-lines.js';
 import {SKY_HEIGHT,createAether} from '../rendering/sky-aether.js';
 import {skyHud} from '../ui/sky-hud.js';
@@ -10,8 +11,7 @@ import {createVisitor} from '../../player/rendering/walker-visitor.js';
 import {CLOUD_LINE} from '../domain/sky-boundaries.js';
 
 const {PI,hypot,sin,cos,atan2,min,max,abs}=Math;
-const {smoothstep,lerp,clamp}=T.MathUtils;
-const V=(...xyz)=>new T.Vector3(...xyz);
+const V = vec3;
 const duration=19.16,approach=16.76,ramp=2.42;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -25,9 +25,9 @@ function progress(t){
 }
 export function createSkyJourney({canvas,camera,renderer,scene,render,flight,rides,walker,terrain,gear,drawLow,onFinish}){
   let releaseSurface;
-  const startAt=V(),originEye=V(),originQuat=new T.Quaternion(),local=V(),world=V(),aim=V(),wind=V(1.9,0,.57);
+  const startAt=V(),originEye=V(),originQuat=unitRotation(),local=V(),world=V(),aim=V(),wind=V(1.9,0,.57);
   const held=new Set(),touch=new Set(),taps=new Set(),contacts=new Map();
-  const pilot=skyPilot(terrain),linkFrom=V(),clearOfIsland=V(),blendEye=V(),blendQuat=new T.Quaternion();
+  const pilot=skyPilot(terrain),linkFrom=V(),clearOfIsland=V(),blendEye=V(),blendQuat=unitRotation();
   const input={side:0,forward:0,run:false,attack:false,dodge:false,cast:false};
   let sky,city,cloudHero,streaks,hud,leg='off',dragon=null,mount,restore;
   let departure=0,hiddenAt=null,seconds=0,arrival=null;

@@ -90,6 +90,21 @@ export function prepareContact(mesh) {
   surfaces.set(mesh,probe);
 }
 
-export function contactSurface(mesh) {
+function contactSurface(mesh) {
   return surfaces.get(mesh) || mesh;
+}
+
+export function createHitQuery(exact) {
+  const hits = [];
+  return function contacts(root) {
+    root.updateMatrixWorld(true);
+    hits.length = 0;
+    root.traverseVisible((m) => {
+      if (!m.isMesh || m.material?.transparent) return;
+      const surface = contactSurface(m);
+      if (surface.isSkinnedMesh) surface.skeleton.update();
+      surface.raycast(exact, hits);
+    });
+    return hits;
+  };
 }

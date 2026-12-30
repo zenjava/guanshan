@@ -1,10 +1,11 @@
-import {Group,Vector3,MathUtils} from 'three';
+import { clamp, smoothstep } from '../../../engine/core/scalars.js';
+import { vec3 } from '../../../engine/spatial/coordinates.js';
+import { sceneLayer } from '../../../engine/rendering/scene-queries.js';
 import {projectileLayers} from '../rendering/rides-projectile-batch.js';
 import {projectileRig} from '../rendering/rides-projectile-rig.js';
 
 const {sin,cos,PI,min,max,abs,sqrt}=Math;
-const {smoothstep,clamp,lerp}=MathUtils;
-const V=(...p)=>new Vector3(...p);
+const V = vec3;
 const X=V(1,0,0), Y=V(0,1,0), Z=V(0,0,1);
 const TAU=2*PI, steps=64;
 const pearl=[1.64,2.32,2.19],sun=[2.76,1.84,.82],fire=[2.6,.52,.054];
@@ -271,8 +272,7 @@ function painter(parent){
 // All positions are world coordinates. Optional live providers can be a
 // Vector3 or a getter. The point passed to done is detached from the pool.
 export function createRideProjectiles(scene){
-  const parent=new Group();
-  parent.name='载具 · 飞行中的光焰';
+  const parent=sceneLayer('载具 · 飞行中的光焰');
   const active=[],vacant=[];
   let fx,count=0,serial=0,epoch=0;
   function release(s){

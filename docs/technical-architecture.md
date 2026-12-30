@@ -34,7 +34,10 @@ flowchart TD
   resources --> platform
   resources --> core
   features --> core
-  rendering --> three["Three.js"]
+  features --> spatial["spatial<br/>向量、旋转、空间查询"]
+  rendering --> spatial
+  spatial --> three["Three.js"]
+  rendering --> three
   platform --> gzip["fflate 解压回退"]
 ```
 
@@ -43,7 +46,8 @@ flowchart TD
 | [core](../src/engine/core/) | 数值计算、模拟时间、并发名额 | 同包 |
 | [runtime](../src/engine/runtime/) | 生命周期、任务、活动互斥、手势、指针锁、音频会话和存档策略 | 同包、core |
 | [platform/browser](../src/engine/platform/browser/) | 帧请求、让出主线程、HTTP、图片解码、Worker 消息、输入事件、音频和存储设备 | platform、core、fflate 解压模块 |
-| [rendering](../src/engine/rendering/) | WebGL 设备、预热、栅栏、几何数据转换 | 同包、core、Three.js 主模块 |
+| [spatial](../src/engine/spatial/) | 可复用的向量、旋转、射线和包围盒 | 同包、core、Three.js 主模块 |
+| [rendering](../src/engine/rendering/) | WebGL 设备、预热、栅栏、几何数据转换、视锥与静态分区 | 同包、core、spatial、Three.js 主模块 |
 | [resources](../src/engine/resources/) | 联接资源读取策略和平台实现，保留启动器与村庄共用的接口 | 同包、core、runtime、platform |
 | [presentation](../src/engine/presentation/) | 共享界面与焦点状态 | 同包、core、platform |
 | [app](../src/app/) | 玩法策略、场景构建和真实控制器的装配 | 可调用已有玩法和技术包，禁止回引 main.js、village-entry.js、tests、tools |
@@ -139,3 +143,32 @@ flowchart TD
 | 基线 075cecc72caa | — | — | 53 帧超时 |
 
 主机负载偏高，基线本身波动明显。以上结果无法确认整场景长帧回退已消除。下一次需在空闲机器上以相同画质和种子交替测量，保留超时轮次，分开记录全图阴影帧与普通帧。上述构建标识属于本地测试页，未部署。
+
+
+## 第三轮控制器边界
+
+以 `a900930` 为基线，`src/features/*/application` 直接导入 Three.js 或插件的文件数从 33 降到 0。构建同时检查源码引用与打包器解析后的依赖路径。控制器中常见的网格遍历、材质和几何体读取也会触发检查。[浏览器用例](../tests/spatial.browser.js) 覆盖静态、动态引用及投影、蒙皮、命中和材质恢复。
+
+- [标量](../src/engine/core/scalars.js) 保留原先的插值顺序及边界条件。[空间对象](../src/engine/spatial/coordinates.js) 保留原生可变对象，以便动作、碰撞与绘制共用缓冲区。玩法仍会更新相机姿态、场景挂载和模型变换，替换后端仍需适配这些接口。
+- [角色](../src/features/player/rendering/) 负责读取场景三角形和提取第一人称手臂。碰撞网格仍由行走系统建立。竞技场的[骨骼求交](../src/features/arena/rendering/arena-contact.js) 为每个查询器复用命中数组。
+- [猎场](../src/features/hunting/rendering/) 负责鸟类骨骼、接地阴影、淡入和拾取效果。动物第一次重生时按需创建淡入材质，包含被其他动物捕食的路径。
+- [钓具](../src/features/lake/rendering/tackle.js)、[装备](../src/features/equipment/rendering/gear-mount.js)、[训练靶](../src/features/rides/rendering/range-targets.js)、[索道](../src/features/snow/rendering/lift-view.js) 分别持有网格与显示逻辑。
+
+### 长帧排查与复测
+
+[静态实例](../src/engine/rendering/static-instances.js) 按 64 米分区提交岸石，主相机、反射相机和阴影相机各自判断可见性。动画植被沿用原批次。风场回溯的两个分量共用插值坐标，固定地表通道只在初始化地形时写入，水膜求解后才更新径流纹理。落叶采用 Cannon 的稀疏碰撞记录，保留原步长、求解器和碰撞顺序。
+
+在保存了版本文件的本地环境运行 `node tools/architecture-preview.cjs`。用 Chrome 插件打开 `/checks`。对照时在同一标签页交替打开 `/frames/<12 位版本号>/?cloudSeed=237`。需要本地 `checks/web/releases/<版本号>/index.html.gz` 和对应的资源。采样代码仅由本地预览服务注入，退出后自动释放三维页面。
+
+[采样器](../tests/frame-sample.browser.js) 等主界面显示后预热 12 帧，再分别统计前 48 帧、后 96 帧的平均值、P50、P95 和超过 50 毫秒的帧数。切换后台、采样中途改变画布尺寸或 22 秒内未收满 144 个间隔都单列。指标来自浏览器动画回调间隔，包含主线程调度、提交和系统负载的影响，无法单独代表 GPU 执行时间。
+
+### 第三轮本机记录
+
+Chrome 插件检查页 72 项通过、0 项失败。单标签页，村庄默认镜头，2451 × 1285，云种子 237。第一组先运行第二轮、再运行本地版，两者都在 22 秒上限时退出，分别记录到 130 和 37 个间隔。暂停三维运行，待主机负载回落后，交换顺序得到以下完整对照。各帧耗时单位为毫秒。
+
+| 构建 | 前 48 帧 P95 | 后 96 帧均值 | 后 96 帧 P50 | 后 96 帧 P95 | 后 96 帧超过 50 毫秒 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 本地 9af699fd5dff | 41.7 | 30.20 | 25.4 | 66.6 | 6 |
+| 第二轮 f42636f90750 | 42.0 | 37.33 | 33.3 | 83.7 | 14 |
+
+该组长帧减少，仍有 6 帧超过 50 毫秒。一次完整配对不足以说明所有场景下的稳定收益。中间版本的深度重建实验在实景中波动较大，最终保留原始实现。窗口尺寸、4 倍多重采样、网格精度、阴影更新条件和物理步长均沿用第二轮设置。尚未逐项验证全部玩法和设备。

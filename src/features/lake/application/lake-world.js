@@ -1,7 +1,8 @@
+import { clamp, smoothstep } from '../../../engine/core/scalars.js';
+import { vec3 } from '../../../engine/spatial/coordinates.js';
 import {bindPointers,focusCanvas,watchPageExit} from '../../../engine/platform/browser/input.js';
 import {borrowProjection} from '../../../engine/rendering/scene-state.js';
 import {claimSurface} from '../../../engine/presentation/scene-surface.js';
-import * as T from 'three';
 import {lakeCamera} from '../rendering/lake-camera.js';
 import {createLakeCues} from '../audio/lake-sound.js';
 import {lake,shore,dockAngle,pier,lakeDepth,lakePoint,isLake,depthAtRadius} from '../../../world/water/domain/watershed.js';
@@ -15,8 +16,7 @@ import {deepWorld} from '../rendering/lake-deep.js';
 import {createSchools} from '../rendering/lake-fish.js';
 import {bands,layer,logbook,species} from '../storage/lake-species.js';
 const {sin,cos,PI,min,max,hypot,abs,atan2,exp}=Math;
-const {clamp}=T.MathUtils;
-const V=(...a)=>new T.Vector3(...a);
+const V = vec3;
 export const isLakeRoute=id=>Object.hasOwn(lakeModes,id);
 const focusYaw=atan2(lake.x-pier.x,lake.z-pier.z);
 
@@ -281,7 +281,7 @@ export function lakeWorld({scene,canvas,camera,render,audio,surface}){
     if(!atDock())actor.root.position.y+=bob-(under?0:sub?.32:dragon?.49:.27);
     if(!isMachine())actor.root.position.y+=atDock()?.94:0;
     const clearance=Math.min(depth,lakeDepth(p.x,p.z)-depth);
-    const tiltLimit=T.MathUtils.smoothstep(clearance,.14,isMachine()?3.5:1.2);
+    const tiltLimit=smoothstep(clearance,.14,isMachine()?3.5:1.2);
     const divePitch=mode==='dive'?clamp(atan2(vel.y,move+1.7)*.69,-.97,.97):0;
     actor.root.rotation.set(clamp(.49*pitchWave,-.145,.145)+tiltLimit*(isMachine()?clamp(atan2(vel.y,move+3)*.51,-.63,.63):divePitch),
       heading,clamp(-turn*1.39+.56*bankWave,-.26,.26),'YXZ');

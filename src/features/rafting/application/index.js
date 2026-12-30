@@ -1,7 +1,8 @@
+import { vec3 } from '../../../engine/spatial/coordinates.js';
+import { sceneLayer } from '../../../engine/rendering/scene-queries.js';
 import {watchFocus} from '../../../engine/platform/browser/input.js';
 import {borrowProjection} from '../../../engine/rendering/scene-state.js';
 import {claimSurface} from '../../../engine/presentation/scene-surface.js';
-import * as T from 'three';
 import {advanceWater,trackBody,releaseBody} from '../../../world/water/application/basin.js';
 import {mouth} from '../../../world/water/domain/watershed.js';
 import {newRun,isRaftRoute} from './course.js';
@@ -18,7 +19,7 @@ const setRoute=route=>history.replaceState(null,'',location.pathname+location.se
 
 export function createRaft({scene,canvas,camera,air,audio,surface}){
   let releaseSurface,stopFocus;
-  const controls={},sources=new Map(),velocity=new T.Vector3(),shadow=new T.Vector3();
+  const controls={},sources=new Map(),velocity=vec3(),shadow=vec3();
   let root,hud,boat,follow,flags,foam,run,restore,saved,profile,mode='',snap=false;
   function clearInput(){
     sources.clear();
@@ -33,7 +34,7 @@ export function createRaft({scene,canvas,camera,air,audio,surface}){
     hud.press(controls);
   }
   function build(){
-    root=new T.Group();root.name='溪源 · 皮筏漂流';
+    root=sceneLayer('溪源 · 皮筏漂流');
     profile=riverProfile(scene);
     boat=packraft(root);flags=markers(root);foam=spray(root);follow=chase(camera);
     hud=makeHUD(command,input);

@@ -1,4 +1,4 @@
-import {SAPBroadphase} from 'cannon-es';
+import {ObjectCollisionMatrix, SAPBroadphase} from 'cannon-es';
 
 // Only group 2 (leaves) can touch the building slabs or the player.
 // Index the next leaf in SAP order so we skip static/static comparisons
@@ -24,4 +24,14 @@ export class LeafBroadphase extends SAPBroadphase {
       }
     }
   }
+}
+
+
+// Use Cannon's sparse, body-id keyed history. The many static slabs
+// cannot collide with one another and leaves are removed and reinserted.
+export function configureLeafContacts(world) {
+  world.broadphase = new LeafBroadphase(world);
+  world.broadphase.axisIndex = 0;
+  world.collisionMatrix = new ObjectCollisionMatrix();
+  world.collisionMatrixPrevious = new ObjectCollisionMatrix();
 }

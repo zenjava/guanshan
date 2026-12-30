@@ -5,7 +5,8 @@ const allowed = {
   core: ['core'],
   runtime: ['core', 'runtime'],
   platform: ['core', 'platform'],
-  rendering: ['core', 'rendering'],
+  spatial: ['core', 'spatial'],
+  rendering: ['core', 'spatial', 'rendering'],
   presentation: ['core', 'platform', 'presentation'],
   resources: ['core', 'runtime', 'platform', 'resources'],
 };
@@ -22,6 +23,10 @@ function layer(file) {
 // Source-level check complements the import graph for browser globals.
 function checkController(path,source) {
   if (!/^src\/features\/[^/]+\/application\//.test(normalize(path))) return;
+  if (/(?:\bfrom\s*|\bimport\s*(?:\(\s*)?|\brequire\s*\(\s*)['"`]three(?:\/|['"`])/.test(source))
+    throw Error('玩法控制器直接引用 Three.js，请使用空间计算或渲染接口 '+path);
+  if (/\.(?:geometry|material|isMesh)\b|\.traverse(?:Visible)?\s*\(/.test(source))
+    throw Error('玩法控制器直接读取网格或材质，请移至 rendering 目录 '+path);
   if (/\bdocument\s*(?:\?\.|\.|\[)|\.querySelector(?:All)?\s*\(|\.(?:innerHTML|textContent|hidden)\s*=(?!=)/.test(source))
     throw Error('玩法控制器直接操作 DOM，请移至 ui 或 input 目录 '+path);
 }
@@ -45,6 +50,9 @@ function checkLayers(inputs) {
     if (area === 'features' || area === 'world') {
       for (const entry of imports) {
         const to = normalize(entry.path);
+        if (group === 'features' && role === 'application' &&
+            /^(?:.*\/node_modules\/|node_modules\/)?three(?:\/|$)/.test(to))
+          violations.push(from + ' → ' + to);
         if (['app','main.js','village-entry.js','tests','tools'].includes(layer(to)))
           violations.push(from + ' → ' + to);
       }
@@ -63,7 +71,7 @@ function checkLayers(inputs) {
       const permitted = area === 'app'
         ? !['main.js','village-entry.js','tests','tools'].includes(target)
         : allowed[area].includes(target) ||
-          ((area === 'rendering' || area === 'domain') && three) || (area === 'platform' && gzip);
+          ((area === 'rendering' || area === 'spatial' || area === 'domain') && three) || (area === 'platform' && gzip);
       if (!permitted) violations.push(from + ' → ' + to);
       edges.push(to);
     }

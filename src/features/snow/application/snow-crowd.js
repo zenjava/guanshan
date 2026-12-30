@@ -1,10 +1,11 @@
-import * as T from 'three';
+import { clamp, lerp, smoothstep } from '../../../engine/core/scalars.js';
+import { vec3 } from '../../../engine/spatial/coordinates.js';
+import { linearColor, createVisibility } from '../../../engine/rendering/scene-queries.js';
 import {seedStream} from '../domain/snow-forest-layout.js';
 import {createCrowdRig} from '../rendering/snow-crowd-rig.js';
 import {createSkierTraces} from '../rendering/snow-crowd-trails.js';
 
 const {sin,cos,atan2,tan,hypot,abs,max,min}=Math;
-const {clamp,smoothstep}=T.MathUtils;
 const jackets=[0x126aba,0xd52663,0x07847c,0xf5b620,0x6b4ac2,0x1a435d,0xba3824,0x86be32,0x0a9dce];
 const origin=-38, finish=4742;
 
@@ -46,7 +47,7 @@ function athlete(index,line,track,rnd) {
   const size=.892+.167*rnd();
   return {index,track,plan:track.plan,lane:'main',line,size,build:size*(.89+.22*rnd()),
     foot:rnd()>.36?1:-1,board:single?'snowboard':'ski',single,
-    coat:new T.Color(jackets[index%jackets.length]),phase:6.28*rnd(),
+    coat:linearColor(jackets[index%jackets.length]),phase:6.28*rnd(),
     pace:.84+.4*rnd(),s:0,lastS:1e6,pose:'ski',d:0,velocity:0,grounded:true,airTime:0,
     speed:0,q:{},boards:[{},{}],frequency:.049+.043*rnd(),terrain:{},x:0,y:0,z:0};
 }
@@ -127,7 +128,7 @@ export function createSnowCrowd(context){
     status.population+=companions.length;
   }
 
-  const vp=new T.Matrix4(),frustum=new T.Frustum(),bound=new T.Sphere();
+  const visibility=createVisibility(),centerPoint=vec3();
   function locate(a,focusS,dt,ready) {
     const track=a.track;
     let t=env.time,pace=1;
@@ -153,7 +154,7 @@ export function createSnowCrowd(context){
     a.target=side*center+span*(.81*sin(u)+.19*sin(1.93*u+a.phase));
     if(a.friend){
       const start=side*[3.3,4.35,7][a.index-93];
-      a.target=T.MathUtils.lerp(start,a.target,smoothstep(t,0,4));
+      a.target=lerp(start,a.target,smoothstep(t,0,4));
     }
     a.half=half;
     a.sway=-span*a.frequency**2*sin(u);
@@ -211,9 +212,9 @@ export function createSnowCrowd(context){
     a.turn+=(lean-a.turn)*(a.warp?1:1-Math.exp(-dt*5.6));
     route.at(a.s,a.d,a.plan,q);
     a.x=q.x;a.z=q.z;a.y=q.y+.021;
-    bound.center.set(a.x,a.y+.74,a.z);bound.radius=1.82;
-    const dist=bound.center.distanceTo(camera.position);
-    if(dist>32&&!frustum.intersectsSphere(bound))return;
+    centerPoint.set(a.x,a.y+.74,a.z);
+    const dist=centerPoint.distanceTo(camera.position);
+    if(dist>32&&!visibility.intersects(centerPoint,1.82))return;
     if(dist>300)return;
     if(dist<.97)return;
     articulate(a,env.time);
@@ -229,7 +230,7 @@ export function createSnowCrowd(context){
   function update(dt,p,ready){
     spray.length=0;
     active.length=0;status.boards=0;status.closest=null;
-    frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    visibility.update(camera);
     const center=p.pose==='lift'?route.nearest(p.x,p.z,liftPoint).s:p.s;
     for(const a of people)locate(a,center,dt,ready);
     for(const a of companions)locate(a,center,dt,ready);

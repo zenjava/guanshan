@@ -1,11 +1,11 @@
+import { vec3 } from '../../../engine/spatial/coordinates.js';
 import {attackCue} from '../../../engine/resources/audio-events.js';
 import {inputScope} from '../../../engine/platform/browser/input.js';
 import { formById } from '../domain/forms.js';
 import { racks } from '../rendering/armoury/models.js';
 import { glint } from '../rendering/armoury/trail.js';
 import { openCabinet } from '../ui/drawer.js';
-import * as T from 'three';
-import { forge } from '../../player/rendering/jian.js';
+import {mountGear} from '../rendering/gear-mount.js';
 import { makeGear } from '../rendering/equipment-models.js';
 import { makeProjectiles } from '../rendering/equipment-projectiles.js';
 import { scopeDrag } from '../input/scope-drag.js';
@@ -44,18 +44,7 @@ export function createEquipment({
   const ui = makeHud(),
     gear = makeGear(),
     fx = makeProjectiles({ scene, camera, terrain, walker, wildlife, birds, duel, settle });
-  gear.sword = new T.Group();
-  const blade = forge();
-  blade.scale.setScalar(0.366);
-  blade.position.set(0, 0.014, 0.466);
-  gear.sword.add(blade);
-  const grip = new T.Group();
-  grip.name = '旅人手持装备';
-  for (const g of Object.values(gear)) {
-    g.visible = false;
-    grip.add(g);
-  }
-  walker.weaponSocket.add(grip);
+  const {blade,grip,disposeGeometry}=mountGear(gear,walker.weaponSocket);
   const rack = racks();
   const modelFor = id => formById.has(id) ? rack.get(id) : gear[id];
   const cabinet = openCabinet(ui,renderer,modelFor,equip);
@@ -266,8 +255,8 @@ export function createEquipment({
     streak?.clear();
   }
   function contact(id, elapsed, reach) {
-    const origin = camera.getWorldPosition(new T.Vector3());
-    const direction = camera.getWorldDirection(new T.Vector3());
+    const origin = camera.getWorldPosition(vec3());
+    const direction = camera.getWorldDirection(vec3());
     const point = render.pick(.5,.5);
     const distance = point ? origin.distanceTo(point) : Infinity;
     const query = { kind, origin, direction, point, distance, reach };
@@ -308,8 +297,8 @@ export function createEquipment({
     } else if (kind === 'knife') {
       contact(id,0);
     } else {
-      const origin = camera.getWorldPosition(new T.Vector3());
-      const direction = camera.getWorldDirection(new T.Vector3());
+      const origin = camera.getWorldPosition(vec3());
+      const direction = camera.getWorldDirection(vec3());
       const point = render.pick(.5, .5);
       fx.launch({ kind, id, model: gear[kind], draw, origin, direction, point });
       sync();
@@ -692,7 +681,7 @@ export function createEquipment({
     rack.dispose();
     grip.removeFromParent();
     fx.dispose();
-    grip.traverse((child) => child.geometry?.dispose());
+    disposeGeometry();
   }
   sync();
   // Transfer the actual equipped meshes to the island visitor's hand. The

@@ -1,5 +1,8 @@
+import { clamp, lerp, smoothstep } from '../../../engine/core/scalars.js';
+import { vec3 } from '../../../engine/spatial/coordinates.js';
+import { sceneLayer } from '../../../engine/rendering/scene-queries.js';
+import {createBodyView} from '../rendering/first-person.js';
 import {controls} from '../input/walker-controls.js';
-import * as T from 'three';
 import { createStepper } from '../../../engine/core/fixed-step.js';
 import { climate } from '../../../world/weather/application/weather.js';
 import { isBrook } from '../../../world/terrain/application/valley.js';
@@ -11,7 +14,6 @@ import { confineStep } from '../../arena/application/arena-field.js';
 import { reaction, targetSpeed, sprintStart } from '../domain/walker-sprint.js';
 
 const { sin, cos, atan2, hypot, PI } = Math;
-const { clamp, lerp } = T.MathUtils;
 // Keep a small angular margin from the pole where lookAt loses its yaw.
 const SKY_PITCH = (-87 * PI) / 180;
 const WALK = 1.53,
@@ -29,15 +31,15 @@ const places = {
   bridge: ['溪上石桥', -31.4, -8, 51, PI - 0.114, 0.09],
 };
 export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt }) {
-  const position = new T.Vector3(),
-    velocity = new T.Vector3(),
-    support = new T.Vector3();
-  const direction = new T.Vector3(),
-    origin = new T.Vector3(),
-    side = new T.Vector3(),
-    pivot = new T.Vector3(),
-    probe = new T.Vector3(),
-    lastPivot = new T.Vector3();
+  const position = vec3(),
+    velocity = vec3(),
+    support = vec3();
+  const direction = vec3(),
+    origin = vec3(),
+    side = vec3(),
+    pivot = vec3(),
+    probe = vec3(),
+    lastPivot = vec3();
   let lastYaw,
     lastPitch,
     lastRange,
@@ -47,12 +49,12 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt 
     hardLimit,
     carryOffset = 0,
     runFraming = 0;
-  const visual = new T.Vector3(),
+  const visual = vec3(),
     wind = { x: 0, z: 0 };
-  const weaponSocket = new T.Group();
-  weaponSocket.name = 'Visitor grip';
+  const weaponSocket=sceneLayer('Visitor grip');
   weaponSocket.visible = false;
-  let combat = false,bodyGeometry,armGeometry;
+  let combat = false;
+  const switchBody=createBodyView();
   const ui = controls({places,WALK,BRISK,RUN},teleport, togglePortrait, halt, jump,
     (s) => setStance(stance === s ? 'stand' : s),
     () => { if(combat) aiming = false; },
@@ -160,26 +162,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt 
   }
   function setCombatView(first){
     if(!visitor||pose.firstPerson===first||(!combat&&first))return;
-    const mesh=visitor.mesh;
-    if(first&&!armGeometry){
-      // Keep the real hands, sleeves and IK-driven weapon. Reuse the
-      // skinned attributes, filtering the index so the head cannot cover
-      // the camera when crouching, sprinting or looking straight down.
-      bodyGeometry=mesh.geometry;
-      armGeometry=new T.BufferGeometry();
-      for(const [name,attr] of Object.entries(bodyGeometry.attributes))armGeometry.setAttribute(name,attr);
-      const isArm=mesh.skeleton.bones.map(b=>/^(Upper arm|Elbow|Wrist|Knuckles|Fingertips) /.test(b.name));
-      const {skinIndex}=bodyGeometry.attributes,src=bodyGeometry.index.array,indices=[];
-      for(const g of bodyGeometry.groups){
-        const start=indices.length;
-        for(let j=g.start;j<g.start+g.count;j+=3){
-          if(isArm[skinIndex.getX(src[j])])indices.push(src[j],src[j+1],src[j+2]);
-        }
-        if(start<indices.length)armGeometry.addGroup(start,indices.length-start,g.materialIndex);
-      }
-      armGeometry.setIndex(indices);
-    }
-    mesh.geometry=first?armGeometry:bodyGeometry;
+    switchBody(visitor.mesh,first);
     pose.firstPerson=first;
     lastYaw=undefined;
     if(first)heading=yaw;
@@ -206,13 +189,13 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt 
     }
     const delta = dt * (stand ? 8.2 : combat ? 5.35 : 3.05);
     level += clamp(posture[stance] - level, -delta, delta);
-    pose.low = T.MathUtils.smoothstep(level, 0, 1);
-    pose.prone = T.MathUtils.smoothstep(level, 1, 2);
+    pose.low = smoothstep(level, 0, 1);
+    pose.prone = smoothstep(level, 1, 2);
     const advance = (v, target, rate) => v + clamp(target - v, -dt * rate, dt * rate);
     pose.aim = advance(pose.aim, Number(aiming), combat && pose.kind !== 'sniper' ? 8.5 : 4.8);
     strikeTime = Math.min(1, strikeTime + dt);
     pose.kick = Math.sin(Math.PI * Math.min(1, strikeTime / 0.21)) * Math.exp(-9 * strikeTime);
-    pose.swing = Math.sin(Math.PI * T.MathUtils.smoothstep(strikeTime, 0, 0.43));
+    pose.swing = Math.sin(Math.PI * smoothstep(strikeTime, 0, 0.43));
     if (pose.form) {
       pose.phase = strikeTime < pose.form.seconds ? strikeTime / pose.form.seconds : -1;
       pose.swing = Math.sin(Math.PI * Math.max(0, pose.phase));
@@ -226,8 +209,8 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt 
     pose.pitch = pitch;
     if (pose.locked) heading = yaw;
     pose.watch =
-      T.MathUtils.smoothstep(-pitch, 0.14, 1.26) *
-      (pose.locked ? 1 : T.MathUtils.smoothstep(cos(yaw - heading), 0.32, 0.98));
+      smoothstep(-pitch, 0.14, 1.26) *
+      (pose.locked ? 1 : smoothstep(cos(yaw - heading), 0.32, 0.98));
     if (combat) {
       combatSpeed(dir, pose, WALK, BRISK, RUN);
       return;
@@ -619,7 +602,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt 
     }
     // Project propulsion onto the terrain. Steep descents also shorten
     // the stride, while a gentle descent needs less work than an ascent.
-    const grade = T.MathUtils.smoothstep(Math.abs(slope), 0.125, 0.31);
+    const grade = smoothstep(Math.abs(slope), 0.125, 0.31);
     const gradeScale = (1 - 0.34 * grade - 0.12 * Math.max(0, slope)) / Math.sqrt(1 + slope * slope);
     const allOut = !combat && sprint && !world.onRoof;
     let launch = 0;
@@ -635,30 +618,30 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt 
         sprintClock += dt;
         // A compressing stance responds on the first frame of the start.
         launch =
-          T.MathUtils.smoothstep(sprintClock, 0, reaction) *
-          (1 - T.MathUtils.smoothstep(sprintClock, reaction, 0.83));
+          smoothstep(sprintClock, 0, reaction) *
+          (1 - smoothstep(sprintClock, reaction, 0.83));
         const throttle = clamp((moveSpeed - BRISK) / (RUN - BRISK), 0, 1);
-        const steep = T.MathUtils.smoothstep(Math.abs(slope), 0.015, 0.23);
+        const steep = smoothstep(Math.abs(slope), 0.015, 0.23);
         requested = Math.min(reference, lerp(BRISK, 12.36, throttle), lerp(12.36, RUN, steep));
       } else sprintClock = -1;
       let target = requested * (1 - (allOut ? 0.27 : 0.104) * wet) * gradeScale;
       if (moveSpeed > 0.01) pushTime = Math.min(0.24, pushTime + dt);
       else pushTime = 0;
-      const load = 0.54 + 0.46 * T.MathUtils.smoothstep(pushTime, 0, 0.145);
+      const load = 0.54 + 0.46 * smoothstep(pushTime, 0, 0.145);
       const traction = (1 - 0.36 * wet) / Math.sqrt(1 + 0.43 * slope * slope);
       const drive =
         (allOut
-          ? 10.3 - 7.62 * T.MathUtils.smoothstep(speed, 2.3, 11.8)
+          ? 10.3 - 7.62 * smoothstep(speed, 2.3, 11.8)
           : (sprint ? 5.13 - 1.75 * clamp(speed / RUN, 0, 1) ** 2 : 6.42) * load) *
         traction *
         (1 - 0.23 * slope);
       const brake =
-        9.81 * (0.72 + 0.21 * T.MathUtils.smoothstep(speed, 3.5, 10) - 0.31 * wet) * (1 + 0.24 * slope);
+        9.81 * (0.72 + 0.21 * smoothstep(speed, 3.5, 10) - 0.31 * wet) * (1 + 0.24 * slope);
       const lateral = 9.81 * 0.62 * traction;
       if (allOut && speed > 0.2) {
         const alignment = (ux * velocity.x + uz * velocity.z) / speed;
         // Lose the straight-line advantage when making a sharp cut.
-        target *= 0.37 + 0.63 * T.MathUtils.smoothstep(alignment, 0.73, 0.996);
+        target *= 0.37 + 0.63 * smoothstep(alignment, 0.73, 0.996);
       }
       // Scan inside the current braking distance. Near stairs shorten the
       // stride before the leading shoe meets a riser. At walls leave only
@@ -702,7 +685,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt 
       if (hypot(velocity.x, velocity.z) < 0.0001) velocity.x = velocity.z = 0;
       lean = lerp(
         lean,
-        clamp((-sideForce * scale) / 9.81, -0.23, 0.23) * T.MathUtils.smoothstep(speed, 1, 3),
+        clamp((-sideForce * scale) / 9.81, -0.23, 0.23) * smoothstep(speed, 1, 3),
         1 - Math.exp(-dt * 8),
       );
     }
@@ -733,7 +716,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt 
     if (allOut && speed < 0.02 && sprintClock > reaction + 0.11) sprintClock = Math.max(0.94, sprintClock);
     launchAmount = lerp(launchAmount, combat ? 0 : launch, 1 - Math.exp(-dt * 19));
     running = (sprint && speed > 0.04) || (running && speed > BRISK + 0.06);
-    runFraming = lerp(runFraming, combat ? 0 : T.MathUtils.smoothstep(speed, BRISK * 0.94, RUN), 1 - Math.exp(-dt * 5.9));
+    runFraming = lerp(runFraming, combat ? 0 : smoothstep(speed, BRISK * 0.94, RUN), 1 - Math.exp(-dt * 5.9));
     if (!pose.locked && speed > 0.11) {
       const change = atan2(velocity.x, velocity.z) - heading;
       heading += atan2(sin(change), cos(change)) * (1 - Math.exp(-dt * 16));
@@ -773,7 +756,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt 
       h = cos(pitch);
     direction.set(-s * h, sin(pitch), -c * h);
     side.set(-c, 0, s);
-    const aim = T.MathUtils.smoothstep(pose.aim, 0, 1);
+    const aim = smoothstep(pose.aim, 0, 1);
     const scope = pose.kind === 'sniper' ? aim : 0;
     if (pose.firstPerson) {
       camera.position.set(position.x,eyeY+pose.eye,position.z);
@@ -784,16 +767,16 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt 
     }
     // As the sight lifts, shorten the boom before the lens sweeps into the
     // ground. The target rises too, retaining the same pitch and centre ray.
-    const sky = T.MathUtils.smoothstep(-pitch, 0.13, 1.26);
+    const sky = smoothstep(-pitch, 0.13, 1.26);
     const eyeHeight = 1.41 - 0.365 * pose.low - 0.615 * pose.prone;
     const raised = sky * (0.54 + 0.09 * pose.low + 0.3 * pose.prone) * (1 - scope);
     pivot.set(position.x, eyeY + eyeHeight + raised, position.z);
     const phone = clamp(camera.aspect * 1.53, 0.6, 1);
     // At high elevations elbows can move between the lens and the centre
     // of the sight. Keep space around the reticle, including on a phone.
-    const raisedArms = T.MathUtils.smoothstep(-pitch, 0.105, 0.56);
-    const steep = T.MathUtils.smoothstep(Math.abs(pitch), 0.94, 1.51);
-    const narrow = 1 - T.MathUtils.smoothstep(camera.aspect, 0.48, 0.8);
+    const raisedArms = smoothstep(-pitch, 0.105, 0.56);
+    const steep = smoothstep(Math.abs(pitch), 0.94, 1.51);
+    const narrow = 1 - smoothstep(camera.aspect, 0.48, 0.8);
     const shoulder =
       (0.42 + 0.04 * raisedArms + 0.105 * steep) * lerp(phone, 1, Math.max(raisedArms, steep)) +
       narrow * (0.016 * pose.prone * (1 - sky) - 0.063 * sky);
@@ -927,7 +910,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt 
     setStance,
     faceView,
     setViewLock,
-    aimDirection: (out = new T.Vector3()) => camera.getWorldDirection(out),
+    aimDirection: (out = vec3()) => camera.getWorldDirection(out),
     clearance: (origin, direction, maxDistance, rideCamera = false) =>
       world?.clearance(origin, direction, maxDistance, rideCamera) ?? maxDistance,
     get stance() {

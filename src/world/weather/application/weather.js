@@ -52,8 +52,10 @@ export const gustGLSL = `
  uniform vec2 uVelocity;
  uniform sampler2D uWindField;
  vec2 localWind(vec3 p){
+   float edge=max(abs(p.x),abs(p.z));
+   if(edge>=32.)return uVelocity;
    vec3 cell=texture2D(uWindField,p.xz*(1./64.)+.5).xyz*255.;
-   float inside=1.-smoothstep(29.,32.,max(abs(p.x),abs(p.z)));
+   float inside=1.-smoothstep(29.,32.,edge);
    float above=p.y-(cell.b*.125-12.);
    float profile=clamp(log(1.+max(.03,above)/.17)/4.091,.09,1.25);
    vec2 wind=mix(uVelocity,(cell.rg-128.)*(1./7.),inside*(1.-smoothstep(6.,12.,p.y)));
@@ -108,7 +110,7 @@ export function weather(scene, renderer, sun, hemi, { ground, camera, danger } =
   const panel = controls(climate, lightning),
     lighting = skyLighting(scene, renderer, sun, hemi, air);
   const rain = rainSystem(scene, climate, { ground, camera, air });
-  let revision = field.revision;
+  let revision = field.revision, flowRevision = field.flowRevision;
   return (t, dt, aerial, waterUpdated=false) => {
     panel(dt);
     climate.tick(dt);
@@ -123,7 +125,11 @@ export function weather(scene, renderer, sun, hemi, { ground, camera, danger } =
     if(!waterUpdated)advanceWater(dt,air,camera);
     air.uSkyOffset.value.set(state.cloudX, state.cloudZ);
     if (revision !== field.revision) {
-      velocity.needsUpdate = water.needsUpdate = runoff.needsUpdate = true;
+      velocity.needsUpdate = water.needsUpdate = true;
+      if (flowRevision !== field.flowRevision) {
+        runoff.needsUpdate = true;
+        flowRevision = field.flowRevision;
+      }
       revision = field.revision;
     }
     lightning.update();

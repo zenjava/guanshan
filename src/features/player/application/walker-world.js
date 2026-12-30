@@ -1,4 +1,6 @@
-import * as T from 'three';
+import {readWalkSurfaces} from '../rendering/walk-surfaces.js';
+import { clamp } from '../../../engine/core/scalars.js';
+import { vec3, spatialRay } from '../../../engine/spatial/coordinates.js';
 import {waterHeight} from '../../../world/water/domain/watershed.js';
 
 // Y-up, in metres. The static surface mesh also supplies the visible treads, bridge,
@@ -16,8 +18,6 @@ function cellKey(x,z){
     ?-1:(i-limit.left)*depth+j-limit.back;
 }
 const nearby = (x, z) => x > limit.left && x < limit.right && z > limit.back && z < limit.front;
-const solid =
-  /^(grain|step|brick|arch|plaster|pillar|trim|smoked|timber|field|grass|road|rock|cobble|pave|stone|slab|slateTile|fanBond|fanPillar|fanClay|fanTile|signboard|valley-(?!water|leaf|grass|reed|crop|shrub).+)$/;
 // The first three trees in botany.js are on terraces above the base terrain.
 const localTrees = [
   [14.236, -5.092, 0.17, 4.061],
@@ -33,26 +33,13 @@ export function createWalkerWorld(scene, ground, isBrook = () => false, isBlocke
   let data = new Float32Array(STRIDE * 8192),
     filled = 0;
   let gridLow = Infinity, gridHigh = -Infinity;
-  const a = new T.Vector3(),
+  const a = vec3(),
     b = a.clone(),
     c = a.clone(),
     ab = a.clone(),
     ac = a.clone(),
     n = a.clone();
-  scene.updateMatrixWorld(true);
-  const bounds = new T.Box3(),identity=new T.Matrix4();
-  let packed;
-  function add(m, i, j, k) {
-    if(packed){
-      // Architectural batches are already in world space. Keep the
-      // general path for local coordinates, glTF and packed attributes.
-      a.fromArray(packed,i*3);b.fromArray(packed,j*3);c.fromArray(packed,k*3);
-    }else{
-      const pos = m.geometry.attributes.position;
-      a.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
-      b.fromBufferAttribute(pos, j).applyMatrix4(m.matrixWorld);
-      c.fromBufferAttribute(pos, k).applyMatrix4(m.matrixWorld);
-    }
+  function add(trim) {
     const x0 = Math.min(a.x, b.x, c.x),
       x1 = Math.max(a.x, b.x, c.x),
       y0 = Math.min(a.y, b.y, c.y),
@@ -66,7 +53,7 @@ export function createWalkerWorld(scene, ground, isBrook = () => false, isBlocke
     n.crossVectors(ab, ac);
     const area2 = n.length();
     // Exclude mortar relief, decorative trim and very thin bevels.
-    if (area2 < 0.0045 || (m.material.name === 'trim' && area2 < 0.009)) return;
+    if (area2 < 0.0045 || (trim && area2 < 0.009)) return;
     const start = filled;
     if (start + STRIDE > data.length) {
       const old = data;
@@ -93,41 +80,7 @@ export function createWalkerWorld(scene, ground, isBrook = () => false, isBlocke
       }
     }
   }
-  scene.traverse((m) => {
-    if (!m.isMesh || m.isInstancedMesh || !m.material || !m.geometry.attributes.position) return;
-    const name = m.material.name;
-    if (name?.endsWith('-trunk')) {
-      trunks.push({
-        x: m.position.x,
-        y: m.position.y,
-        z: m.position.z,
-        r: Math.max(0.118, 0.122 * m.scale.x),
-      });
-      return;
-    }
-    if (!solid.test(name) || m.material.transparent) return;
-    const { index, attributes } = m.geometry;
-    // The regional terrain has its own height sampler. Never expand its
-    // hundreds of thousands of triangles into the courtyard spatial hash.
-    if ((index?.count ?? attributes.position.count) > 900000 && /^(field|grass|rock)$/.test(name)) return;
-    if (m.geometry.boundingBox) {
-      bounds.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld);
-      if (
-        bounds.max.x < region.left ||
-        bounds.min.x > region.right ||
-        bounds.max.z < region.back ||
-        bounds.min.z > region.front
-      )
-        return;
-    }
-    const ids = index?.array;
-    const p=attributes.position;
-    packed=p.itemSize===3&&!p.normalized&&!p.isInterleavedBufferAttribute&&
-      p.array instanceof Float32Array&&m.matrixWorld.equals(identity)?p.array:null;
-    if (ids) {
-      for (let i = 0; i < ids.length; i += 3) add(m, ids[i], ids[i + 1], ids[i + 2]);
-    } else for (let i = 0; i < attributes.position.count; i += 3) add(m, i, i + 1, i + 2);
-  });
+  readWalkSurfaces(scene, region, trunks, a, b, c, add);
   for (const [x, z, r, y] of localTrees) trunks.push({ x, y: y ?? ground(x, z), z, r });
   const tags = new Uint32Array(filled / STRIDE);
   let query = 0;
@@ -333,8 +286,8 @@ export function createWalkerWorld(scene, ground, isBrook = () => false, isBlocke
     return p;
   }
   // Continuous view ray. The caller also traces two near-plane offsets.
-  const ray = new T.Ray(),
-    hit = new T.Vector3();
+  const ray = spatialRay(),
+    hit = vec3();
   function clearance(origin, dir, far, rideCamera = false) {
     let result = far;
     ray.set(origin, dir);
@@ -411,14 +364,14 @@ export function createWalkerWorld(scene, ground, isBrook = () => false, isBlocke
     }
     return result;
   }
-  const up = new T.Vector3(0, 1, 0),
-    foot = new T.Vector3();
+  const up = vec3(0, 1, 0),
+    foot = vec3();
   function landing(x, z, hint) {
     if (forbidden(x, z)) return null;
     if (!nearby(x, z)) {
       const y = remoteFloor(x, z);
       if (!Number.isFinite(y)) return null;
-      return new T.Vector3(x, Number.isFinite(hint) && Math.abs(hint - y) < 0.18 ? hint : y, z);
+      return vec3(x, Number.isFinite(hint) && Math.abs(hint - y) < 0.18 ? hint : y, z);
     }
     // A map pick comes from above. In particular a bridge deck must win
     // over the creek bed below. Preserve explicit gallery/landing heights.
@@ -430,12 +383,12 @@ export function createWalkerWorld(scene, ground, isBrook = () => false, isBlocke
     const support = floorAt(X, Z, y);
     if (!Number.isFinite(support)) return null;
     if (clearance(foot.set(X, support + 0.09, Z), up, height - 0.09) < height - 0.1) return null;
-    return new T.Vector3(X, support, Z);
+    return vec3(X, support, Z);
   }
   function nearest(x, z, hint) {
     if (!Number.isFinite(x + z)) return null;
-    x = T.MathUtils.clamp(x, -3800, 3800);
-    z = T.MathUtils.clamp(z, -3800, 3800);
+    x = clamp(x, -3800, 3800);
+    z = clamp(z, -3800, 3800);
     let p = landing(x, z, hint);
     if (p) return p;
     for (let r = 0.29; r <= 5400; r += r < 4 ? 0.29 : r < 24 ? 0.8 : r * 0.18) {
@@ -460,7 +413,7 @@ export function createWalkerWorld(scene, ground, isBrook = () => false, isBlocke
     }
     return ground(x, z);
   }
-  const dome = new T.Vector3(),
+  const dome = vec3(),
     domeRays = [
       [0, 0],
       [0.15, 0],

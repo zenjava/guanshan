@@ -72,7 +72,10 @@ function sample(q, gx, gz) {
     i = Math.floor(x),
     j = Math.floor(z),
     k = j * N + i;
-  return mix(mix(q[k], q[k + 1], x - i), mix(q[k + N], q[k + N + 1], x - i), z - j);
+  return interpolate(q, k, x - i, z - j);
+}
+function interpolate(q, k, dx, dz) {
+  return mix(mix(q[k], q[k + 1], dx), mix(q[k + N], q[k + N + 1], dx), dz);
 }
 // Ray versus the two main eave envelopes. The roof heights are conservative so
 // the slabs on the far side dry more slowly as the sun moves behind the building.
@@ -120,7 +123,7 @@ export function makeField(state) {
   const velocities = new Uint8Array(4 * COUNT),
     moisture = new Uint8Array(4 * COUNT);
   let ground = () => 0,
-    revision = 0;
+    revision = 0, flowRevision = 0;
   function initialize(sampleGround = ground) {
     ground = sampleGround;
     links.fill(0);
@@ -142,6 +145,8 @@ export function makeField(state) {
         pit[i] =
           solid[i]?0.043:0.056 +
           0.123 * (0.5 + 0.5 * Math.sin(x * 12.575 + z * 3.124 + 1.841 * Math.cos(z * 0.6 + x * 0.754)));
+        velocities[i * 4 + 2] = rounded((bed[i] + 12) * 8);
+        velocities[i * 4 + 3] = rounded((surface[i] + 12) * 8);
         moisture[4 * i + 3] = 255;
       }
     for (let j = 0; j < COUNT; j++) {
@@ -204,10 +209,12 @@ export function makeField(state) {
           continue;
         }
         // Semi-Lagrangian backtrace, small Laplacian viscosity and pressure forcing.
-        const px = i - U[k] * dt,
-          pz = j - V[k] * dt;
-        const u = sample(U, px, pz),
-          v = sample(V, px, pz);
+        // Both velocity components backtrace to the same four cells.
+        const px = clamp(i - U[k] * dt, 0, N - 1.00001),
+          pz = clamp(j - V[k] * dt, 0, N - 1.00001);
+        const x = Math.floor(px), z = Math.floor(pz), base = z * N + x;
+        const u = interpolate(U, base, px - x, pz - z),
+          v = interpolate(V, base, px - x, pz - z);
         const slopeX = (bed[k + 1] - bed[k - 1]) * 0.5,
           slopeZ = (bed[k + N] - bed[k - N]) * 0.5;
         const slope = clamp(slopeX * state.cosWind + slopeZ * state.sinWind, -0.74, 0.61);
@@ -322,6 +329,7 @@ export function makeField(state) {
       water[i]=volume;
     }
     const transfer=sheet.step(water,surface,pit,solid,waterDt);
+    flowRevision++;
     balance.rain=input*COUNT;
     balance.sinks=sinks;
     balance.stored=transfer.outGrid;
@@ -349,8 +357,6 @@ export function makeField(state) {
     for (let i = 0; i < COUNT; i++) {
       velocities[i * 4] = rounded(128 + U[i] * 7);
       velocities[i * 4 + 1] = rounded(128 + V[i] * 7);
-      velocities[i * 4 + 2] = rounded((bed[i] + 12) * 8);
-      velocities[i * 4 + 3] = rounded((surface[i] + 12) * 8);
     }
     revision++;
   }
@@ -387,6 +393,7 @@ export function makeField(state) {
     ripple,
     bed,
     surface,
+    get flowRevision() { return flowRevision },
     get revision() {
       return revision;
     },

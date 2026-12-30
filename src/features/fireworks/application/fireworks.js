@@ -1,11 +1,11 @@
-import * as T from 'three';
+import { clamp } from '../../../engine/core/scalars.js';
+import { vec3 } from '../../../engine/spatial/coordinates.js';
 import { starStream, STAR, GLITTER, ROCKET, FLASH, SMOKE } from '../rendering/fireworks-flame.js';
 import { freshSeed, randomScore, rearScore } from './fireworks-score.js';
 import { droneShow } from './drone-show.js';
 
 const tau = 2*Math.PI;
-const { clamp } = T.MathUtils;
-const vector = (...xyz) => new T.Vector3(...xyz);
+const vector = (...xyz) => vec3(...xyz);
 const vertical = vector(0,1,0);
 
 // Linear radiances. Pairs describe the change in colour as a star burns.

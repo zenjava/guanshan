@@ -1,17 +1,15 @@
+import { clamp, smoothstep } from '../../../engine/core/scalars.js';
+import { vec3 } from '../../../engine/spatial/coordinates.js';
+import { createVisibility } from '../../../engine/rendering/scene-queries.js';
 // 在当地地形栅格的一片缓坡上设置游戏猎场。
 // 动物的位置均为创作。村中的猫、鸡和松鼠只供观赏。
-import * as T from 'three';
-import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js';
+import { animalStage, canPlant, plant, finishPlanting } from '../rendering/animal-stage.js';
 import { createHarvest } from './wildlife-harvest.js';
 import { fieldDetail } from '../rendering/wildlife-field.js';
-import { makeAnimal } from '../rendering/wildlife-mesh.js';
-import { scene as village } from '../../../world/graphics/model.js';
-import { plant, finishPlanting } from '../../../world/flora/rendering/understory.js';
-import { tiles } from '../../../world/graphics/surfaces.js';
+
 
 const { sin, cos, PI, atan2, hypot, min, max, abs, exp } = Math;
-const { clamp, smoothstep } = T.MathUtils;
-const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
+const V = vec3;
 import {gameSpecies,meadow,meadowHeight,huntingSpot,inRange,waterDistance,huntArea,huntRadius,outposts,populateRange,habitats,pond} from '../domain/wildlife-range.js';
 import {ecology} from '../domain/wildlife-ecology.js';
 import {createPond,pondLevel} from '../rendering/wildlife-pond.js';
@@ -42,7 +40,7 @@ const near = (p, x, z) => hypot(p.x - x, p.z - z);
 const seeded = (s) => () => (s = (Math.imul(1664525, s) + 1013904223) >>> 0) / 4294967296;
 const dsq = (a, b) => a.distanceToSquared(b);
 function plantEdge(scene, terrain) {
-  if (scene !== village || !tiles.understory) return;
+  if (!canPlant(scene)) return;
   // 林下植物沿用古厝周围的素材和风场。
   // 外围植被较高，中央留出观察动物的视线。
   const rand = seeded(8734);
@@ -80,43 +78,17 @@ function plantEdge(scene, terrain) {
   }
   finishPlanting();
 }
-// 远处相机的平行光阴影可能只覆盖草地边缘。
-// 脚底的接触阴影随动物移动和跳跃变化。
-function contactMesh() {
-  const n = 48,
-    a = new Uint8Array(n * n * 4);
-  for (let i = 0; i < n * n; i++) {
-    const x = (2 * ((i % n) + 0.5)) / n - 1,
-      z = (2 * (Math.floor(i / n) + 0.5)) / n - 1;
-    a[4 * i] = a[4 * i + 1] = a[4 * i + 2] = 255;
-    a[4 * i + 3] = max(0, 1 - x * x - z * z) ** 2 * 186;
-  }
-  const map = new T.DataTexture(a, n, n);
-  map.needsUpdate = true;
-  map.magFilter = T.LinearFilter;
-  const mat = new T.MeshBasicMaterial({
-    map,
-    transparent: true,
-    color: 0x2b241d,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -1,
-  });
-  return new T.Mesh(new T.PlaneGeometry(2, 2).rotateX(-PI / 2), mat);
-}
-
 export function createWildlife({ scene, terrain, walker, camera, notice }) {
-  const animals = [],
-    base = contactMesh();
+  const animals = [];
+  const stage = animalStage(scene), {caster} = stage;
   const harvest = createHarvest({ scene, terrain, walker });
   const foodWeb=ecology(animals,terrain,consumePrey,scatter);
   const meadowY=meadowHeight(meadow.x,meadow.z);
   // The reflection skyline samples the remote terrain and indexes many
   // distant cells. Build it only for cameras that can see the pond.
   let pondTick,planted=false;
-  const pondBounds=new T.Sphere(V(pond.x,pondLevel(),pond.z),42);
-  const clip=new T.Matrix4(),frustum=new T.Frustum();
+  const visibility=createVisibility();
+  const pondCenter=V(pond.x,pondLevel(),pond.z);
   function pondSurface(){
     if(!pondTick){
       pondTick=createPond(scene,terrain);
@@ -132,9 +104,6 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
   }
   let clock = 0,
     score = 0;
-  const renderGroup = new T.Group();
-  renderGroup.name = '观山 · 村落与林间动物';
-  const caster = new T.Raycaster();
   const support = (wild, x, z) => (wild ? terrain.ground(x, z) : walker.supportAt(x, z));
   const focus = (a) =>
     a.point.set(a.position.x, a.position.y + a.traits.target * a.scale + a.hop, a.position.z);
@@ -196,9 +165,7 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
     a.held = clock + hold;
     a.root.scale.setScalar(a.scale);
     a.root.visible = true;
-    a.rig.visible = true;
-    a.rig.material = a.normal;
-    a.shadow.visible = true;
+    stage.reset(a);
     plantFeet(a, true);
     pose(a, 0);
     a.previous.copy(a.point);
@@ -211,34 +178,20 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
     a.feeding += (feed - a.feeding) * (1 - exp(-3.3 * dt));
     a.animationTime += dt;
     a.hop = a.scale * a.pose(a.animationTime, a.phase, a.speed, a.alert, a.feeding, a.strike, a.swim);
-    a.shadow.material.opacity = (1 - smoothstep(a.hop, 0, 0.15)) * 0.75 * (1-a.swim);
+    stage.groundShadow(a, (1 - smoothstep(a.hop, 0, 0.15)) * 0.75 * (1-a.swim));
     focus(a);
   }
   function spawn([kind, id, x, z, yaw, scale, dx, dz, zone='camp']) {
-    const creature = makeAnimal(kind);
-    const { root, rig } = creature;
     const traits = species[kind],
       seed = animals.length + 1;
-    root.name = traits.name + ' · ' + id;
-    root.visible = false;
-    renderGroup.add(root);
-    const shadow = base.clone();
-    shadow.material = base.material.clone();
-    shadow.position.y = 0.006;
-    shadow.scale.set(traits.depth * 1.76, 1, traits.width * 1.82);
-    shadow.name = '动物接地阴影';
-    shadow.raycast = () => {};
-    root.add(shadow);
     const a = {
-      ...creature,
+      ...stage.spawn(kind, id, traits),
       id,
       kind,
       name: traits.name,
       traits,
       scale,
       seed,
-      shadow,
-      normal: rig.material,
       huntable: !!gameSpecies[kind], zone,
       home: V(x, 0, z),
       goal: V(),
@@ -247,7 +200,6 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
       dx,
       dz,
       startAngle: yaw,
-      position: root.position,
       rand: seeded(57583 + seed * 569),
     };
     animals.push(a);
@@ -284,7 +236,7 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
     settled=true;
     for(const row of populateRange(terrain,seeded(81463)))spawn(row);
   }
-  scene.add(renderGroup);
+  stage.attach();
   const edgeDetail = fieldDetail(scene, terrain, meadow.x, meadow.z);
   function preparePlants(){
     plantMeadow();
@@ -298,8 +250,8 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
     if(!planted&&(view.isOrthographicCamera||near(eye,meadow.x,meadow.z)<386))plantMeadow();
     if(!pondTick){
       view.updateMatrixWorld();
-      frustum.setFromProjectionMatrix(clip.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse));
-      if(frustum.intersectsSphere(pondBounds))pondSurface();
+      visibility.update(view);
+      if(visibility.intersects(pondCenter,42))pondSurface();
     }
   }
   scene.userData.prepareField=prepareField;
@@ -523,15 +475,10 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
       a.root.visible = distance < range * range && a.alive;
       if (!a.root.visible) continue;
       if (a.fadeIn > clock) {
-        a.rig.material = a.fade;
-        const alpha = smoothstep(clock, a.fadeIn - 0.54, a.fadeIn);
-        a.fade.opacity = alpha;
-        a.shadow.material.opacity = 0.74 * alpha;
-        a.rig.castShadow = alpha > 0.54;
+        stage.fadeIn(a, smoothstep(clock, a.fadeIn - 0.54, a.fadeIn));
         continue;
       }
-      a.rig.material = a.normal;
-      a.rig.castShadow = distance < 46 * 46;
+      stage.display(a, distance < 46 * 46);
       if (distance > 43 * 43 && a.huntable && camera.fov > 19 && !a.hunt?.prey && clock>=a.fleeUntil) {
         a.elapsed += dt;
         if (a.elapsed < (distance>100*100?.18:.081)) continue;
@@ -569,8 +516,7 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
       )
         continue;
       caster.far = relative + 0.0001;
-      a.root.updateMatrixWorld(true);
-      const impact = caster.intersectObject(a.rig, false)[0];
+      const impact = stage.impact(a);
       if (!impact) continue;
       const d = (impact.distance * length) / relative;
       if (result && result.distance <= d) continue;
@@ -609,11 +555,6 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
     if (!a?.alive || !point) return { hit: false, score };
     const data = { id, name: a.name, point: point.clone(), score, protected: !a.huntable };
     if (!a.huntable) return { ...data, hit: false };
-    if (!a.fade) {
-      a.fade = a.normal.clone();
-      a.fade.transparent = true;
-      a.fade.depthWrite = false;
-    }
     a.alive = false;
     a.root.visible = false;
     a.reappear = clock + 21 + a.rand() * 3.5;
@@ -635,12 +576,7 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
     down(a,a.point,V(cos(attacker.angle),0,-sin(attacker.angle)),true);
   }
   function down(a,point,direction,natural) {
-    const object=cloneRig(a.rig),id=a.id;
-    object.position.copy(a.position);
-    object.scale.copy(a.root.scale);
-    object.quaternion.copy(a.root.quaternion);
-    object.material = a.normal;
-    object.castShadow = true;
+    const object=stage.clone(a),id=a.id;
     const half=a.traits.half.map(x=>x*a.scale);
     const velocity = V(cos(a.angle) * a.speed, 0, -sin(a.angle) * a.speed);
     harvest.drop({
@@ -714,7 +650,7 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
           visible: a.root.visible,
           moving: a.speed > 0.025,
           alert: a.alert > 0.6,
-          species:a.kind,home:a.home.toArray(),swim:a.swim,triangles:a.rig.geometry.index.count/3,
+          species:a.kind,home:a.home.toArray(),swim:a.swim,triangles:stage.triangles(a),
         }))},
       };
     },

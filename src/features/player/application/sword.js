@@ -1,6 +1,7 @@
+import { clamp, lerp, smoothstep } from '../../../engine/core/scalars.js';
+import { vec3 } from '../../../engine/spatial/coordinates.js';
 import {flightInput} from '../input/flight-input.js';
 import {flightPanel} from '../ui/flight-panel.js';
-import * as T from 'three';
 import {forge} from '../rendering/jian.js';
 import {climate} from '../../../world/weather/application/weather.js';
 import {propulsion,flightSpec} from '../domain/flight-dynamics.js';
@@ -9,9 +10,8 @@ import {isBrook} from '../../../world/terrain/application/valley.js';
 import {isLake,inCreek,waterHeight} from '../../../world/water/domain/watershed.js';
 import {datum} from '../../../world/terrain/application/relief.js';
 import {LOCAL_CEILING} from '../../sky/domain/sky-boundaries.js';
-const {clamp,lerp,smoothstep}=T.MathUtils;
 const {sin,cos,hypot,PI}=Math;
-const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
+const V=(x=0,y=0,z=0)=>vec3(x,y,z);
 const damp=(x,y,rate,dt)=>x+(y-x)*(1-Math.exp(-rate*dt));
 const turnTo=(a,b,k,dt)=>a+Math.atan2(sin(b-a),cos(b-a))*(1-Math.exp(-dt*k));
 // Height of each roof along the line of travel, separate from the walkable floor.

@@ -1,13 +1,15 @@
-import * as T from 'three';
+import { clamp } from '../../../engine/core/scalars.js';
+import { vec3 } from '../../../engine/spatial/coordinates.js';
+import { surfaceProbe } from '../../../engine/rendering/scene-queries.js';
+import {makeShot} from '../rendering/training-shot.js';
 import { makeRival } from '../rendering/arena-actors.js';
-import { contactSurface } from '../domain/arena-contact.js';
+import { createHitQuery } from '../rendering/arena-contact.js';
 import { arenaSite, coverDepth, inCover, openPath, atField } from './arena-field.js';
 import { sweepSphere } from '../../hunting/domain/bird-flight.js';
 import { crowdRoutes, neighbours } from './arena-routes.js';
 
 const { sin, cos, abs, min, max, hypot, atan2, PI } = Math;
-const { clamp, smoothstep } = T.MathUtils;
-const V = (...a) => new T.Vector3(...a);
+const V = vec3;
 const { x: X, z: Z } = arenaSite;
 const spots = [
   [0, -1.6],
@@ -107,29 +109,6 @@ function paths() {
     return next;
   };
 }
-function makeShot(scene) {
-  const root = new T.Group();
-  root.name = '演武场 · 训练弹';
-  const white = new T.MeshBasicMaterial({ color: 0xfff5ac, toneMapped: false });
-  const glow = new T.MeshBasicMaterial({
-    color: 0xff802b,
-    toneMapped: false,
-    transparent: true,
-    opacity: 0.72,
-    depthWrite: false,
-    blending: T.AdditiveBlending,
-  });
-  const streak = new T.Mesh(
-    new T.CylinderGeometry(0.019, 0.002, 1.35, 6).rotateX(PI / 2).translate(0, 0, -0.66),
-    glow,
-  );
-  const centre = new T.Mesh(new T.SphereGeometry(0.029, 7, 5), white);
-  root.add(streak, centre);
-  scene.add(root);
-  root.visible = false;
-  return { root, prev: V(), dir: V(), age: 0 };
-}
-
 export function opponents({ scene, terrain, walker, camera, onDamage, onHit, onFire }) {
   const roster = [],
     pool = [],
@@ -423,12 +402,12 @@ export function opponents({ scene, terrain, walker, camera, onDamage, onHit, onF
       }
     lastCentre.copy(aim);
   }
-  const exact = new T.Raycaster(),
+  const exact = surfaceProbe(),
     queryDir = V(),
     endpoint = V(),
     initialPoint = V(),
     relative = V(),
-    hits = [];
+    queryHits = createHitQuery(exact);
   // The chest of a posed opponent can be behind its forward arm or rifle.
   // Resolve those surfaces with the animated meshes in the frame of the model.
   function gearContact(a, origin, direction, distance, start, end) {
@@ -450,14 +429,7 @@ export function opponents({ scene, terrain, walker, camera, onDamage, onHit, onF
       initialPoint.distanceToSquared(chest) > (length + 1.53) ** 2
     )
       return Infinity;
-    a.model.root.updateMatrixWorld(true);
-    hits.length = 0;
-    a.model.root.traverseVisible((m) => {
-      if (!m.isMesh || m.material?.transparent) return;
-      const surface = contactSurface(m);
-      if (surface.isSkinnedMesh) surface.skeleton.update();
-      surface.raycast(exact, hits);
-    });
+    const hits = queryHits(a.model.root);
     let first = Infinity;
     for (const hit of hits) first = min(first, (hit.distance * distance) / length);
     return first;

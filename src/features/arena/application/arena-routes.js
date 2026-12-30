@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { vec3 } from '../../../engine/spatial/coordinates.js';
 import { arenaSite, inCover, openPath } from './arena-field.js';
 
 const {x:X,z:Z}=arenaSite;
@@ -12,7 +12,7 @@ export function crowdRoutes(){
   const key=(i,j)=>(i+w+1)+(j+h+1)*stride;
   const grid=Array(len),all=[];
   for(let i=-w;i<=w;i++)for(let j=-h;j<=h;j++){
-    const p=new Vector3(X+d*i,0,Z+d*j);
+    const p=vec3(X+d*i,0,Z+d*j);
     if(inCover(p.x,p.z,.51))continue;
     const id=key(i,j);
     p.id=id;p.links=[];p.steps=-1;
@@ -23,7 +23,7 @@ export function crowdRoutes(){
       k.links.push(p);p.links.push(k);
     }
   }
-  const origin=new Vector3(X,0,Z+arenaSite.spawn);
+  const origin=vec3(X,0,Z+arenaSite.spawn);
   function nearest(p){
     const u=Math.round((p.x-X)/d),v=Math.round((p.z-Z)/d);
     let best,score=Infinity;

@@ -1,3 +1,4 @@
+import {spatialChecks} from './spatial.browser.js';
 import {framePathChecks} from './frame-path.browser.js';
 import {portChecks} from './ports.browser.js';
 import {technicalChecks} from './technical-layers.browser.js';
@@ -57,6 +58,7 @@ const cases = {
   ...framePathChecks(equal),
   ...portChecks(equal),
   ...technicalChecks(equal),
+  ...spatialChecks(equal),
   ...worldChecks(equal),
   '未注册和受限入口不改动现场'({host,village,log}) {
     equal(host.enter('missing'),false);

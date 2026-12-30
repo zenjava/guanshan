@@ -4,7 +4,7 @@ import {createCourtPresence} from '../src/features/basketball/application/court-
 import {courtToWorld} from '../src/features/basketball/domain/court-layout.js';
 import {makeHud} from '../src/features/equipment/ui/equipment-hud.js';
 import {Body,Box,SAPBroadphase,Sphere,Vec3,World} from 'cannon-es';
-import {LeafBroadphase} from '../src/features/player/application/leaf-broadphase.js';
+import {configureLeafContacts,LeafBroadphase} from '../src/features/player/application/leaf-broadphase.js';
 import {createClimate} from '../src/world/weather/application/physics.js';
 import {navigationPanel} from '../src/features/atlas/ui/navigation-panel.js';
 import {createSpellDock} from '../src/features/skills/ui/spell-dock.js';
@@ -84,14 +84,36 @@ export function framePathChecks(equal){
       world.removeBody(leaf);equal(pairs(optimized),pairs(original));
       world.addBody(leaf);equal(pairs(optimized),pairs(original));
     },
+    '落叶稀疏接触缓存保持碰撞结果和连续接触事件'(){
+      function trajectory(sparse){
+        const world=new World({gravity:new Vec3(0,-9.81,0)});
+        if(sparse)configureLeafContacts(world);
+        const floor=new Body({shape:new Box(new Vec3(2,.2,2)),collisionFilterGroup:1,collisionFilterMask:2});
+        const leaf=new Body({position:new Vec3(0,.36,0),mass:.02,shape:new Sphere(.13),
+          collisionFilterGroup:2,collisionFilterMask:5});
+        world.addBody(floor);world.addBody(leaf);
+        const events=[], heights=[];
+        leaf.addEventListener('collide',()=>events.push(world.stepnumber));
+        for(let i=0;i<36;i++){
+          world.step(1/60);
+          heights.push(leaf.position.y);
+        }
+        equal(events.length>0,true);
+        return [events, heights];
+      }
+      equal(trajectory(true),trajectory(false));
+    },
     '晴天水膜跳过空场后仍能响应水滴、雨水、重置与风向变化'(){
       const climate=createClimate();
       climate.initialize(()=>0);
       const {field,state}=climate;
       field.resetWater();
+      const dryRevision=field.flowRevision;
       field.update(1/12);
+      equal(field.flowRevision,dryRevision);
       equal(field.balance.stored,0);
       field.ripple(.5,.5,.8);field.update(1/12);
+      equal(field.flowRevision>dryRevision,true);
       equal(field.moisture.some((v,i)=>i%4===2&&v>0),true);
       state.rainRate=20;field.update(1/12);
       equal(field.balance.stored>0,true);

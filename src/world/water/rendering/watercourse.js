@@ -1,3 +1,4 @@
+import {staticInstances} from '../../../engine/rendering/static-instances.js';
 import {recordPlant} from '../../../features/gallery/domain/catalogue.js';
 import * as T from 'three';
 import {box,origin,rod,flush,patch,tint} from '../../graphics/model.js';
@@ -164,8 +165,13 @@ function shoreline(scene,ground,rocks){
         const r=1+.12*cos(4.27*x+3*y)*sin(9*z-2.1*y)+.07*sin(6*z+4*y);
         a.setXYZ(i,x*r,.81*y*r+.15*x,z*r);
       }
+      geo.computeBoundingSphere();
+      for(const cell of staticInstances(data,geo,m,64)){
+        cell.name=name;cell.receiveShadow=true;group.add(cell);
+      }
+      return;
     }
-    if(data!==stones)animateMargin(m,geo,data,data===reeds);
+    animateMargin(m,geo,data,data===reeds);
     const mesh=new T.InstancedMesh(geo,m,data.length);
     data.forEach(([matrix,c],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,c)});
     mesh.name=name;mesh.receiveShadow=true;group.add(mesh);

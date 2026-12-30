@@ -1,12 +1,12 @@
+import { clamp } from '../../../engine/core/scalars.js';
+import { vec3 } from '../../../engine/spatial/coordinates.js';
 import {duelCue} from '../../../engine/resources/audio-events.js';
 import {formById} from '../../equipment/domain/forms.js';
-import {Vector3,MathUtils} from 'three';
 import {createSwordArts} from '../../skills/rendering/immortal-sword.js';
 import {makeProjectiles} from '../../equipment/rendering/equipment-projectiles.js';
 
 const {sin,cos,PI,min,max,hypot}=Math;
-const {clamp}=MathUtils;
-const V=()=>new Vector3();
+const V=()=>vec3();
 const skillNames=['横斩','七剑','天剑'];
 const damage={rifle:14,sniper:54,bow:39};
 const effect=(name,index)=>duelCue.emit({name,index});

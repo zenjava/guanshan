@@ -1,22 +1,22 @@
-import {Vector3,MathUtils} from 'three';
+import { clamp } from '../../../engine/core/scalars.js';
+import { vec3 } from '../../../engine/spatial/coordinates.js';
 import {practiceRange} from './rides-range.js';
 import {createRideProjectiles} from './rides-projectiles.js';
 
 const reload={tank:1.45,qi:.89,ground:1.65,air:1.35};
 const names={tank:'开炮',qi:'元气炮',ground:'空对地',air:'空对空'};
 const {sin,cos,atan2,hypot}=Math;
-const {clamp}=MathUtils;
 
 // Each session owns its targets and in-flight effects. No shot can finish
 // in a different activity, and training targets never enter the village AI.
 export function createArmament({scene,ground,camera,hunt,sound,lens,ui}){
   const primary=practiceRange(scene,ground),plates=practiceRange(scene,ground,true),fx=createRideProjectiles(scene);
   let range=primary;
-  const projected=new Vector3(),muzzle=new Vector3(),local=new Vector3();
-  const direction=new Vector3(),aim=new Vector3(),source=new Vector3();
+  const projected=vec3(),muzzle=vec3(),local=vec3();
+  const direction=vec3(),aim=vec3(),source=vec3();
   const hud={};
   let ride,kind,hunting,pinned,mark,manual,clock=0,nextScan=0,ready=0,period=1;
-  const rail=new Vector3();
+  const rail=vec3();
   let lastLaunch=null,focusUntil=0;
   let fired=-1,hits=0,shots=0,lastTarget='',locked=null;
   function reset(){
@@ -196,7 +196,7 @@ export function createArmament({scene,ground,camera,hunt,sound,lens,ui}){
   }
   // Spell effects get their own anchor and counters. Their callback is
   // bound to one version of one target, even after K/T or leaving a ride.
-  const spellOrigin=new Vector3();
+  const spellOrigin=vec3();
   const spells={
     get carrier(){return ride?.state.position},
     get origin(){

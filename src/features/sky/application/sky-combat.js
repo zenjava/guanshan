@@ -1,10 +1,12 @@
+import { clamp, smoothstep } from '../../../engine/core/scalars.js';
+import { vec3 } from '../../../engine/spatial/coordinates.js';
+import { linearColor } from '../../../engine/rendering/scene-queries.js';
 import {duelCue} from '../../../engine/resources/audio-events.js';
-import * as T from 'three';
 import { BREEZE_PALM as palm, awardSkyBook, getSkySkill, currentSkySkill, skyRemaining, useSkySkill, spellPulses, spellFactor } from '../../skills/storage/sky-skills.js';
 import { createSkyEffects } from '../rendering/sky-combat-effects.js';
 
 const { sin, cos, atan2, hypot, min, max, PI } = Math;
-const V = (x = 0, z = 0) => new T.Vector3(x, 0, z);
+const V = (x = 0, z = 0) => vec3(x, 0, z);
 const centre = V(0, 2);
 const radius = 11.45;
 const distance = (a, b) => hypot(b.x - a.x, b.z - a.z);
@@ -369,7 +371,7 @@ export function createSkyCombat({ scene, camera, player, opponent, onEnd, castPa
     const zones = zonesFor(id, from, at, style.reach);
     enemyAction = {
       id, name, from, at, zones, melee, age: 0, windup, duration: windup / (melee ? 0.48 : 0.62),
-      progress: 0, color: new T.Color(rival.color), released: false, shown: false,
+      progress: 0, color: linearColor(rival.color), released: false, shown: false,
     };
     if (id === 'yang'||id==='huang') enemyAction.landing = constrain(zones[0].end.clone());
     opponent.heading = heading(foe, hero);
@@ -390,7 +392,7 @@ export function createSkyCombat({ scene, camera, player, opponent, onEnd, castPa
         return;
       }
       const wanted = wantsMelee ? style.reach * 0.63 : style.range;
-      const approach = T.MathUtils.clamp((d - wanted) / 1.35, -0.64, 1);
+      const approach = clamp((d - wanted) / 1.35, -0.64, 1);
       const strafe = (s.id === 'nezha' ? 0.78 : 0.34) * (attacks % 4 < 2 ? 1 : -1);
       const step = style.speed * dt;
       foe.x += (sin(angle) * approach + cos(angle) * strafe) * step;
@@ -412,7 +414,7 @@ export function createSkyCombat({ scene, camera, player, opponent, onEnd, castPa
       } else effects.spell(a.id, a.from, target, s.warningTime, [], a.zones);
     }
     if (a.landing && t > 0.51) {
-      foe.lerpVectors(a.from, a.landing, T.MathUtils.smoothstep(t, 0.51, 0.74));
+      foe.lerpVectors(a.from, a.landing, smoothstep(t, 0.51, 0.74));
     }
     if (!a.released && a.age >= a.windup) {
       a.released = true;

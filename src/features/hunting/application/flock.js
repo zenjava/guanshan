@@ -1,8 +1,8 @@
-import {Vector3} from 'three';
+import { vec3 } from '../../../engine/spatial/coordinates.js';
 import {glade,sweepSphere} from '../domain/bird-flight.js';
 import {fallenSwallow} from '../rendering/fallen-swallow.js';
 
-const V=(x,y,z)=>new Vector3(x,y,z);
+const V=(x,y,z)=>vec3(x,y,z);
 const {min,max}=Math;
 export function flockGame(swallows, create, makeHabitat) {
   let habitat, ground;

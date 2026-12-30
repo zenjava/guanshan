@@ -1,16 +1,16 @@
+import { clamp, smoothstep } from '../../../engine/core/scalars.js';
+import { vec3 } from '../../../engine/spatial/coordinates.js';
 import {dragonHud} from '../ui/dragon-hud.js';
 import {hasPointerLock,watchVisibility} from '../../../engine/platform/browser/input.js';
-import { Vector3, MathUtils } from 'three';
 import { arenaSite, atField, coverDepth, confineStep } from './arena-field.js';
 import { setArenaRider } from '../input/arena-look.js';
 import { createRideProjectiles } from '../../rides/application/rides-projectiles.js';
 
 const { x: X, z: Z } = arenaSite;
 const { sin, cos, max, min, hypot, atan2, exp } = Math;
-const { clamp, smoothstep } = MathUtils;
 const reach = 65, reload = .96, minHeight = 4.35, maxHeight = 18;
 const eyeHeight = 3.64, eyeForward = pitch => .88 + 3.88*smoothstep(pitch,.35,1);
-const vector = () => new Vector3();
+const vector = () => vec3();
 
 // The dragon is borrowed from the village. Its position in the driving
 // controller is never overwritten by the arena simulation.

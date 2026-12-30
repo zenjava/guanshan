@@ -1,5 +1,5 @@
+import { vec3 } from '../../../engine/spatial/coordinates.js';
 import {duelCue} from '../../../engine/resources/audio-events.js';
-import { Vector3 } from 'three';
 import { currentSkySkill, skyRemaining, useSkySkill, spellPulses, spellFactor } from '../storage/sky-skills.js';
 import { createRideHunt } from '../../rides/application/rides-hunt.js';
 import { outdoorEffects } from '../rendering/outdoor-skill-effects.js';
@@ -17,10 +17,10 @@ function sound(skill, name) {
 // their health. Only the hunting systems may create a carcass or credit food.
 export function createOutdoorSkills({ scene, camera, walker, wildlife, birds, terrain, notice }) {
   const art = outdoorEffects(scene, camera);
-  const active = [], direction = new Vector3(), offset = new Vector3();
+  const active = [], direction = vec3(), offset = vec3();
   let mode = '', hunt, blades, bladeStage, last = null, casts = 0, hits = 0, lastHit = '', shield = 0, shieldTime = 0;
 
-  function source(kind, provider, ward, stage, p = new Vector3()) {
+  function source(kind, provider, ward, stage, p = vec3()) {
     if (stage) {
       if (valid(stage.origin)) {
         p.copy(stage.origin);
@@ -65,7 +65,7 @@ export function createOutdoorSkills({ scene, camera, walker, wildlife, birds, te
     if (kind === 'range') return provider?.pick?.();
     if (kind === 'dragon') {
       // The ride's free-aim reticle is 40% from the top of the viewport.
-      const aim = new Vector3(0, .2, .5).unproject(camera).sub(camera.position).normalize();
+      const aim = vec3(0, .2, .5).unproject(camera).sub(camera.position).normalize();
       aim.multiplyScalar(58).add(camera.position).sub(origin).normalize();
       return { name:'自由演练', practice:true, point:origin.clone().addScaledVector(aim, reach(origin, aim, 30)) };
     }
@@ -199,7 +199,7 @@ export function createOutdoorSkills({ scene, camera, walker, wildlife, birds, te
     camera.updateMatrixWorld();
     const origin=source(kind,provider,false,stage);
     if(!valid(origin))return false;
-    const forward=camera.getWorldDirection(new Vector3());
+    const forward=camera.getWorldDirection(vec3());
     if(!stage?.origin&&stage){
       const front=Math.max(4.9,camera.near*1.42);
       origin.copy(camera.position).addScaledVector(forward,front);

@@ -1,4 +1,5 @@
-import * as T from 'three';
+import { vec3 } from '../../../engine/spatial/coordinates.js';
+import {createTackle} from '../rendering/tackle.js';
 import {waveAt,waterImpact,currentAt} from '../../../world/water/application/basin.js';
 import {G} from '../../../world/water/domain/mechanics.js';
 import {lake,pier} from '../../../world/water/domain/watershed.js';
@@ -9,28 +10,18 @@ const clamp=t=>min(1,max(0,t));
 const ease=t=>clamp(t)**2*(3-2*clamp(t));
 
 export function createAngler(scene,book,schools,sound){
-  const root=new T.Group(),bob=new T.Group(),catchDisplay=new T.Group();
-  root.name='青潭 · 浮漂与钓线';scene.add(root);root.add(bob,catchDisplay);
-  const linePts=new T.BufferAttribute(new Float32Array(3*25),3);
-  const line=new T.Line(new T.BufferGeometry(),new T.LineBasicMaterial({color:0xffefd1,transparent:true,opacity:.77}));
-  line.frustumCulled=false;line.geometry.setAttribute('position',linePts);root.add(line);
-  const stick=(a,b,color,y)=>{
-    const mesh=new T.Mesh(new T.CylinderGeometry(a,a,b,10),new T.MeshBasicMaterial({color}));
-    mesh.position.y=y;bob.add(mesh);
-  };
-  stick(.066,.187,0xf5e6c9,.056);stick(.061,.114,0xdb4333,.191);
-  stick(.019,.254,0x241d1b,.348);stick(.021,.138,0xfbc640,.47);
+  const tackle=createTackle(scene,schools);
   const surface={},flow={};
   let drift=0,driftSpeed=0;
   let previous='',lastTug=0,released=false;
-  const tip=new T.Vector3(),where=new T.Vector3(),forward=new T.Vector3(),side=new T.Vector3(),start=new T.Vector3();
+  const tip=vec3(),where=vec3(),forward=vec3(),side=vec3();
   let bait=0,band=0,target=null,fish=null,length=0,phase='ready',age=0,time=0,reel=0,tension=0,
     strike=0,wait=0,casts=0,miss='',bite=0,held=false,castYaw=0;
   const action={tilt:0,bend:0};
   function set(state){phase=state;age=0;held=false}
   function cancel(){
     drift=driftSpeed=0;
-    set('ready');fish=null;reel=tension=0;schools.showCatch(catchDisplay,null);
+    set('ready');fish=null;reel=tension=0;tackle.clear();
   }
   function track(id){
     cancel();
@@ -92,12 +83,12 @@ export function createAngler(scene,book,schools,sound){
     action.bend=phase==='reel'?tension*1.18:phase==='cast'?.28*sin(age*9):.09;
   }
   function draw(actor,yaw){
-    root.visible=true;
     const hooked=phase==='reel'||phase==='caught';
     const release=phase==='caught'?ease((age-1.54)/.86):0;
-    bob.visible=line.visible=phase!=='ready'&&phase!=='lost'&&release===0;
+    const visible=phase!=='ready'&&phase!=='lost'&&release===0;
     if(phase==='cast'){released=false;previous='cast'}
-    if(!bob.visible)return;
+    tackle.show(visible);
+    if(!visible)return;
     const h=castYaw;
     forward.set(sin(h),0,cos(h));side.set(cos(h),0,-sin(h));
     const pull=hooked?reel:0;
@@ -127,20 +118,9 @@ export function createAngler(scene,book,schools,sound){
       if(!released&&release>0&&where.y-.34<=lake.y){
         waterImpact(where.x,where.z,.68,-.061,.54);released=true;
       }
-      schools.showCatch(catchDisplay,release<1?fish:null,time);
-      catchDisplay.position.copy(where);
-      catchDisplay.position.y-=.34;
-      catchDisplay.rotation.y=yaw;
-      catchDisplay.scale.setScalar(min(1.58,max(.49,length)));
+      tackle.catchFish(release<1?fish:null,time,where,yaw,length);
     }
-    bob.position.copy(where);
-    bob.rotation.set(Math.atan(surface.dz),0,Math.atan(-surface.dx)+(phase==='bite'?.47:0));
-    for(let j=0;j<=24;j++){
-      const u=j/24;start.copy(tip).lerp(where,u);
-      start.y-=.54*u*(1-u)*(1-tension);
-      linePts.setXYZ(j,start.x,start.y,start.z);
-    }
-    linePts.needsUpdate=true;
+    tackle.draw(tip,where,surface,phase==='bite',tension);
   }
   function instruction(){
     switch(phase){
@@ -153,9 +133,8 @@ export function createAngler(scene,book,schools,sound){
       default:return target?'目标　'+target.name:'选好鱼饵和水层，按 F 抛竿';
     }
   }
-  root.visible=false;
   return {choose,track,press,step,draw,action,cancel,
-    hide(){cancel();root.visible=false},
+    hide(){cancel();tackle.hide()},
     get status(){
       return {phase,reel,tension,casts,held,bait,lure:lures[bait],band,layer:bands[band].name,target:target?.name,
         remaining:phase==='bite'?max(0,bite-age):0,caught:phase==='caught'?fish.name:null,

@@ -1,6 +1,6 @@
+import { vec3, spatialRay, bounds3 } from '../../../engine/spatial/coordinates.js';
 // Fictional airsoft field. The boxes below are shared by pathfinding, the
 // camera boom, projectiles, and the visible stonework and timber.
-import * as T from 'three';
 import { box, cut, ring, disk, rod, origin, quad, tint, flush } from '../../../world/graphics/model.js';
 import { arenas, mapFor } from '../domain/arena-layouts.js';
 import { buildCover, buildPlaza } from '../rendering/arena-buildings.js';
@@ -9,7 +9,7 @@ export const arenaSite = Object.freeze({ x: 424, z: -226, get wide(){return plan
   get spawn(){return plan.spawn},get plan(){return plan},get custom(){return level!==null}});
 const { x: X, z: Z } = arenaSite;
 const { abs, max, min, hypot, sin, cos, PI } = Math;
-const V = (...a) => new T.Vector3(...a);
+const V = vec3;
 const wall = (id, u, v, w, d, h, kind) => ({
   id,
   x: X + u,
@@ -59,7 +59,7 @@ export function inCover(x, z, r = 0.255) {
     if (x > p.left - r && x < p.right + r && z > p.near - r && z < p.far + r) return true;
   return false;
 }
-const ray = new T.Ray(),
+const ray = spatialRay(),
   contact = V();
 export function coverDepth(origin, dir, far) {
   if (!atField(origin.x, origin.z, far)) return far;
@@ -243,7 +243,7 @@ export function prepareField(terrain) {
   const y = (x, z) => terrain.ground(x, z);
   for (const [i, p] of obstacles.entries()) {
     p.y = y(p.x, p.z);
-    p.bound = new T.Box3(V(p.left, p.y - 0.4, p.near), V(p.right, p.y + p.h, p.far));
+    p.bound = bounds3(V(p.left, p.y - 0.4, p.near), V(p.right, p.y + p.h, p.far));
     barrier(p, i);
   }
   const frame = [
@@ -310,7 +310,7 @@ export function fieldSelector(scene,terrain){
     const walls=next.blocks.map(({kind,u,v,w,d,h},i)=>{
       const p=wall(next.id+'-'+i,u,v,w,d,h,kind);
       p.y=y;
-      p.bound=new T.Box3(V(p.left,y-.3,p.near),V(p.right,y+h,p.far));
+      p.bound=bounds3(V(p.left,y-.3,p.near),V(p.right,y+h,p.far));
       for(let a=Math.floor((p.left-1.1)/5);a<=Math.floor((p.right+1.1)/5);a++)
         for(let b=Math.floor((p.near-1.1)/5);b<=Math.floor((p.far+1.1)/5);b++){
           const key=a*65536+b;
@@ -324,7 +324,7 @@ export function fieldSelector(scene,terrain){
     if(next.id==='wharf')for(const v of [-16,16]){
       // Only raised gantries, never a wall across the walkable opening.
       walls.push({left:X-32,right:X+32,near:Z+v-1.14,far:Z+v+1.14,overhead:true,
-        bound:new T.Box3(V(X-32,y+8.1,Z+v-1.14),V(X+32,y+9.01,Z+v+1.14))});
+        bound:bounds3(V(X-32,y+8.1,Z+v-1.14),V(X+32,y+9.01,Z+v+1.14))});
     }
     origin();flush();
     const meshes=scene.children.slice(start);

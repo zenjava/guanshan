@@ -1,13 +1,13 @@
 import * as C from 'cannon-es';
 import {leafInstances} from '../rendering/leaf-instances.js';
-import {LeafBroadphase} from './leaf-broadphase.js';
+import {configureLeafContacts} from './leaf-broadphase.js';
 import {climate} from '../../../world/weather/application/weather.js';
 
 // World coordinates are metres and y is up. The leaf masses are a visual calibration,
 // since species-specific dry mass and local wind measurements aren't available.
 export function createRigidWorld({scene,ground,stairPoint,walker}){
  const world=new C.World({gravity:new C.Vec3(0,-9.81,0),allowSleep:true});
- world.broadphase=new LeafBroadphase(world);world.broadphase.axisIndex=0;
+ configureLeafContacts(world);
  world.solver.iterations=6;
  world.defaultContactMaterial.friction=.71;
  world.defaultContactMaterial.restitution=.038;

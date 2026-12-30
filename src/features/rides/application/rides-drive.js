@@ -1,4 +1,5 @@
-import { Vector3, MathUtils } from 'three';
+import { clamp, lerp, smoothstep } from '../../../engine/core/scalars.js';
+import { vec3 } from '../../../engine/spatial/coordinates.js';
 import { isBrook } from '../../../world/terrain/application/valley.js';
 import {isLake,inCreek,waterHeight} from '../../../world/water/domain/watershed.js';
 import { roadOccupied } from '../../../world/terrain/rendering/village-roads.js';
@@ -6,7 +7,6 @@ import {jetDrive,jetSpawn,jetSpec} from './ride-jet-drive.js';
 import {LOCAL_CEILING} from '../../sky/domain/sky-boundaries.js';
 
 const {sin,cos,hypot,atan2,abs,max,min,sqrt}=Math;
-const {clamp,lerp,smoothstep}=MathUtils;
 const approach=(v,target,step)=>v+clamp(target-v,-step,step);
 const relax=(v,target,rate,dt)=>lerp(v,target,1-Math.exp(-rate*dt));
 
@@ -172,8 +172,8 @@ export function rideGround(terrain,walker){
 export function rideDrive(id,ground,spawn){
   if(id==='jet')return jetDrive(ground,spawn);
   const s=rideTypes[id],dragon=id==='dragon',bike=id==='motorcycle',horse=id==='horse';
-  const position=new Vector3(spawn.x,spawn.y,spawn.z);
-  const velocity=new Vector3();
+  const position=vec3(spawn.x,spawn.y,spawn.z);
+  const velocity=vec3();
   let plane=probe(),test=probe();
   ground.room(s,position.x,position.z,spawn.heading,plane);
   const state={id,position,velocity,heading:spawn.heading,pitch:plane.pitch,roll:plane.roll,

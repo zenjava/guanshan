@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { vec3 } from '../../../engine/spatial/coordinates.js';
 import { huntingSpot } from '../../hunting/application/wildlife.js';
 import { rideGround, rideTypes } from './rides-drive.js';
 
@@ -7,8 +7,8 @@ import { rideGround, rideTypes } from './rides-drive.js';
 // hunting systems. No village pets or ornamental birds are included.
 export function createRideHunt({ wildlife, birds, terrain, camera, walker }) {
   const ground = rideGround(terrain, walker);
-  const muzzle = new Vector3(), projected = new Vector3(), ray = new Vector3();
-  const mark = { point: new Vector3() };
+  const muzzle = vec3(), projected = vec3(), ray = vec3();
+  const mark = { point: vec3() };
   let best = Infinity, last = null, visit = 0;
 
   function enter() {
@@ -20,7 +20,7 @@ export function createRideHunt({ wildlife, birds, terrain, camera, walker }) {
     last = null;
     const animal = wildlife.prepareHunt();
     const swallow = birds.prepare();
-    const point = animal || swallow || new Vector3(spawn.x, spawn.y + 1, spawn.z - 16);
+    const point = animal || swallow || vec3(spawn.x, spawn.y + 1, spawn.z - 16);
     const heading = Math.atan2(point.x - spawn.x, point.z - spawn.z);
     if (ground.room(rideTypes.dragon, spawn.x, spawn.z, heading)) spawn.heading = heading;
     return { ...spawn, point };
