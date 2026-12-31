@@ -39,8 +39,8 @@ function rootMap({plot,trees}) {
 
 function petalMap(cherry) {
   const ctx=canvas(512),r=randomStream(10677);
-  const colours=cherry?['#ffe9ea','#ffe8e6','#f6cdd6','#f3e6dd']:['#f3949f','#ffbfcb','#e3657e','#ffdbcd'];
-  for(let i=0;i<810;i++){
+  const colours=cherry?['#ffe9ea','#ffe8e6','#f6cdd6','#f3e6dd']:['#d49b96','#eeb6b7','#ae6977','#e7c6ae'];
+  for(let i=0;i<(cherry?810:390);i++){
     ctx.save();ctx.translate(r(0,512),r(0,512));ctx.rotate(r(0,tau));ctx.scale(r(.48,1.07),r(.44,1.15));
     ctx.fillStyle=colours[i%4];ctx.beginPath();ctx.moveTo(0,4);
     ctx.bezierCurveTo(-7,-1,-3,-6,0,-4);ctx.bezierCurveTo(4,-6,5,1,0,4);ctx.fill();ctx.restore();
@@ -126,8 +126,11 @@ function carpet(scene,terrain,garden,air) {
       vec3 path=mix(dirt,mix(paving,vec3(.26,.246,.235),.29),laneBounds.w);
       float compost=smoothstep(.41,.83,1.-gardenOcclusion+.53*breakUp+.64*grit.r);
       vec3 carpet=mix(mix(sod,litter,.87*compost),path,track);
-      vec4 fall=texture2D(uSpringPetals,gardenP*.49);
-      float drifts=.31+.54*(1.-smoothstep(.0,.88,abs(verge)))+.6*wash;
+      vec4 fall=texture2D(uSpringPetals,gardenP*mix(.67,.49,laneBounds.w));
+      float driftEdge=1.-smoothstep(.0,.88,abs(verge));
+      float litterPockets=smoothstep(.28,.65,.55*breakUp+.45*wash);
+      float peachDrifts=(.11+.77*litterPockets+.5*(1.-gardenOcclusion))*(.44+.56*driftEdge+.56*(1.-track));
+      float drifts=mix(peachDrifts,.31+.54*driftEdge+.6*wash,laneBounds.w);
       carpet=mix(carpet,fall.rgb,clamp(fall.a*drifts,0.,1.));
       gardenOcclusion*=mix(1.,canopy,.79*smoothstep(14.,46.,away));
       diffuseColor.rgb=carpet*gardenOcclusion*(1.-.27*uWet);`)

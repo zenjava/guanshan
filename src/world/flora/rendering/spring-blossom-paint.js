@@ -1,7 +1,6 @@
 import * as T from 'three';
 import {tiles} from '../../graphics/surfaces.js';
 import {randomStream} from '../domain/spring-blossom-plots.js';
-import {peachSprayMap} from './spring-peach-sprays.js';
 
 function sheet(size) {
   const canvas=document.createElement('canvas');
@@ -57,8 +56,7 @@ function cherryCorolla(r) {
 
 // The atlas contains growing branches, never a silhouette of an entire tree.
 // Rows are distinct spray scales. Forks become finer with viewing distance.
-export function flowerMap(cherry) {
-  if(!cherry)return peachSprayMap();
+export function flowerMap() {
   const r=randomStream(7972);
   const stamps=Array.from({length:10},()=>cherryCorolla(r));
   const S=384, c=sheet(3*S);

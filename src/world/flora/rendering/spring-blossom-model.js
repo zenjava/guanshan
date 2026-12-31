@@ -7,6 +7,7 @@ import {barkMap,flowerMap} from './spring-blossom-paint.js';
 import {peachPetalMap,peachPetalShader} from './spring-peach-flower.js';
 import {peachShootAtlas} from './spring-peach-branch.js';
 import {peachTree} from './spring-peach-tree.js';
+import {distantPeachMap} from './spring-peach-distance.js';
 import {cherryUV} from './spring-cherry-branch.js';
 import {leafCoverage,leafRelief} from './plant-optics.js';
 
@@ -317,7 +318,7 @@ function movingMaterial(air,kind,map,height,observer,cherry){
       if(observer)shader.vertexShader='uniform vec3 peachEye;\n'+shader.vertexShader.replace(
         'float weight=smoothstep(.08,1.,position.y/treeHeight);',
         'float weight=smoothstep(.08,1.,position.y/treeHeight)*mix(.073,1.,smoothstep(.22,.78,distance(wp,peachEye)));');
-      shader.fragmentShader='varying float springFade;\n'+shader.fragmentShader.replace(
+      if(cherry)shader.fragmentShader='varying float springFade;\n'+shader.fragmentShader.replace(
         '#include <alphatest_fragment>',`#include <alphatest_fragment>
           if(springFade<.9999){
             float pixel=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
@@ -363,7 +364,7 @@ function movingMaterial(air,kind,map,height,observer,cherry){
             diffuseColor.rgb*=mix(1.,.923,farBough);`);
         leafCoverage(shader);
       }
-      if(!cherry&&kind===2)peachPetalShader(shader);
+      if(!cherry&&!bark&&!spray)peachPetalShader(shader);
       if(cherry&&kind===2){
         // A pale wash of vascular pigment with only a few microns of
         // relief. Mipmaps filter the fine branches as the eye pulls back.
@@ -380,6 +381,10 @@ function movingMaterial(air,kind,map,height,observer,cherry){
   return {mat,depth};
 }
 export function treeMaterials(air,cherry,observer){
-  const maps=[barkMap(cherry),flowerMap(cherry),cherry?peachPetalMap():peachShootAtlas(peachPetalMap())];
-  return maps.map((map,kind)=>movingMaterial(air,kind,map,cherry?6.1:4.21,observer,cherry));
+  const petals=cherry?peachPetalMap():peachShootAtlas(peachPetalMap());
+  const height=cherry?6.1:4.21;
+  const bark=movingMaterial(air,0,barkMap(cherry),height,observer,cherry);
+  const blossoms=movingMaterial(air,2,petals,height,observer,cherry);
+  if(cherry)return {parts:[bark,movingMaterial(air,1,flowerMap(),height,observer,cherry),blossoms]};
+  return {parts:[bark,blossoms,blossoms],farCanopy:movingMaterial(air,1,distantPeachMap(),height,observer,cherry)};
 }

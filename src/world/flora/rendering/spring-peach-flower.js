@@ -226,6 +226,43 @@ function stamens(f,phase,r,opening,macro,light){
   }
 }
 
+// The near silhouette keeps five cupped petals. As the flower approaches
+// pixel size, keep its throat and rim with fewer vertices.
+function canopyFlower(f,r,phase,opening,middle){
+  const sheet=r()<.3?1:r()<.35?2:0;
+  const tint=pigment(0xfff6f7,r(.86,1.08));
+  if(middle){
+    const [u,w]=petalUV(sheet,.28,0);
+    const centre=f.put(v(0,0,.23),tint,u,w);
+    const [rimU,rimV]=petalUV(sheet,.79,0);
+    const sides=10;
+    const reach=.83+.19*opening;
+    for(let i=0;i<sides;i++){
+      const outer=i%2===0;
+      const radius=reach*(outer?r(.91,1.1):r(.59,.69));
+      f.put(radial(phase+i*tau/sides,radius,outer?.39+.42*(1-opening):.33),tint,rimU,rimV);
+    }
+    for(let i=0;i<sides;i++)f.tri(centre,centre+1+i,centre+1+(i+1)%sides);
+    return;
+  }
+  for(let i=0;i<5;i++){
+    const angle=phase+i*tau/5+r(-.09,.09);
+    const reach=(.52+.48*opening)*r(.86,1.03),rise=.41+.56*(1-opening)+r(-.07,.08);
+    const width=r(.28,.41);
+    const put=(t,x,z,side)=>f.put(radial(angle,t*reach,z,side),tint,...petalUV(sheet,t,x));
+    const root=put(.12,0,.20,0);
+    const left=put(.53,-.78,rise+.04,-width);
+    const leftRim=put(.81,-.59,rise+.06,-width*.74);
+    const tip=put(1,0,rise+.01,.028);
+    const rightRim=put(.85,.58,rise-.012,width*.77);
+    const right=put(.59,.78,rise-.035,width);
+    const fold=put(.65,0,rise-.11,0);
+    f.tri(root,left,fold);f.tri(left,leftRim,fold);f.tri(leftRim,tip,fold);
+    f.tri(tip,rightRim,fold);f.tri(rightRim,right,fold);f.tri(right,root,fold);
+  }
+  f.body([[0,.065,0x78503c],[.22,.15,0xa93c51]],4,phase);
+}
+
 export function peachFlower(buf,base,axis,radius,r,options={}){
   // Spend one draw from the branch generator regardless of level. Changing
   // petal tessellation cannot change where the next flower grows.
@@ -233,6 +270,10 @@ export function peachFlower(buf,base,axis,radius,r,options={}){
   const macro=options.detail==='macro',atlas=options.detail==='atlas',light=!macro&&!atlas&&options.detail!=='near';
   const opening=T.MathUtils.clamp(options.opening??rand(.68,1),.38,1);
   const f=frame(buf,base,axis,radius),phase=rand(0,tau);
+  if(options.detail==='canopy'||options.detail==='middle'){
+    canopyFlower(f,rand,phase,opening,options.detail==='middle');
+    return;
+  }
   calyx(f,phase,macro,light);
   corolla(f,rand,phase,opening,macro,light,atlas);
   stamens(f,phase,rand,opening,macro,light);
@@ -245,6 +286,10 @@ export function peachBud(buf,base,axis,radius,r,options={}){
   const f=frame(buf,base,axis,radius),macro=options.detail==='macro';
   const atlas=options.detail==='atlas',near=options.detail==='near';
   const opened=T.MathUtils.clamp(options.opening??rand(.11,.58),0,1);
+  if(options.detail==='canopy'||options.detail==='middle'){
+    f.body([[0,.24,0x674334],[.65,.86,0x9b3c4c],[2,.018,0xe6a4ac]],3,phase);
+    return;
+  }
   // All five scales clasp the SAME silhouette as the wrapped petals. This
   // keeps the red scales outside even as the pink throat starts to swell.
   const height=1.945+.266*opened;

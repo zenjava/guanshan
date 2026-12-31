@@ -6,6 +6,7 @@ import {orchards,randomStream} from '../domain/spring-blossom-plots.js';
 import {planGarden} from './spring-blossom-path.js';
 import {treeModel,treeMaterials,blossomBuffer} from './spring-blossom-model.js';
 import {blossomPortrait} from './spring-peach-branch.js';
+import {peachPortraitJoint} from './spring-peach-tree.js';
 import {cherrySpecimen} from './spring-cherry-branch.js';
 import {gardenFloor} from './spring-blossom-floor.js';
 
@@ -25,11 +26,12 @@ function treeBatches(scene,air,garden,compact,observer){
     const meshes=parts.map((g,i)=>{
       const kind=first+i;
       g.setAttribute('springMix',mix);
-      const {mat,depth}=materials[kind];
+      const {mat,depth}=(level===2&&kind===1?materials.farCanopy:null)??materials.parts[kind];
       const mesh=new T.InstancedMesh(g,mat,count);
       mesh.name=plot.name+' · '+['枝干','花枝','花蕊与新叶'][kind]+' '+variant+'/'+level;
       mesh.customDepthMaterial=depth;mesh.matrixAutoUpdate=false;
-      mesh.castShadow=level<2&&kind!==2;mesh.receiveShadow=level<2;
+      mesh.castShadow=kind===0&&level<2||kind===1&&(cherry?level<2:level===0);
+      mesh.receiveShadow=level<2;
       mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
       mesh.count=0;mesh.visible=false;
       scene.add(mesh);return mesh;
@@ -51,7 +53,6 @@ function treeBatches(scene,air,garden,compact,observer){
     if(joint)origins[variant]=joint;
     const group=batch(parts,count,variant,level);
     if(lowSpurs){
-      origins[variant]=lowSpurs.joint;
       group.buds=lowSpurs.buds;
       group.regular=batch([lowSpurs.regular],count,variant,level,2);
       group.fine=batch([lowSpurs.fine],count,variant,level,2);
@@ -65,8 +66,12 @@ function treeBatches(scene,air,garden,compact,observer){
     matrix:!cherry&&!t.avenue?t.matrix.clone():t.matrix}));
   function macro(){
     if(anchors){
-      for(let variant=0;variant<3;variant++)levelFor(variant,0);
-      portrait=blossomPortrait(scene,{...garden,trees:anchors},origins,materials[2],blossomBuffer,cherry?cherrySpecimen:undefined);
+      materials??=treeMaterials(air,cherry,observer);
+      for(let variant=0;variant<3;variant++){
+        if(cherry)levelFor(variant,0);
+        else origins[variant]=peachPortraitJoint(variant);
+      }
+      portrait=blossomPortrait(scene,{...garden,trees:anchors},origins,materials.parts[2],blossomBuffer,cherry?cherrySpecimen:undefined);
       anchors=null;
     }
     return portrait?.place||garden.place;
@@ -109,8 +114,8 @@ function treeBatches(scene,air,garden,compact,observer){
   const grove=new T.Box3();
   const pearl=new T.Color(.99,.97,.975);
   for(const t of trees){
-    // The peach sheet already carries a range of pink pigments. Keep the
-    // per-tree wash gentle enough to leave the cream petal margins intact.
+    // Petals already carry their own pigment. A gentle wash distinguishes
+    // trees without tinting their pale rims or young leaves deep pink.
     if(!cherry){
       t.tint.lerp(pearl,.54);
       if(!t.avenue){
@@ -152,10 +157,10 @@ function treeBatches(scene,air,garden,compact,observer){
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     const zoom=T.MathUtils.clamp(56/fov,.91,1.55);
-    const close=(compact?7.7:10.4)*zoom,mid=(compact?25:36)*zoom;
+    const close=(cherry?(compact?7.7:10.4):(compact?5.5:7.6))*zoom;
+    const mid=(cherry?(compact?25:36):(compact?18:24))*zoom;
     for(const b of buckets){b.n=0;b.dirty=false}
-    // Cover every padded crown and retain offscreen shadow casters when
-    // close. No range-based thinning or changes to per-tree LOD thresholds.
+    // Cover every padded crown, plus nearby offscreen shadow casters.
     const range=bound.center.distanceTo(eye);
     sphere.set(bound.center,bound.radius+.034*(range+bound.radius));
     if(range<=bound.radius+mid+6||frustum.intersectsSphere(sphere))for(const t of trees){
@@ -163,9 +168,14 @@ function treeBatches(scene,air,garden,compact,observer){
       const d=sphere.center.distanceTo(eye);
       sphere.radius=t.extent+.034*d;
       // Nearby trunks keep casting their shadows from immediately offscreen.
-      if(d>mid+6&&!frustum.intersectsSphere(sphere))continue;
+      if(d>(cherry?mid+6:close+4)&&!frustum.intersectsSphere(sphere))continue;
       const a=close+t.phase,b=mid+3*t.phase;
-      if(d<a-1)add(t,0,1);
+      if(!cherry){
+        // Peach LODs share the same shoots. Hysteresis prevents repeated
+        // switches when a camera moves along the edge of one tier.
+        t.level=d<a+(t.level===0?.85:0)?0:d<b+(t.level===2?-2:0)?1:2;
+        add(t,t.level,1);
+      }else if(d<a-1)add(t,0,1);
       else if(d<a+1){
         const f=(d-a+1)*.5;
         add(t,0,1-f);add(t,1,-(1-f));
