@@ -1,13 +1,8 @@
 import {vegetationDamage} from '../../../world/flora/application/vegetation-damage.js';
 import {createVehicleContact} from '../../people/application/vehicle-contact.js';
 import {bindKeyboard,watchFocus} from '../../../engine/platform/browser/input.js';
-import {createRideModel as motorcycle} from '../rendering/ride-motorcycle.js';
-import {createRideModel as horse} from '../rendering/ride-horse.js';
-import {createRideModel as dragon} from '../rendering/ride-dragon.js';
+import {rideModels,rideIds} from '../rendering/ride-models.js';
 import {isLake,lake} from '../../../world/water/domain/watershed.js';
-import {createRideModel as tank} from '../rendering/ride-tank.js';
-import {createRideModel as car} from '../rendering/ride-car.js';
-import {createRideModel as jet} from '../rendering/ride-jet.js';
 import {createJetField} from './ride-jet-drive.js';
 import {createRideHunt} from './rides-hunt.js';
 import {createArmament} from './rides-armament.js';
@@ -23,8 +18,7 @@ import {createJetWrecks} from '../rendering/ride-jet-wreck.js';
 import {createJetEgress,jetEgressDuration} from '../rendering/ride-jet-egress.js';
 import {jetEgressLanding} from './ride-jet-egress.js';
 
-const makers={motorcycle,horse,dragon,tank,car,jet};
-export const rideIds=Object.keys(makers);
+export {rideIds};
 const clamp=x=>Math.max(-1,Math.min(1,x));
 
 export function createRides({scene,camera,walker,terrain,canvas,air,notice,boost,onExit,audioWorld,wildlife,birds,people,arena,water}){
@@ -58,7 +52,7 @@ export function createRides({scene,camera,walker,terrain,canvas,air,notice,boost
   }
   function model(id){
     if(!cache.has(id)){
-      const obj=makers[id]();
+      const obj=rideModels[id]();
       obj.group.visible=false;
       cache.set(id,obj);
     }

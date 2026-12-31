@@ -69,8 +69,10 @@ export function createSnowCamera({camera,route,forest}){
     const steep=T.MathUtils.smoothstep(state.slope,.53,.86);
     tilt=mix(tilt,wide?.44+slope*.63:helmet?.055+slope*.68+.16*steep:ready?.044:.202+slope*.70+.11*steep,k(7.3));
     roll=mix(roll,ready||state.fallen?0:clamp(-state.lean*.068,-.059,.059),k(6.2));
-    height=mix(height,state.fallen?.45:helmet?1.63-.42*state.crouch:ready?.88:.84-.16*state.crouch,k(9.5));
-    const dist=wide?10.6+1.75*flow:ready?(aspect>2?6.6:5.65):4.55+flow*1.73+fast*.68;
+    height=mix(height,state.vehicle?state.vehicle.look+(helmet?.45:0):
+      state.fallen?.45:helmet?1.63-.42*state.crouch:ready?.88:.84-.16*state.crouch,k(9.5));
+    const dist=state.vehicle?state.vehicle.range*(wide?1.55:1):
+      wide?10.6+1.75*flow:ready?(aspect>2?6.6:5.65):4.55+flow*1.73+fast*.68;
     range=mix(range,dist*zoom*(compact?1.095:1),k(5));
     side=mix(side,ready&&!compact&&!helmet?1.03:0,k(4.2));
     const a=heading+yaw,b=clamp(tilt+pitch,-.26,1.30);

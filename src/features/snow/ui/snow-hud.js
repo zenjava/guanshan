@@ -1,5 +1,6 @@
 import {boardName,stations,altitudes,gates,sectionName,conditions,metres,displayTime} from '../application/snow-course.js';
 import {chuteProfile as chute} from '../domain/snow-route.js';
+import {rideTypes} from '../../rides/application/rides-drive.js';
 import {drawTrailMap} from './snow-map.js';
 import {snowStyle} from './snow-style.js';
 import {lookouts} from '../domain/snow-lookout.js';
@@ -47,6 +48,7 @@ export function createSnowHud({run,race,route,env,lift,act,state,training}){
  const opt=(act,text,graphic='')=>button(act,text,graphic+text,'sn-opt');
  const peakButton=button('warp-0','回峰顶',icon('mountain')+'回峰顶','sn-lighter sn-back');
  const keyActions=[['A D','转弯'],['W S','前压 / 控速'],['X','刹车'],['Shift','收身'],['空格','蓄力后松开起跳'],['R','回检查点']];
+ const vehicleActions=[['A D','横向调整'],['W S','加速 / 控速'],['X','刹车'],['Shift','加速'],['空格','提高飞行高度'],['R','回检查点']];
  root.innerHTML=`
  <div class="sn-field"></div>
  <div class="sn-shade"></div>
@@ -73,6 +75,10 @@ export function createSnowHud({run,race,route,env,lift,act,state,training}){
    <div class="sn-actions">
     <div class="sn-gear">
       ${opt('ski','双板',icon('ski',23))}${opt('snowboard','单板',icon('snowboard',23))}
+      <select id="sn-vehicle" aria-label="雪道载具">
+        <option value="">选择载具</option>
+        ${Object.entries(rideTypes).map(([id,{name}])=>`<option value="${id}">${name}</option>`).join('')}
+      </select>
     </div>
     ${button('start','开始滑降','开始滑降 '+icon('arrow',23),'sn-primary')}
     ${button('sprint',challenge,icon('speed',23)+challenge,'sn-enter-fast')}
@@ -189,6 +195,7 @@ export function createSnowHud({run,race,route,env,lift,act,state,training}){
  const kb=q('.sn-key-help'),trail=id('road'),outline=id('road-casing');
  const fastMark=q('.sn-fast-mark'),fastResult=q('.sn-fast-result'),standardResult=q('.sn-end-data');
  const restartLabels=root.querySelectorAll('[data-key="R"] span');
+ id('vehicle').onchange=e=>{act('vehicle',e.target.value);focus()};
  root.onclick=e=>{
    const b=e.target.closest('button[data-sn]');
    if(b&&!b.disabled){
@@ -217,12 +224,13 @@ export function createSnowHud({run,race,route,env,lift,act,state,training}){
  let lastUpdate=-10;
  function sync(){
    lastUpdate=-10;
-   const {phase,station,board,foot,plan,panel,assist,sprint=false}=run;
+   const {phase,station,board,vehicle,foot,plan,panel,assist,sprint=false}=run;
    const ready=phase==='ready',finish=phase==='finish',moving=phase==='slide'||phase==='braking';
    root.dataset.phase=phase;
    root.dataset.run=moving?'on':'off';
    root.dataset.sprint=sprint?'on':'off';
    root.dataset.station=station;
+   root.dataset.vehicle=vehicle;
    toggle(front,ready&&!run.lookout);toggle(ride,phase==='ride');toggle(summary,finish);
    toggle(q('.sn-views'),!!run.lookout);toggle(by('see-pines','.sn-map-panel'),ready);
    toggle(by('crystal-next'),run.lookout==='crystal');
@@ -230,6 +238,16 @@ export function createSnowHud({run,race,route,env,lift,act,state,training}){
    for(const key of Object.keys(lookouts))pressed(by('see-'+key,'.sn-views'),run.lookout===key);
    toggle(q('.sn-course'),moving);
    toggle(fastMark,false);
+   const poweredFlight=vehicle==='dragon'||vehicle==='jet';
+   for(const [key,label] of vehicle?vehicleActions:keyActions){
+     for(const row of root.querySelectorAll('[data-key="'+key+'"]')){
+       toggle(row,key!=='空格'||!vehicle||poweredFlight);
+       set(row.lastElementChild,label);
+     }
+   }
+   set(q('[data-control="tuck"]'),vehicle?'加速':'收身');
+   const jump=q('[data-control="jump"]');
+   toggle(jump,!vehicle||poweredFlight);set(jump,vehicle?'升高':'跳跃');
    for(const label of restartLabels)set(label,sprint?'重新挑战':'回检查点');
    const total=metres(4650,plan);
    id('progress').setAttribute('aria-label',sprint?challenge+'进度':'滑降进度');
@@ -241,20 +259,22 @@ export function createSnowHud({run,race,route,env,lift,act,state,training}){
      toggle(by('warp-0','.sn-prep'),sprint);
      toggle(by('board','.sn-prep'),station>0&&!sprint);
      set(by('board','.sn-prep').lastElementChild,station===2?'乘吊椅':'乘吊厢');
-     pressed(by('ski'),board==='ski');pressed(by('snowboard'),board==='snowboard');
-     toggle(by('foot'),board==='snowboard'&&station!==2);set(by('foot'),(foot===1?'左':'右')+'脚在前 ⇄');
+     pressed(by('ski'),!vehicle&&board==='ski');pressed(by('snowboard'),!vehicle&&board==='snowboard');
+     toggle(id('vehicle'),!sprint&&station<2);id('vehicle').value=vehicle;
+     toggle(by('foot'),!vehicle&&board==='snowboard'&&station!==2);set(by('foot'),(foot===1?'左':'右')+'脚在前 ⇄');
+     toggle(by('assist','.sn-prep'),!vehicle);
      set(by('assist','.sn-prep'),'弯道辅助 '+(assist?'开':'关'));pressed(by('assist','.sn-prep'),assist);
      toggle(q('.sn-prep-extra'),station!==2);
      toggle(id('keys'),!sprint);toggle(id('fast-tip'),sprint);toggle(id('fast-title'),sprint);
      const km=(Math.round((total-metres(state.s,plan))/10)/100).toFixed(2);
      set(id('start-line'),sprint?chuteInfo:station===2?'山谷站  →  林线中站':(station===1?'下半程练习':run.practice?'练习滑降':plan.black||plan.blue?'自选路线':'全程滑降')+'　'+km+' km　落差 '+elevation(altitudes[station]-altitudes[2])+' m');
-     set(id('best'),!sprint&&station===0&&run.best?'最佳 '+displayTime(run.best):'');
+     set(id('best'),!vehicle&&!sprint&&station===0&&run.best?'最佳 '+displayTime(run.best):'');
    }
    if(finish){
      toggle(by('board','.sn-summary'),!sprint);toggle(by('map','.sn-summary'),!sprint);
      toggle(by('warp-0','.sn-summary'),sprint);
      toggle(standardResult,!sprint);toggle(fastResult,sprint);
-     toggle(id('training'),!sprint);
+     toggle(id('training'),!sprint&&!vehicle);
      set(id('training'),'通过 '+training.cleared+' 道旗门　最佳连过 '+training.best+' 道　雪包腾空 '+training.air+' 次');
      if(sprint){
        const {peak,longest}=race.chute;
@@ -297,7 +317,8 @@ export function createSnowHud({run,race,route,env,lift,act,state,training}){
      id('splits').innerHTML=race.splits.map(v=>`<span>${sectionName(v.segment,plan)}　<b>${displayTime(v.seconds)}</b></span>`).join('');
    }else if(open){
      toggle(q('[data-key="E"]'),!sprint);
-     toggle(id('help'),!sprint);toggle(id('fast-help'),sprint);
+     toggle(id('help'),!sprint&&!vehicle);toggle(id('fast-help'),sprint);
+     toggle(by('assist','.sn-prefs'),!vehicle);
      const label=run.view==='high'?'高位视角':run.view==='helmet'?'第一人称':'跟随视角';
      setIcon(by('view','.sn-prefs'),'view',label);
      setIcon(by('mute','.sn-prefs'),run.muted?'mute':'sound',run.muted?'已静音':'声音开');
@@ -345,7 +366,7 @@ export function createSnowHud({run,race,route,env,lift,act,state,training}){
      const total=sprint?chute.length:metres(4650,plan);
      const travel=sprint?(active?chuteDistance(p.s):total):metres(p.s,plan);
      const inChute=plan.black&&state.s>=chute.start&&state.s<chute.end;
-     const tracking=sprint||inChute;
+     const tracking=!run.vehicle&&(sprint||inChute);
      toggle(fastMark,tracking);
      if(tracking){
        const {streak,longest}=race.chute;
@@ -354,10 +375,10 @@ export function createSnowHud({run,race,route,env,lift,act,state,training}){
        set(id('streak'),(!holding&&longest?'最长 ':'连续 ')+(holding?streak:longest).toFixed(2)+' 秒');
      }
      set(id('speed'),tracking?speedText(state.speed*3.6):Math.round(p.speed*3.6));set(id('slope'),'坡度 '+Math.round(p.slope*180/Math.PI)+'°');
-     set(id('state'),phase==='braking'?'减速区':p.fallen?'起身':!p.grounded?'腾空 '+p.airTime.toFixed(1)+' s':
+     set(id('state'),phase==='braking'?'减速区':run.vehicle?rideTypes[run.vehicle].name:p.fallen?'起身':!p.grounded?'腾空 '+p.airTime.toFixed(1)+' s':
        p.parked?'驻停 · 前推起步':p.brake>.35?'制动':p.tuck>.4?'收身':p.edge>.15?'右刃':p.edge<-.15?'左刃':boardName(p.board));
      set(id('time'),displayTime(race.time));
-     set(id('run-name'),(sprint?challenge:race.practice?'练习':'计时')+' · '+(run.assist?'弯道辅助':'自由滑行'));
+     set(id('run-name'),run.vehicle?'载具练习':(sprint?challenge:race.practice?'练习':'计时')+' · '+(run.assist?'弯道辅助':'自由滑行'));
      progress.style.transform='scaleX('+travel/total+')';
      id('progress').setAttribute('aria-valuenow',Math.round(travel));
      set(id('remain'),'距终点 '+Math.max(0,Math.round(total-travel))+' m');

@@ -41,6 +41,8 @@ body.skiing main,body.skiing #restore,body.skiing #jump-note{display:none!import
 #snow #sn-best:empty{display:none}
 #snow .sn-actions,#snow .sn-gear,#snow .sn-prefs{display:flex;justify-content:center;align-items:center;gap:12px}
 #snow .sn-gear{gap:2px;border-radius:36px;padding:5px}
+#snow #sn-vehicle{max-width:9em;min-height:40px;margin-inline:4px;padding:0 8px;border:0;border-radius:24px;
+ color:var(--ink);background:#f4f9fb;font:inherit;cursor:pointer}
 #snow .sn-opt{border-radius:30px;height:46px;padding:0 23px;font-size:16px}
 #snow .sn-opt svg{width:23px;height:23px}
 #snow .sn-opt[aria-pressed=true],#snow .sn-fork [aria-pressed=true]{background:#f4f9fb;color:var(--ink)}
@@ -201,6 +203,7 @@ body.skiing main,body.skiing #restore,body.skiing #jump-note{display:none!import
  #snow[data-sprint=on] .sn-intro{column-gap:12px}
  #snow .sn-actions{gap:8px;flex-wrap:wrap}
  #snow .sn-gear{padding:4px}
+ #snow #sn-vehicle{font-size:14px;min-height:39px}
  #snow .sn-opt{height:39px;font-size:14px;padding:0 14px}
  #snow .sn-primary,#snow .sn-lighter,#snow .sn-enter-fast{height:49px;font-size:15px;min-width:auto;padding:0 18px;gap:7px}
  #snow .sn-end-data{font-size:13px;gap:10px}
@@ -253,7 +256,7 @@ body.skiing main,body.skiing #restore,body.skiing #jump-note{display:none!import
  #snow .sn-fast-result>div>span{font-size:12px;letter-spacing:.02em}
  #snow .sn-fast-result b{font-size:26px}
  #snow .sn-verdict strong{font-size:16px}
- #snow .sn-prep:has([data-sn=board]:not([hidden])) .sn-gear{margin-inline:14vw}
+ #snow .sn-prep:has([data-sn=board]:not([hidden])) .sn-gear{margin-inline:8vw}
  #snow .sn-summary .sn-actions button{font-size:13px;padding:0 12px;gap:4px}
  #snow .sn-summary svg{width:17px}
 }

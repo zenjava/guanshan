@@ -92,7 +92,8 @@ export function createInterpolation(state){
  const prev={boards:[]},frame={boards:[]};
  const properties=['x','y','z','s','d','yaw','routeYaw','slope','bank','speed','edge','lean','crouch','charge','impact',
    'vx','vy','vz','slip','pressureL','pressureR','airTime','flex','pressure','brake','drive','tuck','takeoff','pole',
-   'boardYaw','skidAngle','tipFlex','tailFlex','tipTwist','tailTwist','fallTime','unstable','airPitch','airRoll'];
+   'boardYaw','skidAngle','tipFlex','tailFlex','tipTwist','tailTwist','fallTime','unstable','airPitch','airRoll',
+   'ridePitch','rideRoll','rideDistance'];
  const remember=(dst,src)=>{
    for(const f of properties)dst[f]=src[f];
    dst.fallen=src.fallen;

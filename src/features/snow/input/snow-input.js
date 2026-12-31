@@ -17,6 +17,7 @@ export function createSnowInput({root,run,act,lens}){
    const code=e.code;
    if(e.type==='keyup'){held.delete(code);return}
    if(e.ctrlKey||e.metaKey||e.altKey||code==='Tab')return;
+   if(e.target?.closest?.('select'))return;
    if((code==='Space'||code==='Enter')&&e.target?.closest?.('button')&&e.target.matches(':focus-visible'))return;
    if(!moves.has(code)&&!commands[code])return;
    e.preventDefault();

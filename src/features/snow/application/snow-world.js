@@ -23,6 +23,9 @@ import {createSnowCamera} from '../rendering/snow-camera.js';
 import {lookouts,snowHash} from '../domain/snow-lookout.js';
 import {createSnowHud} from '../ui/snow-hud.js';
 import {createSnowInput} from '../input/snow-input.js';
+import {rideTypes} from '../../rides/application/rides-drive.js';
+import {createSnowRideDrive} from '../domain/snow-ride-drive.js';
+import {createSnowRide} from '../rendering/snow-ride.js';
 import {createTiming,createInterpolation,stationAt,gates,conditions,displayTime,sectionName} from './snow-course.js';
 
 const views={follow:'跟随',high:'高位',helmet:'第一人称'};
@@ -75,6 +78,7 @@ function measurements(){
 }
 
 export function createSnowWorld({canvas,renderer,render,environment,audio,notice}){
+ const snowRide=createSnowRide();
  const query=new URLSearchParams(location.search),inspect=query.has('inspect');
  const bench=inspect&&query.has('world');
  const still=query.get('still')==='1';
@@ -92,6 +96,7 @@ export function createSnowWorld({canvas,renderer,render,environment,audio,notice
    leaving=null;current=null;
    arrival?.remove();arrival=null;
    audio.mountain(null);
+   snowRide.hide();
    for(let i=disposers.length-1;i>=0;i--){
      try{disposers[i]()}catch(e){console.error('霁雪岭 · 释放资源',e)}
    }
@@ -145,7 +150,8 @@ export function createSnowWorld({canvas,renderer,render,environment,audio,notice
    const crystal=own(createSnowCrystal(context));
    const timing=createTiming(scope),race=timing.race;
    const plan={black:false,blue:false},state=physics.state;
-   const run={phase:'ready',panel:'',station:0,sprint:false,assist:true,board:'ski',foot:1,plan,crystal:0,lookout:'',
+   const rideDrive=createSnowRideDrive(route,state);
+   const run={phase:'ready',panel:'',station:0,sprint:false,assist:true,board:'ski',vehicle:'',foot:1,plan,crystal:0,lookout:'',
      view:'follow',muted:audio.silent,practice:false,best:0,detail:'',until:0,skip:false};
    const hud=own(createSnowHud({run,race,route,env,lift,act,state,training:physics.park.status}));
    const controls=own(createSnowInput({root:hud.root,run,act,lens}));
@@ -171,6 +177,7 @@ export function createSnowWorld({canvas,renderer,render,environment,audio,notice
    function park(s,speed=0,snap=true){
      surface.breakTrail();controls.clear();if(snap)lens.reset();
      physics.reset({s,board:run.board,foot:run.foot,plan,speed});
+     if(run.vehicle)rideDrive.reset(rideTypes[run.vehicle],run.vehicle);
      interpolator.save();advance=createStepper(120,24);
      alpha=1;dirty=true;resetClock=true;
    }
@@ -186,6 +193,9 @@ export function createSnowWorld({canvas,renderer,render,environment,audio,notice
      keepRoute();
    }
    const startMark=()=>run.sprint?chute.start:stationAt[run.station];
+   function selectVehicle(id){
+     snowRide.select(scene,id);run.vehicle=id;lens.reset();
+   }
    function station(n,practice=false,sprint=false){
      if(run.lookout){lens.lookout.set('');run.lookout=''}
      const at=sprint?chute.start:stationAt[n];
@@ -193,6 +203,7 @@ export function createSnowWorld({canvas,renderer,render,environment,audio,notice
      if(!Number.isFinite(point.x+point.y+point.z)){show('站点暂未就绪');return}
      if(sprint&&!run.sprint){previousBlack=plan.black;plan.black=true}
      if(!sprint&&run.sprint)plan.black=previousBlack;
+     if(sprint&&run.vehicle)selectVehicle('');
      run.sprint=sprint;syncHash();
      lift.cancel();run.phase='ready';run.station=n;run.panel='';
      run.practice=practice||sprint||n===1;run.detail='';run.skip=false;
@@ -202,7 +213,7 @@ export function createSnowWorld({canvas,renderer,render,environment,audio,notice
    function start(){
      if(run.phase!=='ready'||run.station>1)return;
      const s=startMark();
-     timing.reset(s,run.practice,run.sprint);
+     timing.reset(s,run.practice||!!run.vehicle,run.sprint);
      run.phase='slide';run.panel='';run.detail='';
      park(s,3.5,false);refresh();perf?.reset();
      hud.focus();
@@ -231,7 +242,7 @@ export function createSnowWorld({canvas,renderer,render,environment,audio,notice
      }
      refresh();
    }
-   function act(id){
+   function act(id,value){
      if(!leaving)return;
      if(id==='exit')return leave();
      if(id.startsWith('see-'))return observe(id.slice(4));
@@ -254,7 +265,7 @@ export function createSnowWorld({canvas,renderer,render,environment,audio,notice
        env.weather=env.weather==='clear'?'snow':env.weather==='snow'?'storm':'clear';
        syncHash();show(conditions[env.weather]);hud.sync();return;
      }
-     if(id==='assist'){run.assist=!run.assist;show(run.assist?'弯道辅助已开启':'自由滑行 · 自主控速');hud.sync();return}
+     if(id==='assist'&&!run.vehicle){run.assist=!run.assist;show(run.assist?'弯道辅助已开启':'自由滑行 · 自主控速');hud.sync();return}
      if(id==='view'){
        run.view=lens.cycle();show(views[run.view]+'视角');dirty=true;hud.sync();return;
      }
@@ -288,9 +299,12 @@ export function createSnowWorld({canvas,renderer,render,environment,audio,notice
      }
      if(run.phase!=='ready')return;
      if(id==='start')return start();
+     if(id==='vehicle'&&!run.sprint&&run.station<2&&(value===''||Object.hasOwn(rideTypes,value))){
+       selectVehicle(value);park(startMark());refresh();return;
+     }
      if(id==='ski'||id==='snowboard'||id==='foot'){
        if(id==='foot')run.foot*=-1;
-       else run.board=id;
+       else{run.board=id;if(run.vehicle)selectVehicle('')}
        park(startMark());refresh();hud.focus();
      }
    }
@@ -304,13 +318,14 @@ export function createSnowWorld({canvas,renderer,render,environment,audio,notice
      interpolator.save();
      const t=inspect?performance.now():0;
      const note=physics.park.status.serial;
-     physics.step(step,controls.read());
+     if(run.vehicle)rideDrive.step(step,controls.read(),run.phase==='braking');
+     else physics.step(step,controls.read());
      if(note!==physics.park.status.serial&&run.phase==='slide'&&!run.sprint)show(physics.park.status.event,.98);
      const v=inspect?performance.now():0;
-     surface.stamp(state,step);
+     if(!run.vehicle)surface.stamp(state,step);
      if(perf)perf.step(v-t,performance.now()-v);
      if(run.phase==='braking'){
-       if(state.parked||state.speed<.1||state.s>4806){
+       if(run.vehicle?state.parked&&state.grounded:state.parked||state.speed<.1||state.s>4806){
          run.phase='finish';run.station=run.sprint?0:2;run.detail='';refresh();
        }
        return;
@@ -348,6 +363,8 @@ export function createSnowWorld({canvas,renderer,render,environment,audio,notice
      }
      const pose=run.phase==='ride'?'lift':run.phase==='ready'?'ready':run.phase==='finish'?'arrive':'ski';
      const p=interpolator.at(alpha,pose);
+     const spec=run.vehicle&&!aboard?rideTypes[run.vehicle]:null;
+     p.vehicle=spec;
      const seat=lift.seat;
      if(seat){
        const pos=seat.position;
@@ -357,8 +374,12 @@ export function createSnowWorld({canvas,renderer,render,environment,audio,notice
      crystal.update(lens.lookout.frame,lens.lookout.target,run.crystal);
      camera.updateMatrixWorld();
      if(!aboard||!seat)lift.update(aboard?0:dt,p);
-     rig.group.visible=!run.lookout&&run.view!=='helmet';
+     rig.group.visible=!spec&&!run.lookout&&run.view!=='helmet';
      rig.update(dt,p,seat);
+     if(run.vehicle){
+       p.rideTime=env.time;
+       snowRide.update(dt,p,!!spec&&!run.lookout&&run.view!=='helmet');
+     }
      crowd.update(dt,p,run.phase==='ready');
      perf?.mark(4);
      surface.update(dt,p);perf?.mark(5);
@@ -412,15 +433,15 @@ export function createSnowWorld({canvas,renderer,render,environment,audio,notice
          lane,surfaceY,boardYaw,clearance,parked,fallCause,impact,brake,slip,landingSpeed}=state;
        const h=lift.seat?.position;
        return {active:true,version:'jx-4650-v2',sprint:run.sprint,seed:0x3972eb5,hz:120,frames,draws,triangles,
-         phase:run.phase,station:run.station,panel:run.panel,board:run.board,foot:run.foot,assist:run.assist,view:run.view,lookout:run.lookout,
+         phase:run.phase,station:run.station,panel:run.panel,board:run.board,vehicle:run.vehicle,foot:run.foot,assist:run.assist,view:run.view,lookout:run.lookout,
          room:state.width*.5-Math.abs(state.d),
          plan:{...plan},clock:env.time,x,y,z,s,d,edge,lean,speed,grounded,fallen,airTime,pressureL,pressureR,charge,
          slope,bank,segment,lane,surfaceY,boardYaw,clearance,parked,fallCause,impact,brake,slip,landingSpeed,
          lift:{...lift.status,passenger:h?.toArray()},screen:camera.position.toArray(),weather:env.weather,
          crystal:run.lookout==='crystal'?habits[run.crystal]:null,park:{...physics.park.status},
          people:people.status,climate:{...weather.status},massif:terrain.massif,crowd:{...crowd.status},surface:{...surface.status},wind:env.wind.toArray(),
-         tracks:state.boards.map(b=>surface.sample(b.x,b.z,{})),
-         physics:state.boards.map(b=>[b.pressure,b.flex,b.grounded,b.yaw,b.slope,b.edge]),
+         tracks:run.vehicle?[]:state.boards.map(b=>surface.sample(b.x,b.z,{})),
+         physics:run.vehicle?[]:state.boards.map(b=>[b.pressure,b.flex,b.grounded,b.yaw,b.slope,b.edge]),
          race:{...race},stats:perf?.sample,cost:perf?.report(),memory:memory()};
      }};
  }
