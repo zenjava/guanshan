@@ -185,6 +185,7 @@ body.gear-open #gear-pouch{animation:gear-unfold .16s ease-out}
 #gear-fire[data-form]{width:auto;min-width:62px;border-radius:30px;padding:0 10px;white-space:nowrap}
 #gear-tools #gear-ultimate{width:auto;min-width:62px;padding:0 10px;border-radius:28px;white-space:nowrap;color:#ffe6aa}
 #gear-tools #gear-ultimate[data-wait=true]{color:#d9d5c8}
+#gear-tools #gear-ultimate[data-active=true]{border-color:#9ceaff;color:#d8f7ff}
 @media(pointer:coarse){#gear-fire kbd{display:none}}
 #gear-charge{position:absolute;right:0;bottom:100%;margin:0 0 5px;width:88px;height:7px;accent-color:#ffd477}
 @media(prefers-reduced-motion:reduce){body.gear-open #gear-pouch{animation:none}}
@@ -311,15 +312,17 @@ export function makeHud() {
     chargeMeter.hidden = !charge;
     chargeMeter.value = charge;
   }
-  function ultimateStatus(name, cooldown) {
+  function ultimateStatus(name, cooldown, remaining = 0) {
     ui.ultimate.hidden = cooldown === null;
-    const waiting = String(cooldown > 0);
+    const waiting = String(cooldown > 0 && !remaining);
+    const active = String(remaining > 0);
     if (ui.ultimate.dataset.wait !== waiting) ui.ultimate.dataset.wait = waiting;
+    if (ui.ultimate.dataset.active !== active) ui.ultimate.dataset.active = active;
     if (ultimateName.textContent !== name) {
       ultimateName.textContent = name;
       ui.ultimate.title = name ? '发动' + name + '（N）' : '';
     }
-    const label = cooldown > 0 ? Math.ceil(cooldown)+'s' : 'N';
+    const label = remaining > 0 ? '生效 '+Math.ceil(remaining)+'s' : cooldown > 0 ? Math.ceil(cooldown)+'s' : 'N';
     if (ultimateKey.textContent !== label) ultimateKey.textContent = label;
   }
   function display(kind, ammo, score, form = null, infiniteAmmo = false) {

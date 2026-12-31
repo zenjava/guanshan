@@ -1,5 +1,5 @@
 export const craterRadius = 5;
-export const craterLimit = 6;
+export const craterLimit = 18;
 export const craterLife = 12;
 export const craterDepthAt = distance => {
   const edge = Math.max(0, 1 - (distance / craterRadius) ** 2);

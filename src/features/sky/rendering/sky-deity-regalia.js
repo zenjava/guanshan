@@ -223,9 +223,11 @@ function vessel(p,kit) {
   }
 }
 
-export function regalia(p,kit) {
+export function regalia(p,kit,withWeapon=true) {
   const { id, metal, trim, gem, lining }=kit;
-  if(['ziya','yang','nezha','lei'].includes(id))weapon(p,kit);
+  if(['ziya','yang','nezha','lei'].includes(id)){
+    if(withWeapon)weapon(p,kit);
+  }
   else treasures(p,kit);
   if (id==='lei') wings(p,kit);
   if (id==='nezha') fire(p,kit);

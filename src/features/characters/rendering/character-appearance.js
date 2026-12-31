@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { makeAnimal } from '../../hunting/rendering/wildlife-mesh.js';
 import { attachCharacter, characterMaterial, sculpt } from './character-models.js';
+import { attachYangJian } from './yang-jian.js';
 
 function primate(strong) {
   const root = new T.Group(), body = new T.Group();
@@ -86,7 +87,9 @@ export function characterAppearance(rig) {
   return {
     select(id) {
       selected = id;
-      if (id !== 'default' && !suits.has(id)) suits.set(id, attachCharacter(id, rig));
+      if (id !== 'default' && !suits.has(id)) {
+        suits.set(id, id === 'yang' ? attachYangJian(rig) : attachCharacter(id, rig));
+      }
       refresh();
     },
     transform(id) {

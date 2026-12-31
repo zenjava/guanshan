@@ -64,7 +64,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     wind = { x: 0, z: 0 };
   const weaponSocket=sceneLayer('Visitor grip');
   weaponSocket.visible = false;
-  let combat = false, avatar = 'default', animal = '';
+  let combat = false, avatar = 'default', animal = '', combatSize = 1, combatHover = false;
   const switchBody=createBodyView();
   const ui = controls({places,WALK,BRISK,RUN,walkKey},teleport, togglePortrait, halt, jump,
     (s) => setStance(toggleStance(stance, s)),
@@ -208,6 +208,13 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     lastYaw=undefined;
     if(first)heading=yaw;
     follow(0,true);
+  }
+  function setCombatGiant(size, hover) {
+    combatHover = hover;
+    if (combatSize === size) return;
+    combatSize = size;
+    visitor.group.scale.setScalar(size);
+    follow(0, true);
   }
   function resetPose() {
     stance = 'stand';
@@ -553,6 +560,12 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     if (airtime === 0) velocity.y = jumpImpulse;
     const len = dir.length();
     airtime += dt;
+    if (combatHover && velocity.y <= .1 && airtime > .16) {
+      velocity.set(0, 0, 0);
+      eyeY = lerp(eyeY, position.y, 1 - Math.exp(-dt * 15));
+      visitor.leap(dt, position, heading, 0, 0, airtime, pose);
+      return;
+    }
     if (len > 0.03) {
       const airTarget = Math.max(1, speed / len);
       const x = (dir.y * sin(yaw) - dir.x * cos(yaw)) * airTarget - velocity.x;
@@ -823,7 +836,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     const sky = smoothstep(-pitch, 0.13, 1.26);
     const eyeHeight = 1.41 - 0.365 * pose.low - 0.615 * pose.prone;
     const raised = sky * (0.54 + 0.09 * pose.low + 0.3 * pose.prone) * (1 - scope);
-    pivot.set(position.x, eyeY + eyeHeight + raised, position.z);
+    pivot.set(position.x, eyeY + (eyeHeight + raised) * combatSize, position.z);
     const phone = clamp(camera.aspect * 1.53, 0.6, 1);
     // At high elevations elbows can move between the lens and the centre
     // of the sight. Keep space around the reticle, including on a phone.
@@ -846,7 +859,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     const turning = lastYaw !== yaw || lastPitch !== pitch || lastRange !== range;
     // Ease the following distance with actual speed, independently of yaw.
     // Keep fixed perspective so accelerating cannot pump the background.
-    const nominal = lerp(
+    const nominal = combatSize * lerp(
       range * (1 - 0.135 * pose.low) + Math.min(0.21, range * 0.045) * runFraming,
       scope ? 0.21 : Math.min(range, 2.05),
       aim,
@@ -854,7 +867,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     const lensFloor = 0.19 + (0.52 - 0.12 * pose.low - 0.2 * pose.prone) * sky;
     const distance = Math.min(
       nominal,
-      Math.max(0.1, (eyeHeight + raised - lensFloor) / Math.max(0.001, -direction.y)),
+      Math.max(0.1, ((eyeHeight + raised) * combatSize - lensFloor) / Math.max(0.001, -direction.y)),
     );
     // Look a little to both sides of the camera boom before it reaches a
     // column. Keep the centre and lens-edge rays as hard collision limits.
@@ -950,10 +963,14 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     },
     rememberView,
     setCombatView,
+    setCombatGiant,
     get firstPerson(){return pose.firstPerson},
     setCombat(on) {
       if (combat === on) return;
-      if (!on) setCombatView(false);
+      if (!on) {
+        setCombatGiant(1, false);
+        setCombatView(false);
+      }
       combat = on;
       sprintClock = -1;
       pushTime = launchAmount = 0;

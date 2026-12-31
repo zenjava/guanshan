@@ -126,7 +126,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
   const canCastCharacter = () => !pre && !intermission && !walker.airborne && !staff && !erlang.casting;
   function castCharacter() {
     if (!characterEnabled() || !canCastCharacter()) return false;
-    const fired = hero.start(gear);
+    const fired = walker.avatar === 'yang' ? gear.characterErlang() : hero.start(gear);
     if (fired) focusCanvas(canvas);
     return fired;
   }
@@ -554,7 +554,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     return true;
   }
   function castErlang(finish) {
-    if (!active || mode || mounted || intermission || staff || gear.selection !== erlangSpear.id) return false;
+    if (!active || mode || mounted || intermission || staff || hero.casting || gear.selection !== erlangSpear.id) return false;
     return erlang.start(gear.travellingGear.model, finish);
   }
   function clearStaff() {
@@ -658,7 +658,9 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     const sword = !mounted && (gear.kind === 'sword' || (active && !gear.aiming)) && !mode;
     // The village also ticks combat cooldowns outside a match. Do not
     // build a roster, read spell status or touch the DOM for a hidden HUD.
-    hud.renderCharacter(show && active && !mounted && !mode, walker.avatar, walker.animal, hero.cooldown,
+    const yang = walker.avatar === 'yang';
+    hud.renderCharacter(show && active && !mounted && !mode && (!yang || gear.selection !== erlangSpear.id),
+      walker.avatar, walker.animal, yang ? erlang.cooldown : hero.cooldown,
       canCastCharacter() && !hero.casting);
     if (!show || !(active || near || sword)) return hud.hide();
     let info = timeout > 0 ? summary : '';
@@ -735,6 +737,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     get characterCasting(){return hero.casting},
     get erlangCasting(){return erlang.casting},
     get erlangCooldown(){return erlang.cooldown},
+    get erlangRemaining(){return erlang.remaining},
     get staffCasting(){return !!staff},
     get staffCooldown(){return staffCooldown},
     update,

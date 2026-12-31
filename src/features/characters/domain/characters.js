@@ -3,6 +3,7 @@ export const characters = {
   wukong: { name: '孙悟空', ability: '毫毛分身、七十二变', weapon: 'jingubang' },
   thor: { name: '雷神', ability: '雷神重砸', weapon: 'mjolnir' },
   zoro: { name: '索隆', ability: '三刀流·裂风斩', weapon: 'jian' },
+  yang: { name: '杨戬', ability: '法天象地', weapon: 'erlang' },
 };
 
 export const animalForms = {

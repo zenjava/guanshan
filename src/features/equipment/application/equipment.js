@@ -373,19 +373,25 @@ export function createEquipment({
   const ultimateReady = () => duel?.active && (form === goldenStaff || form === erlangSpear);
   function weaponUltimate() {
     if (!ultimateReady() || isBusy() || open || ui.modalOpen() || cooldown || melee || pending ||
-        walker.portrait || walker.airborne || duel.staffCasting || duel.erlangCasting) return;
-    if (form === goldenStaff && !aiming && !aim(true)) return;
+        walker.portrait || walker.airborne || duel.staffCasting || duel.erlangCasting || duel.characterCasting) return false;
+    if (form === goldenStaff && !aiming && !aim(true)) return false;
     const cast = { id:fired+1, form, origin:walker.position.clone() };
     const start = form === erlangSpear ? duel.castErlang : duel.castStaff;
     if (!start(result => {
       if (result) finishForm(cast, result.elapsed, result.hits);
       else resolved++;
-    })) return;
+    })) return false;
     fired++;
     staffInput.cancel();
     streak?.clear();
     attackCue.emit({ kind, id:fired, form:form.id, ultimate:true });
     aim(false);
+    return true;
+  }
+  function characterErlang() {
+    if (duel.erlangCooldown || cooldown || melee || pending) return false;
+    if (form !== erlangSpear && !equip(erlangSpear.id)) return false;
+    return weaponUltimate();
   }
   function fire() {
     if (isBusy() || duel?.characterCasting || kind === 'none' || open || !aiming || !walker.aiming || cooldown > 0) return;
@@ -807,7 +813,8 @@ export function createEquipment({
       else staffInput.cancel();
       ui.staffCharge(available ? staffInput.charge(now) : 0);
     }
-    if (form === erlangSpear) ui.ultimateStatus('法天象地', duel?.active ? duel.erlangCooldown : null);
+    if (form === erlangSpear) ui.ultimateStatus('法天象地',
+      duel?.active ? duel.erlangCooldown : null, duel?.erlangRemaining);
     if (form === goldenStaff) ui.ultimateStatus(goldenStaff.action, duel?.active ? duel.staffCooldown : null);
     cursor(cooldown > 0);
     if (aiming && kind === 'sniper') ui.scale?.(walker.scopeFov || camera.fov);
@@ -906,6 +913,7 @@ export function createEquipment({
     },
     prepareRound,
     beginCharacterStrike,
+    characterErlang,
     replenish,
     get selection() {return selectedId()},
     get kind() {

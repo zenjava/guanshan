@@ -1,11 +1,16 @@
-import { clamp } from '../../../engine/core/scalars.js';
+import { clamp, smoothstep } from '../../../engine/core/scalars.js';
 import { vec3 } from '../../../engine/spatial/coordinates.js';
 import { erlangWaveMotion } from '../../equipment/domain/forms.js';
 import { arenaCraters, craterLife, craterLimit, craterRadius } from '../domain/arena-craters.js';
 import { erlangEffects } from '../rendering/erlang-effects.js';
 
 export const erlangCooldown = 18;
-const launchTimes = [.66, 1.17, 1.68];
+export const erlangDuration = 10;
+const giantSize = 9;
+const volleys = [
+  [.66, 1], [1.17, 1], [1.68, 1], [2.55, 3], [3.35, 1], [4.12, 1],
+  [4.95, 3], [5.72, 1], [6.48, 1], [7.22, 3], [8, 1], [8.78, 1],
+];
 const distanceXZ = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export function erlangUltimate({ scene, terrain, walker, opponents, announce, impact }) {
@@ -33,17 +38,22 @@ export function erlangUltimate({ scene, terrain, walker, opponents, announce, im
     }
     if (!opponents.remaining || !walker.vault(14)) return false;
     effects ??= erlangEffects(scene, terrain);
-    cast = { model, finish, age:0, next:0, target:null, hits:[], launched:0, impacts:0, first:walker.firstPerson };
+    cast = { model, finish, age:0, next:0, target:null, prepared:false, lastGoal:null,
+      hits:[], launched:0, impacts:0, heavyVolleys:0, scale:1, first:walker.firstPerson };
     cooldown = erlangCooldown;
     walker.setCombatView(false);
-    announce('法天象地 · 腾空', 1.2);
+    walker.setCombatGiant(1, true);
+    announce('法天象地 · 巨化腾空 · 10 秒', 1.2);
     return true;
   }
-  function launch(target) {
+  function launch(target, heavy) {
+    const destination = target?.p ?? cast.lastGoal;
+    if (!destination) return;
     const origin = cast.model.localToWorld(vec3().set(0, 0, erlangWaveMotion.tip));
-    const goal = target.p.clone();
+    const goal = destination.clone();
+    cast.lastGoal = goal.clone();
     const duration = clamp(.43 + distanceXZ(origin, goal) / 85, .46, 1.16);
-    shots.push({ target, origin, goal, duration, age:0, mesh:effects.wave(),
+    shots.push({ target, heavy, origin, goal, duration, age:0, mesh:effects.wave(),
       position:origin.clone(), previous:origin.clone() });
     cast.launched++;
   }
@@ -51,9 +61,12 @@ export function erlangUltimate({ scene, terrain, walker, opponents, announce, im
     const [crater] = arenaCraters.splice(index, 1);
     effects.removeCrater(crater.mesh);
   }
-  function land({ goal }) {
+  function land({ goal, heavy }) {
     goal.y = base(goal.x, goal.z);
-    if (arenaCraters.length >= craterLimit) removeCrater(0);
+    cast.lastGoal = goal.clone();
+    const overlapping = arenaCraters.findIndex(({center}) => distanceXZ(center, goal) < .24);
+    if (overlapping >= 0) removeCrater(overlapping);
+    else if (arenaCraters.length >= craterLimit) removeCrater(0);
     arenaCraters.push({ center:goal, mesh:effects.crater(goal), age:0 });
     effects.syncCuts();
     impact();
@@ -65,15 +78,43 @@ export function erlangUltimate({ scene, terrain, walker, opponents, announce, im
       hits++;
     }
     cast.impacts++;
-    announce('法天象地 · 剑气落地 · 淘汰 ' + hits, 1.3);
+    announce('法天象地 · ' + (heavy ? '重炮轰击' : '剑气落地') + ' · 淘汰 ' + hits, 1.3);
   }
   function finish(completed) {
+    for (const shot of shots) shot.mesh.removeFromParent();
+    shots.length = 0;
     if (!cast) return;
     const previous = cast;
     cast = null;
     if (walker.attackForm === erlangWaveMotion) walker.clearStrike();
+    walker.setCombatGiant(1, false);
     walker.setCombatView(previous.first);
     previous.finish(completed ? { elapsed:previous.age, hits:previous.hits } : null);
+  }
+  function fireVolleys() {
+    while (cast.next < volleys.length) {
+      const [time, count] = volleys[cast.next];
+      if (!cast.prepared && cast.age >= time - .23) {
+        cast.prepared = true;
+        cast.target = targetFrom(walker.position);
+        const goal = cast.target?.p ?? cast.lastGoal;
+        if (goal) {
+          const { x, z } = walker.position;
+          walker.faceView(Math.atan2(goal.x - x, goal.z - z), .45);
+          walker.strike(erlangWaveMotion);
+        }
+      }
+      if (cast.age < time) return;
+      const heavy = count > 1;
+      if (heavy) cast.heavyVolleys++;
+      for (let i = 0; i < count; i++) {
+        const target = i === 0 && cast.target?.hp ? cast.target : targetFrom(walker.position);
+        launch(target, heavy);
+      }
+      cast.target = null;
+      cast.prepared = false;
+      cast.next++;
+    }
   }
   function update(dt) {
     cooldown = Math.max(0, cooldown - dt);
@@ -87,30 +128,19 @@ export function erlangUltimate({ scene, terrain, walker, opponents, announce, im
       } else effects.burn(crater);
     }
     if (cast) {
-      cast.age += dt;
-      const time = launchTimes[cast.next];
-      if (walker.airborne && time !== undefined) {
-        if (cast.age >= time - .23 && !cast.target) {
-          cast.target = targetFrom(walker.position);
-          if (cast.target) {
-            const { x, z } = walker.position, target = cast.target.p;
-            walker.faceView(Math.atan2(target.x - x, target.z - z), .45);
-            walker.strike(erlangWaveMotion);
-          }
-        }
-        if (cast.age >= time) {
-          const target = cast.target?.hp ? cast.target : targetFrom(walker.position);
-          if (target) launch(target);
-          cast.target = null;
-          cast.next++;
-        }
-      }
+      const remaining = erlangDuration - cast.age;
+      const step = remaining <= dt + 1e-8 ? remaining : dt;
+      cast.age = step === remaining ? erlangDuration : cast.age + step;
+      cast.scale = 1 + (giantSize - 1) * smoothstep(cast.age, 0, .55) *
+        (1 - smoothstep(cast.age, 9.5, erlangDuration));
+      walker.setCombatGiant(cast.scale, true);
+      fireVolleys();
       for (let i = shots.length - 1; i >= 0; i--) {
         const shot = shots[i];
-        if (!shot.target.hp) shot.target = targetFrom(shot.position) ?? shot.target;
-        if (shot.target.hp) shot.goal.copy(shot.target.p);
+        if (!shot.target?.hp) shot.target = targetFrom(shot.position);
+        if (shot.target?.hp) shot.goal.copy(shot.target.p);
         shot.goal.y = base(shot.goal.x, shot.goal.z);
-        shot.age += dt;
+        shot.age += step;
         const progress = Math.min(1, shot.age / shot.duration);
         shot.previous.copy(shot.position);
         shot.position.lerpVectors(shot.origin, shot.goal, progress);
@@ -124,13 +154,11 @@ export function erlangUltimate({ scene, terrain, walker, opponents, announce, im
           land(shot);
         }
       }
-      if (cast.age > .08 && !walker.airborne && !shots.length) finish(true);
+      if (cast.age >= erlangDuration) finish(true);
     }
     effects.flush();
   }
   function clear(reset = false) {
-    for (const shot of shots) shot.mesh.removeFromParent();
-    shots.length = 0;
     finish(false);
     while (arenaCraters.length) removeCrater(arenaCraters.length - 1);
     if (reset) cooldown = 0;
@@ -140,8 +168,11 @@ export function erlangUltimate({ scene, terrain, walker, opponents, announce, im
   return { start, update, clear,
     get casting() { return !!cast; },
     get cooldown() { return cooldown; },
+    get remaining() { return cast ? erlangDuration - cast.age : 0; },
     get status() {
       return { cooldown, phase:cast ? 'airborne' : 'ready', launched:cast?.launched ?? 0,
+        remaining:cast ? erlangDuration - cast.age : 0, scale:cast?.scale ?? 1,
+        heavyVolleys:cast?.heavyVolleys ?? 0,
         impacts:cast?.impacts ?? 0, hits:cast?.hits.length ?? 0,
         craters:arenaCraters.map(({ center, age }) => ({ center:center.toArray(), radius:craterRadius, age })) };
     },

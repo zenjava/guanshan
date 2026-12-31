@@ -60,6 +60,7 @@ export function characterSkillControls(root, cast, transform) {
       wukong: '召唤 20 名分身参战 15 秒',
       thor: '以落点为中心，直接淘汰 10 米范围内的敌人',
       zoro: '连续挥出三道剑气，攻击正面 8 米范围',
+      yang: '巨化腾空 10 秒，追击敌人并向地面重炮齐射',
     }[avatar];
     primaryLabel.textContent = seconds ? skill + ' · ' + seconds + ' 秒' : skill;
     primary.disabled = !ready || seconds > 0;

@@ -32,6 +32,7 @@ const walker = {
   airborne:false, firstPerson:true, position:new Vector3(),
   vault() { return this.airborne = true; },
   setCombatView(first) { this.firstPerson = first; },
+  setCombatGiant(size, hover) { this.size = size; this.hover = hover; },
   strike(form) { this.attackForm = form; },
   clearStrike() { this.attackForm = null; },
   faceView() {},
@@ -51,6 +52,8 @@ assert(ultimate.start(model, value => { result = value; }));
 assert(!walker.firstPerson);
 advance(.75);
 assert.equal(ultimate.status.launched, 1);
+assert.equal(walker.size, 9);
+assert(walker.hover);
 moving.p.x = 3;
 advance(.5);
 assert.equal(ultimate.status.craters[0].center[0], 3);
@@ -61,11 +64,20 @@ assert.equal(people[4].hp, 100, 'enemies just outside the first crater survive i
 assert.equal(terrain.ground(3,11), -1.35);
 assert.equal(terrain.ground(8.01,11), 0);
 advance(1.7);
-assert.equal(ultimate.status.launched, 3);
-assert.equal(impacts, 3);
-walker.airborne = false;
+assert.equal(ultimate.status.launched, 6);
+assert.equal(ultimate.status.heavyVolleys, 1);
+assert(impacts >= 3);
+advance(7.04);
+assert(ultimate.casting);
+assert.equal(ultimate.status.launched, 18);
+assert.equal(ultimate.status.heavyVolleys, 3);
+assert.equal(impacts, 18, 'the ground barrage continues after the last enemy is gone');
+assert(walker.airborne && walker.hover);
 advance(.01);
 assert(walker.firstPerson);
+assert.equal(walker.size, 1);
+assert(!walker.hover);
+assert.equal(result.elapsed, 10);
 assert(result.hits.length >= 3);
 assert(!ultimate.start(model, () => {}), 'the cooldown prevents a second cast');
 advance(12);
@@ -73,11 +85,14 @@ assert.equal(ultimate.status.craters.length, 0);
 assert.equal(terrain.ground(3,11), 0, 'expired craters restore the ground');
 advance(6);
 walker.airborne = false;
+people[3].hp = 100;
 assert(ultimate.start(model, value => { result = value; }));
 advance(1.2);
 ultimate.clear(true);
 assert.equal(result, null);
 assert.equal(ultimate.status.craters.length, 0);
 assert.equal(ultimate.cooldown, 0);
+assert.equal(walker.size, 1);
+assert(!walker.hover);
 assert(!scene.getObjectByName('法天象地 · 剑气'));
-console.log('Homing, crater radius, lethal impact, three airborne waves, cooldown and cleanup passed');
+console.log('Homing, 5 m crater, lethal hits, 10 s giant form, three heavy volleys and cleanup passed');
