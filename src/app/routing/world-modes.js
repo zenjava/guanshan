@@ -5,7 +5,7 @@ import {arenaKey} from '../../features/arena/input/arena-input.js';
 // particular a borrowed dragon belongs to the borrower until resume().
 export function createWorldModes({basketball, journey, duel, rides, equipment, flight}, village) {
   const {snapshot, walk, clearPanels, blocked, advance, skills, audio, pacing, notice,
-    directMatch, rideRoute} = village;
+    directMatch, rideRoute, walkKey} = village;
 
   function transport(key, {origin}) {
     if (blocked()) return false;
@@ -71,7 +71,7 @@ export function createWorldModes({basketball, journey, duel, rides, equipment, f
   const arenaMode = {
     id:'arena', controller:duel, enter:arena,
     matches:key => key === 'cs' || (key !== 'dragon-arena' && directMatch(key)),
-    key:e => arenaKey(e, duel, equipment, notice),
+    key:e => arenaKey(e, duel, equipment, notice, walkKey),
     busy:ms => equipment.aiming && pacing.busy(ms, equipment),
     pilot(dt, elapsed) {
       if (!duel.mounted) return false;

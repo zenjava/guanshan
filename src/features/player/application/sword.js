@@ -41,7 +41,7 @@ function heightMap(terrain){
   return top;
  };
 }
-export function swordFlight({scene,walker,camera,terrain,notice,canvas,onAscend,onLand}){
+export function swordFlight({scene,walker,camera,terrain,notice,canvas,flightKey,movementTip,keyHint,onAscend,onLand}){
  const pos=V(),vel=V(),camAnchor=V(),camDir=V(),localWind={};
  const motor=propulsion(),forceInput={},reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
  let residual=0,simTime=0,dash=0,cameraLag=0,lookYaw=0,lookPitch=.28,rangeRate=0;
@@ -57,8 +57,8 @@ export function swordFlight({scene,walker,camera,terrain,notice,canvas,onAscend,
  function checkLift(){
    if(pressed('ShiftLeft','ShiftRight')&&pressed('Space','KeyE')&&!pressed('KeyQ'))onAscend?.();
  }
- const panel=flightPanel(toggle);
- const {pressed,clear,hold}=flightInput({panel,isActive:()=>active,checkLift,reset:()=>{rising=0}});
+ const panel=flightPanel(toggle,movementTip,keyHint);
+ const {pressed,clear,hold}=flightInput({panel,flightKey,isActive:()=>active,checkLift,reset:()=>{rising=0}});
  function ui(){deck.visible=active;panel.show(active)}
  function start(){
    if(active||!walker.active)return;

@@ -16,7 +16,7 @@ const landmarks=[
  [lake.x,lake.z,'青潭 · 100 亩'],[falls.x,falls.z,'溪源瀑布'],
  [424,-226,'真人 CS · 演武场'],[-84,16,'原小学线索区'],huntingLandmark,[-30.5,43,'石桥'],[21,19,'上山石阶'],[13,82,'梯田'],[-23,123,'对岸村屋'],[-12,32,'茶垄'],[81,31,'村道路口'],[-175.62,-5.47,'山间球场']
 ];
-export function dropMap({scene,walker,renderer,render,terrain,onDrop,onOpen,onVisit,onWater,onHunt}){
+export function dropMap({scene,walker,renderer,render,terrain,mapKey = e => e.code==='KeyJ',onDrop,onOpen,onVisit,onWater,onHunt}){
  const $=q=>document.querySelector(q);
  const layout=$('#jump-map'),surface=$('#jump-surface'),go=$('#jump-go'),pointer=$('#jump-point');
  const ortho=new T.OrthographicCamera(-10,10,10,-10,1,7250);
@@ -293,7 +293,7 @@ export function dropMap({scene,walker,renderer,render,terrain,onDrop,onOpen,onVi
   if(e.key==='Tab')return;
   if((e.key==='Enter'||e.code==='Space')&&e.target.closest('button'))return;
   e.stopImmediatePropagation();e.preventDefault();
-  if(e.key==='Escape'||e.code==='KeyJ')close();
+  if(e.key==='Escape'||mapKey(e))return close();
   if(e.key==='Enter'){if(chosen)land();else setPoint(centre.clone())}
   if(e.code==='Equal'||e.code==='Minus')resizeAt(innerWidth*.5,innerHeight*.5,e.code==='Equal'?.76:1/.76);
   const dx=Number(e.key==='ArrowRight')-Number(e.key==='ArrowLeft'),dy=Number(e.key==='ArrowUp')-Number(e.key==='ArrowDown');
