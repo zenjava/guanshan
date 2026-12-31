@@ -12,7 +12,8 @@ export function characterSkillControls(root, cast, transform) {
       #character-skills button:enabled:hover,#character-skills button[aria-pressed=true]{background:#47402b;border-color:#f3ce84}
       #character-skills button:disabled{color:#d9cab0;opacity:.76}
       #character-skills kbd{font:11px system-ui;margin-inline-start:5px;color:#e4d2ad}
-      #character-forms{width:100%;display:flex;justify-content:center;flex-wrap:wrap;gap:4px}
+      #character-forms{width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;max-height:min(34vh,235px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
+      #character-forms[hidden]{display:none}
       #character-forms button{font-weight:450}
       body.round-menu #character-skills{display:none}
       @media(max-width:810px),(max-height:590px){

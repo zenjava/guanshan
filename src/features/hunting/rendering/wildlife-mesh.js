@@ -11,6 +11,7 @@ import {elephant,rhino,giantMotion} from './wildlife-giants.js';
 import {deer, ibex, hoofMotion} from './wildlife-hoof.js';
 import {fox, badger, burrowMotion} from './wildlife-burrows.js';
 import {ringneck, quail, grassbirdMotion} from './wildlife-grassbirds.js';
+import {monkey, gorilla, primateMotion} from './wildlife-primates.js';
 import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js';
 
 const { sin, cos, PI, abs, sqrt, pow, min, max } = Math;
@@ -813,10 +814,11 @@ function hare(g) {
     head = joint('head', spine, 0.101, 0.182);
   const shade = (t, a, b, q) => {
     const pale = 1 - smoothstep(a, -0.88, -0.28);
-    const collar = 0.33 * (1 - smoothstep(abs(q.x - 0.112), 0.012, 0.04));
-    return C(0xa97645)
-      .lerp(C(0x685034), smoothstep(a, 0.52, 1) * 0.65)
-      .lerp(C(0xe4d1b1), pale + collar)
+    const nape = (1 - smoothstep(abs(q.x - .101), .012, .058)) * smoothstep(q.y,.172,.24);
+    return C(0x97846b)
+      .lerp(C(0x645b4d), smoothstep(a, 0.32, 1) * 0.72)
+      .lerp(C(0xba8054), nape*.79)
+      .lerp(C(0xe4d1b1), pale)
       .multiplyScalar(
         0.92 + 0.166 * sin(q.x * 425 + q.z * 233) * cos(q.y * 205) + 0.13 * sin(q.y * 376 + q.x * 267),
       );
@@ -1360,8 +1362,8 @@ function squirrel(g) {
     { seg: 25, steps: 6, hair: 0.026, fuzz: 1 },
   );
 }
-const types = { pig, hare, cat, hen, squirrel, deer, ibex, fox, badger, ringneck, quail, elephant, lion, leopard, giraffe, zebra, gazelle, rhino, croc, tiger };
-const motion = {...hoofMotion, ...burrowMotion, ...grassbirdMotion, ...giantMotion, ...predatorMotion, lion:lionMotion, ...plainsMotion};
+const types = { pig, hare, cat, hen, squirrel, deer, ibex, fox, badger, ringneck, quail, elephant, lion, leopard, giraffe, zebra, gazelle, rhino, croc, tiger, monkey, gorilla };
+const motion = {...hoofMotion, ...burrowMotion, ...grassbirdMotion, ...giantMotion, ...predatorMotion, lion:lionMotion, ...plainsMotion, ...primateMotion};
 const prefabs = new Map();
 // 每条支撑腿用矢状面内的两段关节链求解。
 // 以实际位移决定相位，脚掌在支撑期等距向后移动。

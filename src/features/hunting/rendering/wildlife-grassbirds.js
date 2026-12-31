@@ -159,12 +159,12 @@ function plumage(g, body, cock) {
     const stripes = cock ? 11 - abs(i) * 2 : 3;
     for (let j = 0; j <= 3 * stripes; j++) {
       const t = j / (3 * stripes);
-      const y = cock ? 0.021 * sin(t * PI) - 0.047 * t - f * 0.026
+      const y = cock ? 0.018 * sin(t * PI) - 0.094 * t - f * 0.018
         : -0.018 * t - 0.012 * f;
       const radius = (0.51 + 0.49 * S(t, 0, 0.34)) * (1 - S(t, 0.72, 1));
       rows.push([start[0] - length * t, start[1] + y,
-        i * (cock ? 0.006 + 0.008 * t : 0.003 + 0.005 * t),
-        0.0018 * radius, (cock ? 0.014 : 0.008) * radius]);
+        i * (cock ? 0.004 + 0.005 * t : 0.003 + 0.005 * t),
+        (cock ? .0035 : .0018) * radius, (cock ? 0.019 : 0.008) * radius]);
     }
     g.loft(rows, () => blend(tail, fan[i < 0 ? 0 : 1], f), (t, a, b) => {
       const bar = S(cos(tau * stripes * t + 0.52 * abs(b)), 0.08, 0.88);
@@ -218,7 +218,7 @@ function wing(g, body, cock, s) {
     const count = layer ? 6 : 8;
     for (let i = 0; i < count; i++) {
       const q = -1 + 2 * (i + 0.34 * layer) / (count - 1);
-      const y = q * 52 + layer * 15, z = 101 + layer * 5 - 21 * q * q;
+      const y = q * 52 + layer * 15, z = (cock ? 98 : 91) + layer * 3 - 25 * q * q;
       const end = 118 - 61 * layer - 46 * q * q + 7 * sin(2.42 * i);
       feather([
         [113, y * 0.41 + 19, 46, 1, 1], [72, y * 0.8 + 11, z - 17, 13, 4],
@@ -227,12 +227,14 @@ function wing(g, body, cock, s) {
       ], (t) => blend(shoulder, wrist, S(t, 0.3, 0.9) * (layer ? 0.44 : 0.93)),
       (t, a) => {
         const edge = S(abs(a), 0.45, 1);
-        const shaft = 1 - S(abs(a), 0, 0.68);
+        const shaft = 1 - S(abs(a), .04, .31);
         const c = cock ? color(layer ? 0xb16429 : 0x7a827a) : color(0x594632);
         c.lerp(color(cock ? 0x382419 : 0x261c17), S(t, 0.5, 0.81) * 0.86);
-        c.lerp(color(0xe4c599), 0.28 * edge + (cock ? 0.12 : 0.72) * shaft);
+        const bars = S(cos(25*t+2.7*abs(a)+i*.9),.31,.92);
+        c.lerp(color(cock ? 0x9c703e : 0xaf8759), bars*(1-shaft)*.70);
+        c.lerp(color(0xe4c599), (cock ? .21 : .14)*edge + (cock ? 0.12 : 0.85) * shaft);
         return c.lerp(color(0xefd1a4), S(t, 0.84, 1) * 0.86).multiplyScalar(0.94 + 0.14 * sin(4 * i));
-      }, 6, 1);
+      }, 14, 5);
     }
   }
 }

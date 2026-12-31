@@ -32,9 +32,9 @@ function rosettes(x, angle, sign) {
   const col = Math.round(u / step);
   const phase = row * 23.73 + col * 8.65 + sign * 2.63;
   if (row > 1 && sin(phase * .71) > .76) return 0;
-  const dx = (u - step * col - .009 * sin(phase)) / (.032 + .005 * sin(phase * 5));
-  const dy = (angle - .59 - row * .355 - .06 * cos(phase)) / (.126 + .023 * cos(phase * 2));
-  return 1 - S(dx * dx + dy * dy, .013, 1.85);
+  const dx = (u - step * col - .013 * sin(phase)) / (.022 + .005 * sin(phase * 5));
+  const dy = (angle - .59 - row * .355 - .068 * cos(phase)) / (.108 + .025 * cos(phase * 2));
+  return 1 - S(dx * dx + dy * dy, .42, 1.42);
 }
 
 function torso(g, d, spine) {
@@ -71,7 +71,7 @@ function torso(g, d, spine) {
     }
     return c.multiplyScalar(.99 + .072 * sin(p.y * 108 + p.x * 43) * cos(p.z * 151));
   }, {
-    seg: spotted ? 44 : 28, steps: spotted ? 5 : 4, fuzz: spotted ? .32 : .62,
+    seg: spotted ? 70 : 28, steps: spotted ? 8 : 4, fuzz: spotted ? .19 : .62,
     hair: (t, a) => -(spotted ? .013 : .026) * (1 + 1.31 * S(a, .73, 1)),
   });
 

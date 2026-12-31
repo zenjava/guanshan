@@ -1,3 +1,5 @@
+import { gameSpecies } from '../../hunting/domain/wildlife-range.js';
+
 export const thunderstorm = { name: '雷暴天气', seconds: 30, damage: 72 };
 
 export const characters = {
@@ -11,9 +13,11 @@ export const characters = {
 export const animalForms = {
   monkey: '猴子',
   gorilla: '猩猩',
-  giraffe: '长颈鹿',
+  giraffe: gameSpecies.giraffe.name,
   tiger: '老虎',
-  lion: '狮子',
+  lion: gameSpecies.lion.name,
+  ...Object.fromEntries(Object.entries(gameSpecies).map(([id, animal]) => [id, animal.name])),
+  swallow: '家燕',
 };
 
 export const cloneCount = 300;

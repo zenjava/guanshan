@@ -1470,7 +1470,7 @@ export function createVisitor(world, weaponSocket = new T.Group()) {
         fingers.rotation.set(0, 0, -s * .28);
         tips.rotation.set(0, 0, -s * .19);
       }
-      appearance.pose(dt, 0, 'none');
+      appearance.pose(dt, 0, 'none', null, true);
     } else {
       balance(dt, clock, yaw, bank, pitch, speed, wind);
     }

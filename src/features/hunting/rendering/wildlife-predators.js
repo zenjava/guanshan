@@ -62,10 +62,15 @@ function gape(j, strike) {
 // Proportions differ along all three axes. Set dimensions before lofting so
 // the skin normals, resting offsets and the feet all use the actual metres.
 function leopardFrame(g, tiger) {
-  const X = tiger ? .97 : .761, Y = tiger ? .79 : .71875, Z = tiger ? .78 : .631;
+  const X = tiger ? .93 : .761, Y = tiger ? .86 : .71875, Z = tiger ? 1.04 : .631;
   const xyz = ([x, y, z]) => [x * X, y * Y, z * Z];
   return {
+    lengthScale: X,
     joint: (name, parent, x, y, z = 0) => g.joint(name, parent, x * X, y * Y, z * Z),
+    patch: (cols, rows, bind, surface) => g.patch(cols, rows, bind, (u,v) => {
+      const [x,y,z,tint]=surface(u,v);
+      return [x*X,y*Y,z*Z,tint];
+    }, {wrap:true}),
     loft: (rows, ...args) => g.loft(rows.map(row => [...xyz(row), row[3] * Y, row[4] * Z]), ...args),
     round: (x, y, z, a, b, c, ...args) => g.round(x * X, y * Y, z * Z, a * X, b * Y, c * Z, ...args),
     stroke: (pts, r, ...args) => g.stroke(pts.map(xyz), Array.isArray(r) ? r.map(n => n * Y) : r * Y, ...args),
@@ -98,15 +103,77 @@ const spots = (t, a, b, p) => {
 };
 
 function tigerStripes(t, a, b, p, angle = 0) {
-  const curve = 41 * p.x + 13 * p.y + 2.8 * sin(5 * angle + p.x * 6) + 1.8 * sin(p.z * 26);
-  const stripe = S(cos(curve), .57 + .18 * cos(p.z * 17 + p.x * 8), .91);
-  return C(0xe98c37).lerp(C(0xffeac9), 1 - S(a, -.72, -.26))
-    .lerp(C(0x231b18), stripe * S(a, -.86, -.10)).multiplyScalar(grain(p));
+  const curve = 28*p.x + 2.7*cos(7*p.x + 3*p.y) + 2.4*sin(angle + 2.3*p.x) + 3*p.y;
+  const taper = .29 + .47*(1-S(a,-.72,.64));
+  const main = S(cos(curve),taper,taper+.19);
+  const fork = S(cos(curve+2.1*sin(3.3*p.x + 2*p.y)),.82,.97) *
+    S(a,-.52,.02)*(1-S(a,.48,.86));
+  return C(0xd98939).lerp(C(0xa65326),.44*S(a,.39,.94))
+    .lerp(C(0xffebcf),1-S(a,-.78,-.24))
+    .lerp(C(0x30221c),max(main,fork)*S(a,-.87,-.3)).multiplyScalar(grain(p));
+}
+
+function tigerSkull(g, head) {
+  // Transverse sections from occiput to nose bridge. Interpolate the skin,
+  // orbital relief and markings together so the eyelids follow the skull.
+  const profile=[[.84,1.03,.15,.17],[.94,1.035,.235,.238],[1.045,1.035,.271,.291],
+    [1.145,1.04,.266,.289],[1.23,1.027,.229,.253],[1.304,1.008,.17,.18],
+    [1.37,.987,.131,.149],[1.438,.963,.092,.147],[1.493,.946,.030,.082]];
+  const sections=Array.from({length:145},(_,i)=>{
+    const pos=i/144*(profile.length-1), j=min(floor(pos),profile.length-2), f=pos-j;
+    return profile[j].map((v,k)=>{
+      const a=profile[max(0,j-1)][k], b=profile[j+1][k], c=profile[min(j+2,profile.length-1)][k];
+      return v+.5*f*(b-a+f*(2*a-5*v+4*b-c+f*(3*v-3*b+c-a)));
+    });
+  });
+  const center=.596, angle=1.19;
+  const [eyeX,eyeY,h,w]=sections[Math.round(center*144)];
+  const eyes=sides.map(s=>g.joint('eye'+s,head,eyeX,eyeY+h*cos(angle),s*w*sin(angle)));
+  const inside=(d)=>1-S(d,.84,1.04);
+  const eyeUV=(t,phi)=>[(t-center)/.069,(phi-angle-.98*(t-center))/.13];
+  const weights=(u,t)=>{
+    const phi=u*tau, [ex,ey]=eyeUV(t,min(phi,tau-phi));
+    return [head,eyes[phi>PI ? 0 : 1],1-S(hypot(ex,ey),.82,1.78)];
+  };
+  g.patch(228,144,weights,(u,t)=>{
+    const phi=u*tau, a=min(phi,tau-phi), up=cos(phi), side=sin(phi);
+    const [x,y,h,w]=sections[Math.round(t*144)], [ex,ey]=eyeUV(t,a);
+    const opening=hypot(ex,ey*(1+.48*ex*ex)), ellipse=hypot(ex,ey);
+    const socket=Math.exp(-.45*ellipse*ellipse);
+    const brow=Math.exp(-.70*ex*ex-((ey+1.16)/.82)**2);
+    const cheek=Math.exp(-(((t-.44)/.21)**2+((a-1.68)/.48)**2));
+    const relief=-.028*socket+.017*brow+.019*inside(opening)+.026*cheek;
+    const whiteBrow=inside(hypot((t-.572)/.116,(a-.92-.9*(t-.572))/.171));
+    const whiteCheek=S(a,1.51,1.85)*S(t,.06,.30);
+    const bars=t-.155*up+.078*up*up+.019*cos(3.4*a+6*t);
+    const forehead=S(cos(45*bars+.71*sin(18*t)),.39,.79)*(1-S(t,.565,.70))*S(up,-.30,.49);
+    const sidebars=S(cos(30*(t+.22*a)-1.12*sin(3.7*a)),.42,.84)
+      *(1-S(t,.43,.61))*S(a,1.17,1.63)*(1-S(a,2.50,2.89));
+    const tear=inside(hypot((t-.643)/.112,(a-1.37-3.1*(t-.643))/.064));
+    const orbital=inside(opening*.67);
+    const tint=C(0xc68543).lerp(C(0xf1ba78),.57*S(t,.56,.89))
+      .lerp(C(0xffebcd),max(whiteCheek,whiteBrow))
+      .lerp(C(0x241c18),max(forehead*(1-whiteBrow),sidebars,tear,orbital));
+    const iris=hypot(ex*1.55,ey*.65);
+    const gaze=C(0xdba64f).lerp(C(0x65472b),S(iris,.47,.87))
+      .lerp(C(0x131311),1-S(iris,.26,.40))
+      .lerp(C(0xffedc8),inside(hypot((ex-.14)/.109,(ey+.31)/.22)));
+    tint.lerp(gaze,inside(opening)).multiplyScalar(.98+.023*cos(t*237+7*sin(a*33)));
+    return [x+.42*relief,y+(h+relief)*up,(w+relief)*side,tint];
+  });
+}
+
+function tigerLeg(t, a, b, p) {
+  const band = S(cos(34*t+.95*a+1.35*b+.46*sin(t*17)),.42,.80)
+    *S(t,.04,.21)*(1-S(t,.75,.95));
+  return C(0xd28a42).lerp(C(0xf2d9b6),.45*t+.29*(1-abs(b)))
+    .lerp(C(0x30251e),band).multiplyScalar(grain(p));
 }
 
 function leopardHead(g, head, tiger) {
   const jaw = g.joint('jaw', head, 1.142, 0.865);
-  g.loft(
+  if (tiger) tigerSkull(g, head);
+  else g.loft(
     [[0.832, 1.042, 0, 0.11, 0.131], [0.941, 1.039, 0, 0.22, 0.221],
       [1.037, 1.032, 0, 0.275, 0.288], [1.163, 1.014, 0, 0.268, 0.263],
       [1.263, 1.002, 0, 0.211, 0.199], [1.343, 0.986, 0, 0.149, 0.143],
@@ -115,8 +182,7 @@ function leopardHead(g, head, tiger) {
     head, (t, a, b, p) => {
       const cheek = S(t, 0.25, 0.66) * (1 - S(a, -0.43, 0.035));
       const tear = S(t, 0.46, 0.61) * (1 - S(t, 0.66, 0.797)) * (1 - S(abs(a - 0.26), 0.06, 0.25));
-      const base = t < .72 && tiger ? tigerStripes(t, a, b, p) :
-        t < .62 ? spots(t, a, b, p) : C(tiger ? 0xe58b35 : 0xd39d49);
+      const base = t < .62 ? spots(t, a, b, p) : C(0xd39d49);
       return base.lerp(C(0xffefcf), cheek).lerp(C(0x382318), 0.88 * tear)
         .lerp(C(0x8a542c), 0.37 * S(a, 0.57, 0.91)).multiplyScalar(grain(p));
     }, { seg: 28, steps: 4, hair: -0.006, fuzz: 0.55 },
@@ -148,8 +214,16 @@ function leopardHead(g, head, tiger) {
         return a < 0 ? inner : C(0x211a18).lerp(C(0xffefcc), 1 - S(abs(t - 0.47), 0.095, 0.21));
       }, { seg: 14, steps: 3, hair: 0.01, fuzz: 0.62, twist: 0.34 * s },
     );
-    eye(g, head, s, 1.305, 1.075, 0.17, 0.046, false, 0xc8b156);
-    g.round(1.445, 0.919, s * 0.071, 0.067, 0.062, 0.077, head, 0xf4dcb7, 11);
+    if (!tiger) eye(g, head, s, 1.305, 1.075, 0.17, 0.046, false, 0xc8b156);
+    if (tiger) {
+      g.loft([[.994,1.05,s*.21,.032,.027],[1.044,.978,s*.248,.091,.057],
+        [1.013,.899,s*.266,.083,.059],[.954,.824,s*.273,.055,.043],[.891,.777,s*.272,.004,.005]],
+        head,(t) => C(0xd49a57).lerp(C(0xffebcb),S(t,.17,.60))
+          .lerp(C(0x372921),.83*(1-S(abs(t-.44),.026,.081))),{seg:16,steps:8,hair:.014});
+    }
+    const whiskerPad=tiger ? (t,a,b) => C(0xf4e1c4).lerp(C(0x3e3027),
+      S(cos(28*t+2*a)*cos(11*a),.62,.92)*S(abs(b),.25,.75)) : 0xf4dcb7;
+    g.round(1.445, 0.919, s * 0.071, 0.067, 0.062, 0.077, head, whiskerPad, tiger ? 36 : 11);
     g.round(1.505, 0.977, s * 0.057, 0.012, 0.016, 0.021, head, 0x110e0d, 7);
     g.stroke([[1.258, 0.898, 0.141 * s], [1.356, 0.859, 0.129 * s],
       [1.42, 0.852, 0.096 * s], [1.482, 0.871, 0.024 * s]],
@@ -184,15 +258,16 @@ function leopardLimbs(g, spine, tiger) {
         [ankle - 0.011, 0.113, z, 0.057, 0.057], [ankle, 0.066, z, 0.045, 0.044]],
       t => t < 0.31 ? mix(spine, leg, t, 0.016, 0.304) :
         t < 0.72 ? mix(leg, shin, t, 0.347, 0.642) : mix(shin, foot, t, 0.742, 0.944),
-      tiger ? tigerStripes : spots,
-      { seg: 13, steps: 3, hair: -0.009, fuzz: 0.39 },
+      tiger ? tigerLeg : spots,
+      { seg: tiger ? 20 : 13, steps: tiger ? 8 : 3, hair: -0.009, fuzz: 0.39 },
     );
     const pad = 0xd29958;
-    g.round(ankle + 0.031, 0.063, z, 0.106, 0.063, 0.094, foot, pad, 9);
+    const width = tiger && fore ? 1.20 : 1;
+    g.round(ankle + 0.031, 0.063, z, 0.106, 0.063, 0.094*width, foot, pad, 9);
     for (let i = 0; i < 4; i++) {
       const u = i - 1.5;
-      const toeX = ankle + 0.122 - 0.014 * u * u, toeZ = z + u * 0.041;
-      g.round(toeX, 0.042, toeZ, 0.058, 0.042, 0.032,
+      const toeX = ankle + 0.122 - 0.014 * u * u, toeZ = z + u * 0.041*width;
+      g.round(toeX, 0.042, toeZ, 0.058, 0.042, 0.032*width,
         foot, 0xdca75c, 6);
       if (fore) g.stroke([[toeX + 0.044, 0.046, toeZ], [toeX + 0.059, 0.037, toeZ],
         [toeX + 0.066, 0.013, toeZ]], [0.009, 0.006, 0.0004], foot, 0x6a5240, 5, { steps: 1 });
@@ -205,7 +280,7 @@ function bigCat(author, tiger) {
   const spine = g.joint('spine', null, 0, 0.8), neck = g.joint('neck', spine, 0.448, 0.858);
   const head = g.joint('head', neck, 1.065, 1.033);
   const bind = (t, q) => {
-    const x = q[0] / 0.761;
+    const x = q[0] / g.lengthScale;
     return x < 0.865 ? mix(spine, neck, x, 0.307, 0.814) : mix(neck, head, x, 0.866, 1.109);
   };
   g.loft(
@@ -215,7 +290,7 @@ function bigCat(author, tiger) {
       [0.387, 0.797, 0, 0.371, 0.33], [0.582, 0.828, 0, 0.353, 0.309],
       [0.755, 0.898, 0, 0.288, 0.246], [0.929, 0.994, 0, 0.234, 0.203],
       [1.082, 1.04, 0, 0.15, 0.18]],
-    bind, tiger ? tigerStripes : rosettes, { seg: 44, steps: 6, hair: -0.011, fuzz: 0.17 },
+    bind, tiger ? tigerStripes : rosettes, { seg: 44, steps: tiger ? 10 : 6, hair: -0.011, fuzz: 0.17 },
   );
   leopardHead(g, head, tiger);
   leopardLimbs(g, spine, tiger);
@@ -239,8 +314,7 @@ export const leopard = author => bigCat(author, false);
 export const tiger = author => bigCat(author, true);
 
 // Re-time support for real travel, including the extra airborne part of a gallop.
-function leopardPose({ joints: j, t, phase, speed, alert, feed, strike = 0, stride, placeFeet }) {
-  const scale = 0.71875;
+function leopardPose({ joints: j, t, phase, speed, alert, feed, strike = 0, stride, placeFeet }, scale = .71875) {
   const move = S(speed, 0.014, 0.81), run = S(speed, 1.8, 5.8);
   const stretch = 1 + 1.54 * S(speed, 0.95, 3.58);
   const contact = 0.61 - 0.16 * run, stance = contact / stretch;
@@ -479,6 +553,6 @@ function crocPose({ joints: j, t, phase, speed, alert, feed, strike = 0, swim = 
 
 export const predatorMotion = {
   leopard: { stride: 1.16, pose: leopardPose },
-  tiger: { stride: 1.32, pose: leopardPose },
+  tiger: { stride: 1.32, pose: state => leopardPose(state,.86) },
   croc: { stride: 0.79, pose: crocPose },
 };

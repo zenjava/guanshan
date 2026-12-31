@@ -34,13 +34,6 @@ const places = {
   lane: ['田边村道', -14, -8.52, 31.77, 1.54, 0.091],
   bridge: ['溪上石桥', -31.4, -8, 51, PI - 0.114, 0.09],
 };
-const animalPortrait = {
-  monkey: [0.53, 1.65],
-  gorilla: [0.71, 2.15],
-  giraffe: [1.18, 3.25],
-  tiger: [0.47, 2.28],
-  lion: [0.63, 2.62],
-};
 export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt, walkKey }) {
   const position = vec3(),
     velocity = vec3(),
@@ -197,7 +190,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     visitor.appearance.transform(id);
     ui.character.transform(id);
     if (animal) setCombatView(false);
-    if (portrait) portraitRange = animalPortrait[animal]?.[1] ?? .9;
+    if (portrait) framePortrait();
     return true;
   }
   function setCombatView(first){
@@ -289,16 +282,37 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     if (!next) return;
     ui.clear();
     resetPose();
-    portraitYaw = heading;
-    portraitPitch = 0.046;
-    portraitRange = animalPortrait[animal]?.[1] ?? .9;
-    // A visitor can stop with their nose to a door. Open on the nearest
-    // unblocked front or side angle in that case, never behind the wall.
+    framePortrait();
+  }
+  function framePortrait() {
+    const front = heading - (animal ? .52 : 0);
+    portraitPitch = animal ? .24 : .046;
+    portraitRange = fitPortraitRange();
+    const frame=visitor.appearance.portrait;
+    let bestYaw=front, bestScore=-1;
     for (let i = 0; i <= 12; i++) {
       const sign = i % 2 ? -1 : 1;
-      portraitYaw = heading + (sign * Math.ceil(i / 2) * PI) / 6;
-      if (portraitDistance() > 0.46) break;
+      portraitYaw = front + (sign * Math.ceil(i / 2) * PI) / 6;
+      const d=portraitDistance();
+      let score=d/portraitRange;
+      // A pillar beside the centre ray can still hide the face or the
+      // hindquarters. Check both ends of the animal from the proposed lens.
+      if (frame) {
+        const lens=origin.copy(pivot).addScaledVector(direction,d);
+        for (const end of [-1,1]) {
+          const along=end*.90*frame.radius;
+          probe.copy(pivot).addScaledVector(side.set(sin(heading),0,cos(heading)),along);
+          probe.y+=end*frame.halfHeight*.45;
+          score=Math.min(score,world.clearance(probe,direction,portraitRange)/portraitRange);
+          probe.sub(lens);
+          const path=probe.length();
+          if (path>.001) score=Math.min(score,world.clearance(lens,probe.multiplyScalar(1/path),path)/path);
+        }
+      }
+      if (score>bestScore) {bestYaw=portraitYaw;bestScore=score;}
+      if (frame ? score>.98 : d>.46) break;
     }
+    portraitYaw=bestYaw;
   }
   // The orbit shot only probes the cats, hens and squirrel on the
   // apron. Build the same triangle index for their entire range, then
@@ -519,7 +533,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
   }
   function zoom(factor) {
     if (portrait) {
-      portraitRange = clamp(portraitRange * factor, 0.44, 2.9);
+      portraitRange = clamp(portraitRange * factor, 0.44, Math.max(2.9, fitPortraitRange() * 1.4));
       return;
     }
     range = clamp(range * factor, 1.68, 7.25);
@@ -795,9 +809,18 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     pose.side = pose.locked && speed > 0.02 ? (velocity.x * c - velocity.z * s) / speed : 0;
     visitor.animate(dt, visual, heading, speed, wind, false, running, lean, launchAmount, pose);
   }
+  function fitPortraitRange() {
+    const frame = visitor.appearance.portrait;
+    if (!frame) return .9;
+    const slope = Math.tan(20 * PI / 180);
+    return 1.10 * Math.max(frame.halfHeight / slope + frame.radius,
+      frame.radius / Math.sin(Math.atan(slope * camera.aspect)));
+  }
   function portraitDistance() {
-    const height = animalPortrait[animal]?.[0] ?? 1.55 - Math.max(0, portraitRange - 1) * .24;
-    pivot.set(visual.x, visual.y + height, visual.z);
+    const frame = visitor.appearance.portrait;
+    const height = frame?.height ?? 1.55 - Math.max(0, portraitRange - 1) * .24;
+    const center = frame?.center ?? 0;
+    pivot.set(visual.x + center*sin(heading), visual.y + height, visual.z + center*cos(heading));
     const h = cos(portraitPitch);
     direction.set(sin(portraitYaw) * h, sin(portraitPitch), cos(portraitYaw) * h);
     return Math.max(0.09, world.clearance(pivot, direction, portraitRange + 0.09) - 0.09);
@@ -834,7 +857,9 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     // As the sight lifts, shorten the boom before the lens sweeps into the
     // ground. The target rises too, retaining the same pitch and centre ray.
     const sky = smoothstep(-pitch, 0.13, 1.26);
-    const eyeHeight = 1.41 - 0.365 * pose.low - 0.615 * pose.prone;
+    const shoulderHeight = 1.41 - 0.365 * pose.low - 0.615 * pose.prone;
+    const frame = visitor.appearance.portrait;
+    const eyeHeight = frame ? lerp(frame.height + .24, shoulderHeight, aim) : shoulderHeight;
     const raised = sky * (0.54 + 0.09 * pose.low + 0.3 * pose.prone) * (1 - scope);
     pivot.set(position.x, eyeY + (eyeHeight + raised) * combatSize, position.z);
     const phone = clamp(camera.aspect * 1.53, 0.6, 1);

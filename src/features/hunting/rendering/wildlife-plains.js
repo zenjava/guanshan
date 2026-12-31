@@ -77,8 +77,8 @@ function coatCells(u, phi, columns) {
     }
   }
   const edge = sqrt(second)-sqrt(nearest);
-  const umber = C(0x73381e).lerp(C(0xb76a32), shade).multiplyScalar(.89 + .42*nearest);
-  return C(tall.pale).lerp(umber, S(edge,.049,.264));
+  const umber = C(0x773520).lerp(C(0xad5830), shade).multiplyScalar(.94 + .21*nearest);
+  return C(0xffe8bb).lerp(umber, S(edge,.027,.142));
 }
 
 function band(phase, strength = 1) {
@@ -100,7 +100,7 @@ function colour(d, t, a, b, p, phi) {
   }
   // 羚羊的侧腹深带紧贴白腹，背部渐变成赭黄色，臀镜与黑尾形成反差。
   const border = -.237+.053*cos(p.x*8+.23);
-  const stripe = (1-S(abs(a-border),.103,.172))*S(t,.104,.21)*(1-S(t,.717,.872));
+  const stripe = (1-S(abs(a-border),.142,.203))*S(t,.094,.19)*(1-S(t,.74,.89));
   const base = C(0xe3af67).lerp(C(0x9c6339),S(a,-.08,.91));
   const rump = (1-S(t,.13,.276))*S(-a,-.36,.301);
   return base.lerp(C(d.pale),max(1-S(a,border-.252,border-.11),rump)).lerp(C(d.dark),stripe);
@@ -109,8 +109,8 @@ function colour(d, t, a, b, p, phi) {
 function torso(g, spine, d) {
   const rows = d.body.map(([x,y,h,w])=>[x,y,0,h,w]);
   g.loft(rows,spine,(t,a,b,p,phi)=>colour(d,t,a,b,p,phi), {
-    steps: d === tall ? 5 : d === striped ? 7 : 4,
-    seg: d === tall ? 42 : d === striped ? 28 : 34,
+    steps: d === tall ? 9 : d === striped ? 7 : 4,
+    seg: d === tall ? 88 : d === striped ? 28 : 34,
     hair: d === tall ? -.022 : d === striped ? -.013 : -.011, fuzz: .146, uv: d.face*.39,
   });
 }
@@ -143,7 +143,7 @@ function neck(g, spine, d) {
     if (d===tall) return coatCells(t*8.41+.102*b+11,phi,5);
     if (d===striped) return band(pattern(t,a,b));
     return C(0xb37d48).lerp(C(d.pale),1-S(a,-.824,-.131));
-  },{seg:d===tall ? 24 : 18,steps:d===swift ? 3 : 6,hair:-.012,fuzz:.118,uv:d.face*.316});
+  },{seg:d===tall ? 56 : 18,steps:d===tall ? 12 : d===swift ? 3 : 6,hair:-.012,fuzz:.118,uv:d.face*.316});
   if (d!==swift) {
     // 鬃毛根随颈部截面移动。头颈弯曲时各段脊线与皮肤使用相同权重。
     const mane = rows.map(([x,y,z,r],i)=>{

@@ -26,7 +26,7 @@ export function makeLionMane(g,neck,head,bind){
   let seed=9587;
   const rand=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
   const shift=()=>rand()-.5;
-  const chocolate=0x493024,umber=0x794724,honey=0xb77c41,straw=0xdcae6c;
+  const chocolate=0x35251e,umber=0x724725,honey=0xb77c41,straw=0xdcae6c;
   g.loft([[.222,.874,0,.126,.117],[.336,.91,0,.224,.238],
     [.5,.958,0,.317,.324],[.62,.988,0,.363,.367],
     [.735,.978,0,.405,.398],[.85,.983,0,.416,.407],
@@ -51,8 +51,8 @@ export function makeLionMane(g,neck,head,bind){
       const lower=1-S(u,-1,.23),flank=abs(v),f=1-S(u,.14,1);
       const x=[.634,.908,1.077,.828,1.083][layer]+shift()*.123;
       const rad=[.353,.391,.331,.379,.328][layer]+shift()*.025;
-      const L=.238+rand()*.253+.071*(1-f)+.033*(1-lower)*cos(4*a);
-      const fall=(.043+f*(.067+.182*flank)+.069*rand())*(.8+.25*lower);
+      const L=.12+rand()*.16+.10*(1-f)+.033*(1-lower)*cos(4*a);
+      const fall=(.053+f*(.10+.205*flank)+.062*rand())*(.8+.30*lower);
       const b=a+.136*shift()+v*.163;
       const fan=(outer?.017:0)+.032*shift();
       const normal=[.19,.07+u,v];
@@ -62,8 +62,8 @@ export function makeLionMane(g,neck,head,bind){
         [x-L*.704,.999+(.466+fan)*cos(b)-.44*fall,(.467+fan)*sin(b)],
         [x-L,.987+(.342+fan+.096*rand())*cos(b)-fall,(.368+fan+.1*rand())*sin(b)]
       ];
-      const color=c(umber).lerp(c(honey),S(u,-.76,.67))
-        .lerp(c(chocolate),lower*.63).multiplyScalar(.645+.63*rand());
+      const color=c(umber).lerp(c(honey),S(u,-.55,.72))
+        .lerp(c(chocolate),lower*.84).multiplyScalar(.645+.63*rand());
       const joint=u<-.26?bib:ruff;
       const rig=t=>[x>.96?head:neck,joint,S(t,0,.9)*.79];
       hair(control,normal,rig,color,outer?.0009+.0018*rand():.0058+.0073*rand(),outer);
@@ -71,10 +71,10 @@ export function makeLionMane(g,neck,head,bind){
   }
   for(let i=0;i<377;i++){
     const f=i/377*2-1,x=1.033+.154*rand(),z=.295*f;
-    const y=.805+.13*f*f,length=.196+rand()*.146;
+    const y=.805+.13*f*f,length=.22+rand()*.162;
     const w=shift()*.118,loose=i%3===0;
-    const path=[[x,y,z],[x+.064,y-.094,z+.041*f],[x-.038,y-.205,z+w],[x-.086+shift()*.145,y-length,z*.759+w]];
-    hair(path,[.978,-.29,f*.69],t=>[head,bib,S(t,0,.87)],c(chocolate).lerp(c(honey),.027+.34*rand()+.189*f*f),
+    const path=[[x,y,z],[x+.042,y-.094,z+.041*f],[x+.01,y-.211,z+w],[x-.036+shift()*.092,y-length,z*.759+w]];
+    hair(path,[.978,-.29,f*.69],t=>[head,bib,S(t,0,.87)],c(chocolate).lerp(c(honey),.016+.14*rand()+.163*f*f),
       loose?.0015:.0036+.008*rand(),loose);
   }
   for(const s of [-1,1]){
@@ -111,7 +111,7 @@ export function makeLionMane(g,neck,head,bind){
     const x=1.175+.066*rand()-.13*d*d,y=1.247+.027*shift()-.044*d*d;
     const h=(.069+rand()*.139)*(1-.426*d*d),fan=.094*u+.059*shift()-.039;
     const path=[[x,y,z],[x+.035,y+h*.82,z+fan*.33],
-      [x-.101,y+h*1.14,z+fan],[x-.171-rand()*.186,y+h*.873,z+fan*1.309]];
+      [x-.076,y+h*1.07,z+fan],[x-.12-rand()*.117,y+h*.68,z+fan*1.309]];
     const loose=i%2===0;
     hair(path,[.512,.82,u*.36],t=>[head,crest,S(t,0,.914)],
       c(umber).lerp(c(straw),rand()*.758+.08),loose?.0012:.003+.004*rand(),loose);
