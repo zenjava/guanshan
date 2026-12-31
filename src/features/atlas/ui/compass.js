@@ -7,7 +7,7 @@ import {falls} from '../../../world/water/domain/watershed.js';
 const glyph=d=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 const mountain=glyph('M2 19l7-14 5 10 3-6 5 10H2zM6 11l2 1 2-2 2 2');
 const waves=glyph('M3 6q2-3 5 0t5 0 5 0 4 0M3 12q2-3 5 0t5 0 5 0 4 0M3 18q2-3 5 0t5 0 5 0 4 0');
-const sword=glyph('M9 14L17 4l5-2-2 5-10 8M5 11l8 8m-9-1 4-4 2 2-4 4-2-2zm-2 4 3-3');
+const ascent=glyph('M3 18q8 0 17-13M12 5h8v8');
 const arrow=glyph('M8 4l8 8-8 8');
 const eye=glyph('M2 12q10-15 20 0-10 15-20 0zM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0');
 const boat=glyph('M2 12l2 5h16l2-5H2ZM3 21q2-2 4 0t4 0 4 0 4 0 3 0M7 12l8-10 2 1-6 9M13 12l2-3m-9 3 3-4');
@@ -38,17 +38,17 @@ const panel=`
   <div class="aw-foot">
     <div class="aw-use">
       <div class="aw-intent" role="group" aria-label="前往方式">
-        <button data-intent="fly" aria-pressed="true">${sword}御剑直达</button>
+        <button data-intent="fly" aria-pressed="true">${ascent}飞行直达</button>
         <button data-intent="drop" aria-pressed="false">${chute}空降</button>
         <button data-intent="visit" aria-pressed="false">${eye}观景</button>
       </div>
       <span class="aw-tip" role="status">点选地点即可飞往</span>
     </div>
-    <div class="aw-rides" role="group" aria-label="御剑俯瞰">
-      <span>${sword}御剑俯瞰</span>
-      <button data-go="fly-snow" aria-label="御剑俯瞰霁雪岭">霁雪岭${arrow}</button>
-      <button data-go="fly-falls" aria-label="御剑俯瞰飞瀑">观飞瀑${arrow}</button>
-      <button data-go="fly-lake" aria-label="御剑俯瞰青潭">青潭${arrow}</button>
+    <div class="aw-rides" role="group" aria-label="空中俯瞰">
+      <span>${ascent}空中俯瞰</span>
+      <button data-go="fly-snow" aria-label="空中俯瞰霁雪岭">霁雪岭${arrow}</button>
+      <button data-go="fly-falls" aria-label="空中俯瞰飞瀑">观飞瀑${arrow}</button>
+      <button data-go="fly-lake" aria-label="空中俯瞰青潭">青潭${arrow}</button>
     </div>
     <button data-go="cave-gate" class="aw-entry">${arch}岩洞石门</button>
   </div>`;

@@ -59,7 +59,11 @@ export function swordFlight({scene,walker,camera,terrain,notice,canvas,flightKey
  }
  const panel=flightPanel(toggle,movementTip,keyHint);
  const {pressed,clear,hold}=flightInput({panel,flightKey,isActive:()=>active,checkLift,reset:()=>{rising=0}});
- function ui(){deck.visible=active;panel.show(active)}
+ function ui(){if(!active)deck.visible=false;panel.show(active)}
+ function animateSword(time,speed,crosswind){
+   deck.visible=!walker.unaidedFlight;
+   if(deck.visible)deck.userData.flutter(time,speed,crosswind);
+ }
  function start(){
    if(active||!walker.active)return;
    automatic=null;
@@ -93,7 +97,7 @@ export function swordFlight({scene,walker,camera,terrain,notice,canvas,flightKey
    residual=dash=bank=attitude=0;
    walker.faceView?.(spot?.yaw??yaw,clamp(spot?.pitch??pitch,-.48,.88));
    canvas.focus({preventScroll:true});
-   if(show)notice(hit.roof?'已在屋面收剑 · K 跳跃':'已收剑 · 空格跑步 · K 跳跃');
+   if(show)notice(hit.roof?'已落在屋面 · K 跳跃':'已落地 · 空格跑步 · K 跳跃');
    window.dispatchEvent(new CustomEvent('guanshan-land',{detail:{x,y:pos.y,z,roof:hit.roof}}));
  }
  // V and the landing button resolve immediately. Q/B retain manual descent.
@@ -113,7 +117,7 @@ export function swordFlight({scene,walker,camera,terrain,notice,canvas,flightKey
    pos.copy(spot);
    touchDown(false,spot);
    if(active){automatic=null;baseHeight=pos.y+1;notice('这里暂时无法落地');return}
-   const title=spot.roof?'已在屋顶收剑':'已抵达'+(spot.name||'目的地');
+   const title=spot.roof?'已落在屋顶':'已抵达'+(spot.name||'目的地');
    notice(title+(spot.offset>1?' · 已避开障碍，调整 '+Math.round(spot.offset)+' 米':' · 可自由行走'));
  }
  function navigate(dt,time){
@@ -251,7 +255,7 @@ export function swordFlight({scene,walker,camera,terrain,notice,canvas,flightKey
    deck.position.copy(pos);deck.position.y+=hover;
    deck.rotation.set(-attitude,heading,bank,'YXZ');
    climate.windAt(pos.x,pos.y+1,pos.z,localWind);
-   deck.userData.flutter(time,motor.result.airspeed,localWind.x*cos(heading)-localWind.z*sin(heading));
+   animateSword(time,motor.result.airspeed,localWind.x*cos(heading)-localWind.z*sin(heading));
    walker.flyPose(dt,deck.position,heading,bank,attitude,horizontal);
    camAnchor.x=pos.x;camAnchor.z=pos.z;
    camAnchor.y=damp(camAnchor.y,pos.y+1.07,11.23,dt);
@@ -290,7 +294,7 @@ export function swordFlight({scene,walker,camera,terrain,notice,canvas,flightKey
    camera.fov=damp(camera.fov,reduce?55:51+6*smoothstep(horizontal,0,12)+15*rush+3*dash,4.1,dt);
    const altitude=pos.y>80?'海拔 '+Math.round(pos.y+datum)+' m  ·  离地 ':'';
    const label=altitude+Math.round(Math.max(0,pos.y-floor))+' m  ·  '+Math.round(hypot(horizontal,vel.y)*3.6)+' km/h'+(dash>.44?'  ·  加速':'');
-   panel.update(automatic?'御剑直达 · '+(automatic.route.to.name||'目的地'):label,
+   panel.update(automatic?'飞往'+(automatic.route.to.name||'目的地'):label,
      automatic?100*automatic.elapsed/automatic.route.duration:Math.min(100,hypot(horizontal,vel.y)/flightSpec.boost*100),dash>.5);
  }
  function update(dt,t){
@@ -339,5 +343,5 @@ export function swordFlight({scene,walker,camera,terrain,notice,canvas,flightKey
      camera.fov=rejoin?.fov??fov;visual(0,time);camera.updateProjectionMatrix();
    };
  }
- return {flyTo,interrupt,suspendForArena,clear,get model(){return deck},align(){if(active&&walker.viewLocked){yaw=heading;lookYaw=yaw}},get active(){return active},get speed(){return active?vel.length():0},get state(){return {x:pos.x,y:pos.y,z:pos.z,vy:vel.y,speed:vel.length(),heading,yaw,bank,dash,landing:false,direct:!!automatic,age}},start,stop,toggle,update,turn(dx,dy){yaw-=dx*.0056;pitch=clamp(pitch+dy*.004,-.48,1.36)},zoom(k){zoom=clamp(zoom*k,2.57,16)}};
+ return {flyTo,interrupt,suspendForArena,clear,animateSword,get model(){return deck},align(){if(active&&walker.viewLocked){yaw=heading;lookYaw=yaw}},get active(){return active},get speed(){return active?vel.length():0},get state(){return {x:pos.x,y:pos.y,z:pos.z,vy:vel.y,speed:vel.length(),heading,yaw,bank,dash,landing:false,direct:!!automatic,age}},start,stop,toggle,update,turn(dx,dy){yaw-=dx*.0056;pitch=clamp(pitch+dy*.004,-.48,1.36)},zoom(k){zoom=clamp(zoom*k,2.57,16)}};
 }

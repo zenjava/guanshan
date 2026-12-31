@@ -6,8 +6,8 @@ export function flightPanel(toggle,movementTip,keyHint){
  function show(active){
    document.body.classList.toggle('flying',active);
    flyButton.setAttribute('aria-pressed',active);
-   flyButton.title=(active?'立即落到正下方':'御剑飞行')+' ('+keyHint('flight')+')';
-   flyButton.querySelector('span').textContent=active?'落地':'御剑';
+   flyButton.title=(active?'立即落到正下方':'起飞')+' ('+keyHint('flight')+')';
+   flyButton.querySelector('span').textContent=active?'落地':'起飞';
    touchPad.hidden=hud.hidden=!active;
    $('.tip span').textContent=movementTip(active);
  }

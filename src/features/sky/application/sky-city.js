@@ -77,8 +77,10 @@ export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear,p
     npc.group.rotation.y=body.heading=a;
     scene.add(npc.group);masters.set(id,{...npc,body,id,a,home});
   }
-  function stand(){
+  function stand(avatar,animal){
     while(masters.size<stops.length)warm();
+    hero.appearance.select(avatar);
+    hero.appearance.transform(animal);
     player.position.set(0,0,59);
     player.heading=yaw=PI;range=4.9;pitch=.18;
     hero.group.visible=true;

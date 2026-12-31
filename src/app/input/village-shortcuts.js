@@ -30,12 +30,12 @@ export function createVillageShortcuts() {
       control('jump','跳跃',['KeyK'],['walk']),
       control('crouch','蹲下／起身',['KeyC'],['walk']),
       control('prone','趴下／起身',['KeyZ'],['walk']),
-      action('flight','御剑起飞／落地',['KeyV']),
-      control('lift','御剑上升',['Space','KeyE'],['flight']),
-      control('sink','御剑下降',['KeyQ'],['flight']),
-      control('liftFast','御剑快升',['KeyZ'],['flight']),
-      control('sinkFast','御剑快降',['KeyB'],['flight']),
-      control('boost','御剑加速',['ShiftLeft','ShiftRight'],['flight']),
+      action('flight','起飞／落地',['KeyV']),
+      control('lift','飞行上升',['Space','KeyE'],['flight']),
+      control('sink','飞行下降',['KeyQ'],['flight']),
+      control('liftFast','快速上升',['KeyZ'],['flight']),
+      control('sinkFast','快速下降',['KeyB'],['flight']),
+      control('boost','飞行加速',['ShiftLeft','ShiftRight'],['flight']),
     ]},
     {label:'直达场景', actions:sceneGroups.flatMap(({scenes}) => scenes.map(([id,label]) => {
       if (id === 'guide') return action('scene:guide',label,['KeyB'],ground);

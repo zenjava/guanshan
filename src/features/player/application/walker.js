@@ -485,7 +485,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     speed = metres;
     velocity.set(sin(angle) * cos(climb), sin(climb), cos(angle) * cos(climb)).multiplyScalar(metres);
     climate.windAt(pos.x, pos.y + 1.4, pos.z, wind);
-    visitor.fly(dt, position, angle, roll, climb, metres, wind);
+    visitor.fly(dt, position, angle, roll, climb, metres, wind, characters[avatar].unaidedFlight);
   }
   function turn(dx, dy) {
     if (portrait) {
@@ -948,6 +948,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     transform,
     characterCast: on => visitor?.appearance.cast(on),
     get avatar() { return avatar; },
+    get unaidedFlight() { return !!characters[avatar].unaidedFlight; },
     get animal() { return animal; },
     get attackPhase() { return pose.form ? pose.phase : -1; },
     get attackForm() { return pose.form; },

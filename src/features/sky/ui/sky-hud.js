@@ -325,7 +325,7 @@ export function skyHud(action,stick,press){
     airPanel.hidden=airKeys.hidden=!hover;limit.hidden=true;lookLabel=null;
     actions.hidden=note.hidden=!walk&&!wide;
     title.hidden=fight;bars.hidden=row.hidden=hint.hidden=!fight;meter.hidden=!transit;
-    title.querySelector('h2').textContent=({ascent:dragon?'乘龙登云':'御剑登云',return:'归向观山',hover:dragon?'乘龙悬停':'御剑悬停',panorama:'云城全景',overlook:'俯瞰大地'})[mode]||'云上天阙';
+    title.querySelector('h2').textContent=({ascent:dragon?'乘龙登云':'登云',return:'归向观山',hover:dragon?'乘龙悬停':'空中悬停',panorama:'云城全景',overlook:'俯瞰大地'})[mode]||'云上天阙';
     title.querySelector('span').textContent=hover?'观山村上空':transit?'观山村　／　南天门':'村庄上空 10,000 米';
     if(transit){
       ribbon.innerHTML=flightButton('hover','悬停','X',true)+(mode==='ascent'?flightButton('back','终止升空'):'');

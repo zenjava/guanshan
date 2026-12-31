@@ -43,7 +43,7 @@ export function createWorldSystems({scene, camera, canvas, renderer, render, ter
         if (flight.active) flight.stop();
         duel.choose(snapshot('#person'), false, true);
       } else if (transfer) notice(dragon ? '已进入低空 · Q 下降 · E 下龙' : '已进入低空 · Q 下降 · V 落地');
-      else notice(dragon ? '已返回 · E 下龙' : '已返回起飞处 · 按 V 收剑落地');
+      else notice(dragon ? '已返回 · E 下龙' : '已返回起飞处 · 按 V 落地');
     },
   });
   const systems = {basketball, journey, duel, rides, equipment, flight};

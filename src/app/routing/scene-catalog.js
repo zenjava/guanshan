@@ -11,8 +11,8 @@ export const sceneGroups = [
   {label:'水上与天空', scenes:[
     ['lake','青潭','钓鱼、游泳与潜水','lake-open'],
     ['raft','皮筏漂流','顺五叠溪穿过石桥，漂向青潭','raft-open'],
-    ['fly','御剑巡游','驾剑飞越村庄与群山'],
-    ['sky','登临空岛','御剑登云，探索空岛','ascend'],
+    ['fly','空中巡游','飞越村庄与群山'],
+    ['sky','登临空岛','穿云而上，探索空岛','ascend'],
     ['rides','载具','选择车辆或坐骑','ride-open'],
   ]},
   {label:'竞技与挑战', scenes:[

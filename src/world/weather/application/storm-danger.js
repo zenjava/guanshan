@@ -40,7 +40,7 @@ export function stormDanger({camera,walker,terrain,flight,canvas,allowed,enter,n
   function beckon(){
     if(active)return;
     enter();
-    if(!armed())return notice('请在村里的露天处或低空御剑时引雷');
+    if(!armed())return notice('请在村里的露天处或低空飞行时引雷');
     if(sheltered())return notice('屋顶挡住了雷电 · 走到露天处再引雷');
     forced=warned=chosen=true;
     wait=2.65;
@@ -182,7 +182,7 @@ export function stormDanger({camera,walker,terrain,flight,canvas,allowed,enter,n
     if(landed<0)show('雷击坠落','离地 '+Math.ceil(gap)+' 米');
     if(landed>.98&&result.hidden){
       caption.hidden=true;result.hidden=false;
-      result.querySelector('p').textContent=(wasFlying?'御剑中断 · ':'')+
+      result.querySelector('p').textContent=(wasFlying?'飞行中断 · ':'')+
         (startY-floor>1?'坠落 '+Math.round(startY-floor)+' 米 · ':'')+(roof?'落在屋顶':'落在地面');
       $('bolt-revive').focus({preventScroll:true});
     }

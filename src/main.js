@@ -1080,7 +1080,8 @@ async function startVillage(loading,boot,jobs){
         meteor:air.uMeteorHead.value.w,fireworks:fireworks?.active?fireworks.elapsed:null,
         display:fireworks?.mode,drones:fireworks?.droneCount},strike:danger.status,
       basketball:basketball?.status,ride:rides?.status,realm:journey?.status,people:people.status,
-      comparison:registration.id,hosts:hosts.status,gates:gateState(),facing:point(camera.getWorldDirection(V())),mode,time:timeline.elapsed,match,active:flight.active,site:guide.id,stance:walker.stance,gear:equipment.status,duel:duel.status,wildlife:wildlife.status,birds:birds.inspect(),pitch:walker.viewPitch,scopeFov:walker.scopeFov,flying:flight.state,
+      comparison:registration.id,hosts:hosts.status,gates:gateState(),facing:point(camera.getWorldDirection(V())),mode,time:timeline.elapsed,match,active:flight.active,site:guide.id,stance:walker.stance,gear:equipment.status,duel:duel.status,wildlife:wildlife.status,birds:birds.inspect(),pitch:walker.viewPitch,scopeFov:walker.scopeFov,
+      flying:{...flight.state,swordVisible:flight.model.visible},
       locked:!!walker.viewLocked,viewYaw:walker.viewYaw,character:point(walker.position),speed:point(walker.velocity),heading:walker.heading,running:walker.running,
       roof:walker.onRoof,jumping:walker.airborne,under:terrain.roofAt(walker.position.x,walker.position.z),
       eye:point(camera.position),ground:walker.supportAt(walker.position.x,walker.position.z),fov:camera.fov,
@@ -1249,7 +1250,7 @@ for (let [selector, direction] of [
   };
 }
 function movementTip(flying = false) {
-  if (innerWidth < 760) return flying ? '点落地立即收剑 · 按住快降可控下降' : '摇杆行走 · 拖动转向';
+  if (innerWidth < 760) return flying ? '点落地按钮着陆 · 按住快降可控下降' : '摇杆行走 · 拖动转向';
   const primary = id => keyHint(id).split(' / ')[0];
   if (flying) return `${primary('lift')} 升 · ${primary('sink')} 降 · ${primary('liftFast')} 快升 · ${primary('sinkFast')} 快降 · ${primary('boost')} 加速 · ${primary('flight')} 落地`;
   const arrows = ['forward','left','back','right'].map(primary).join(' ');
@@ -1270,7 +1271,7 @@ const sceneMenu = bindSceneMenu({
     const hints = [
       ['#home','reset','重置视角'], ['#jump-open','map','在地图上选择人物落点'], ['#hunt-guide','map','查看动物分布与空投位置'],
       ['#heading-lock','lock','镜头跟随人物面向'], ['#hide','hide','隐藏界面'], ['#full','fullscreen','全屏'],
-      ['#fly','flight',flight?.active?'立即落到正下方':'御剑飞行'],
+      ['#fly','flight',flight?.active?'立即落到正下方':'起飞'],
       ['#walker-jump','jump','跳跃'], ['#crouch','crouch','蹲下或起身'], ['#prone','prone','趴下或起身'],
       ['#flight-control [data-code="Space"]','lift','上升'], ['#flight-control [data-code="KeyQ"]','sink','按住下降'],
       ['#flight-control [data-code="KeyZ"]','liftFast','按住快速上升'], ['#flight-control [data-code="KeyB"]','sinkFast','按住快速下降'],

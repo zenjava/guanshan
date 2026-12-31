@@ -109,7 +109,7 @@ export function createSkyJourney({canvas,camera,renderer,scene,render,flight,rid
     mount=dragon?dragon.group:flight.model;
     restore=dragon?dragon.resume:flight.suspendForArena();
     if(!dragon)walker.setFlight(true);
-    mount.visible=true;
+    else mount.visible=true;
     releaseSurface=claimSurface('skyward');
     focusCanvas(canvas);
     reset();
@@ -409,14 +409,19 @@ export function createSkyJourney({canvas,camera,renderer,scene,render,flight,rid
     if(high)local.y-=SKY_HEIGHT;
     const source=high?sky.scene:scene;
     if(mount.parent!==source)source.add(mount);
-    mount.visible=true;
     mount.position.copy(local);mount.rotation.set(-slope,angle,bank,'YXZ');
     walker.position.copy(world);
+    if(high&&!dragon&&!cloudHero.group.visible){
+      cloudHero.appearance.select(walker.avatar);
+      cloudHero.appearance.transform(walker.animal);
+    }
     if(cloudHero)cloudHero.group.visible=high&&!dragon;
-    if(dragon)dragon.pose(dt,t,speed,velocity);
-    else{
-      mount.userData.flutter(t,free?speed:fast*65,3);
-      if(high)cloudHero.fly(dt,local,angle,bank,slope,speed,wind);
+    if(dragon){
+      mount.visible=true;
+      dragon.pose(dt,t,speed,velocity);
+    }else{
+      flight.animateSword(t,free?speed:fast*65,3);
+      if(high)cloudHero.fly(dt,local,angle,bank,slope,speed,wind,walker.unaidedFlight);
       else walker.flyPose(dt,world,angle,bank,slope,speed);
     }
     const range=(dragon?13.4:5.05)+(dragon?2.6:1.05)*fast;
@@ -472,7 +477,7 @@ export function createSkyJourney({canvas,camera,renderer,scene,render,flight,rid
       if(!city)load(duration);
       leg='city';mount.visible=false;cloudHero.group.visible=false;streaks(local,time);
       camera.far=96000;camera.near=.095;camera.up.set(0,1,0);
-      city.stand();cityFrame(time,dt);
+      city.stand(walker.avatar,walker.animal);cityFrame(time,dt);
       arrival=(performance.now()-departure)*.001;
       return;
     }

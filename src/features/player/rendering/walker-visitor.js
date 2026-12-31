@@ -1444,11 +1444,36 @@ export function createVisitor(world, weaponSocket = new T.Group()) {
     palmPose(dt,pose);
   }
   const balance = swordRider(rig, ankleY);
-  function fly(dt, position, yaw, bank, pitch, speed, wind) {
+  function fly(dt, position, yaw, bank, pitch, speed, wind, unaided = false) {
     clock += Math.min(0.12, dt);
     group.position.copy(position);
     group.rotation.set(-pitch, yaw, bank, 'YXZ');
-    balance(dt, clock, yaw, bank, pitch, speed, wind);
+    if (unaided) {
+      const glide = smoothstep(speed, 0, 22), sway = sin(clock * 2.2);
+      hips.position.set(0, hipY, 0);
+      hips.rotation.set(.45 * glide, 0, 0);
+      torso.rotation.set(.13 * glide, 0, -.15 * bank);
+      chest.rotation.set(0, 0, 0);
+      neck.rotation.set(-.32 * glide, 0, 0);
+      head.rotation.set(-.20 * glide, 0, 0);
+      bag.rotation.set(.12 * glide, 0, 0);
+      tails.rotation.set(.13 + .35 * glide, 0, .035 * sway);
+      for (const {s, leg, shin, foot, arm, elbow, hand, fingers, tips, shadow} of limbs) {
+        shadow.visible = false;
+        const lead = s > 0 ? 1 : 0;
+        leg.rotation.set(-.16 - .32 * lead + .28 * glide, 0, s * .06);
+        shin.rotation.set(.32 + .36 * lead, 0, 0);
+        foot.rotation.set(.16, 0, 0);
+        arm.rotation.set(-.14 - lead * 2.62 * glide, 0, s * (.25 + .04 * sway));
+        elbow.rotation.set(-.38 + .26 * lead * glide, 0, 0);
+        hand.rotation.set(0, 0, 0);
+        fingers.rotation.set(0, 0, -s * .28);
+        tips.rotation.set(0, 0, -s * .19);
+      }
+      appearance.pose(dt, 0, 'none');
+    } else {
+      balance(dt, clock, yaw, bank, pitch, speed, wind);
+    }
     fitShirt();
     palmPose(dt);
   }

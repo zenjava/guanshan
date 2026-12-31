@@ -1,9 +1,9 @@
 export const characters = {
   default: { name: '默认访客', ability: '', weapon: 'rifle' },
-  wukong: { name: '孙悟空', ability: '毫毛分身、七十二变', weapon: 'jingubang' },
-  thor: { name: '雷神', ability: '雷神重砸', weapon: 'mjolnir' },
+  wukong: { name: '孙悟空', ability: '毫毛分身、七十二变', weapon: 'jingubang', unaidedFlight: true },
+  thor: { name: '雷神', ability: '雷神重砸', weapon: 'mjolnir', unaidedFlight: true },
   zoro: { name: '索隆', ability: '三刀流·裂风斩', weapon: 'jian' },
-  yang: { name: '杨戬', ability: '法天象地', weapon: 'erlang' },
+  yang: { name: '杨戬', ability: '法天象地', weapon: 'erlang', unaidedFlight: true },
 };
 
 export const animalForms = {

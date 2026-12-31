@@ -626,6 +626,45 @@ checkWalk();
      console.log('roof from map',b.character,b.under);
      assert.equal(errors.length,0);return;
     }
+    if(process.argv.includes('character-flight')){
+      await go('person');
+      for (const [avatar, sword] of [['yang',false],['default',true],['thor',false],['zoro',true],['wukong',false]]) {
+        await el('#walker-avatar').selectOption(avatar);
+        await page.keyboard.press('v');
+        await page.waitForFunction(()=>villageStatus().active && villageStatus().flying.age > .3);
+        const airborne = await state();
+        assert(airborne.character.y > airborne.ground);
+        assert.equal(airborne.flying.swordVisible, sword, avatar);
+        if (avatar === 'wukong') {
+          await page.keyboard.down('Shift');
+          await page.keyboard.press('Space');
+          await page.keyboard.up('Shift');
+          await page.waitForFunction(()=>villageStatus().realm.layer === 'sky' && villageStatus().realm.phase === 'ascent');
+          assert.equal((await state()).flying.swordVisible, false);
+          await page.waitForFunction(()=>villageStatus().realm.phase === 'walk');
+          await page.keyboard.press('v');
+          await page.waitForFunction(()=>villageStatus().realm.phase === 'hover');
+          assert.equal((await state()).flying.swordVisible, false);
+          await page.keyboard.press('v');
+          await page.waitForFunction(()=>!villageStatus().realm.active && villageStatus().active);
+          assert.equal((await state()).flying.swordVisible, false);
+        }
+        await click('#fly');
+        const landed = await state();
+        assert(!landed.active && !landed.flying.swordVisible, avatar);
+        if (avatar === 'yang') {
+          await click('#scene-open');
+          await click('#atlas-open');
+          await click('.aw-pins [data-go="putuo"]');
+          const direct = await state();
+          assert(direct.active && direct.flying.direct && !direct.flying.swordVisible);
+          await page.waitForFunction(()=>!villageStatus().active);
+        }
+        console.log(avatar, sword ? '御剑' : '直接飞行', '起降通过');
+      }
+      assert.deepEqual(errors,[]);
+      return;
+    }
     if(process.argv.includes('flight')){
      await page.setViewportSize({width:1140,height:710});
      const frames=async n=>page.evaluate(async n=>{while(n-->0)await new Promise(requestAnimationFrame)},n);
