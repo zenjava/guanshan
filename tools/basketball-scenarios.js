@@ -442,6 +442,47 @@ export async function runScenarios(progress = () => {}) {
           Math.hypot(player.velocity.x, player.velocity.z) < .01, '普通运球不连续或出手后未站稳');
         return { ...metrics, bounces: log.counts.bounces, catches: log.counts.catches };
       });
+      await scenario('冲刺启动、横切、减速与运球重力', async () => {
+        const t=open(), {sim,log}=t, p=sim.players.player, ball=sim.ball;
+        await ready(t);
+        // Start while the first stationary bounce is still in flight.
+        await until(t,()=>!!ball.catchPoint,60);
+        let peak=0, ballistic=0, impacts=0, bounced=false;
+        function travel(input,steps) {
+          for(let i=0;i<steps;i++) {
+            const y=ball.p.y, vy=ball.v.y, detached=ball.phase==='dribble'&&!ball.ownerId;
+            t.step(input);
+            peak=Math.max(peak,p.velocity.length());
+            if(detached&&!ball.ownerId&&!sim.frame.events.length) {
+              check(Math.abs(ball.p.y-(y+vy/120-.5*9.81/120**2))<1e-7,'离手后偏离重力轨迹');
+              ballistic++;
+            }
+            for(const e of sim.frame.events) {
+              if(e.type==='floorHit') {
+                check(!bounced&&e.vBefore.y<0&&e.v.y>0&&Math.abs(e.p.y-ball.radius)<1e-5,'地面反弹次数、方向或高度异常');
+                bounced=true;
+                impacts++;
+              }
+              if(e.type==='handContact'){
+                check(bounced,'球未落地就被接住');
+                bounced=false;
+              }
+            }
+            check(ball.p.y>=ball.radius-1e-6,'球穿过地板');
+          }
+        }
+        travel({z:1,run:true},95);
+        check(peak>5.4&&p.sprinting,'冲刺没有提速');
+        travel({x:-1,run:true},64);
+        check(p.velocity.x<-4,'冲刺变向失败');
+        travel({x:-1,run:false},55);
+        const walk=p.velocity.length();
+        check(!p.sprinting&&Math.abs(walk-2.85)<.05,'松开加速未回到常速');
+        travel({},85);
+        check(p.velocity.length()<.02&&log.counts.lost===0&&log.counts.catches>=4&&
+          impacts>=4&&ballistic>=75,'连续移动运球漏接或步数不足');
+        return {peak:round(peak),walk:round(walk),catches:log.counts.catches,impacts,ballistic};
+      });
       await scenario('暂停、取消与重开', async () => {
         const t = open();
         await ready(t);

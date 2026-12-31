@@ -20,8 +20,14 @@ export const courtLayout = {
   center, yaw, deck, floorY,
   halfLength: 14, halfWidth: 7.5, outerHalfLength: 17.61, outerHalfWidth: 9.41,
   hoops: { plusX: hoop('plusX', 1), minusX: hoop('minusX', -1) },
-  rimRadius: 0.231, tubeRadius: 0.012, ballRadius: 0.12,
+  rimRadius: 0.231, tubeRadius: 0.012, ballRadius: 0.12, playerRadius: 0.35,
 };
+
+export function confinePlayer(p) {
+  const {playerRadius: r, halfLength, halfWidth} = courtLayout;
+  p.x = Math.max(r, Math.min(halfLength - r, p.x));
+  p.z = Math.max(r - halfWidth, Math.min(halfWidth - r, p.z));
+}
 
 export function courtToWorld(x, y, z, out) {
   if (typeof x === 'object') return courtToWorld(x.x, x.y, x.z, y);

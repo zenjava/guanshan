@@ -1,5 +1,8 @@
 import { Euler, Matrix4, Quaternion, Vector3, MathUtils } from 'three';
 import { courtLayout } from './court-layout.js';
+import { stepCourtStride } from './basketball-footwork.js';
+import { dribbleFlight } from './basketball-shot.js';
+import { floorMaterial } from './basketball-collision.js';
 import { defensiveMotion } from './basketball-defense.js';
 import { dunkMotion } from './basketball-dunk.js';
 import { crawlStroke } from '../../player/domain/ground-gait.js';
@@ -95,13 +98,14 @@ function legMotion(l,body,hips) {
   const ik=chain(leg,shin,foot);
   const anchor=V(), launch=V(), target=V(), start=V(), pole=V(), ankle=V(), braking=V();
   const rotation=Q(), angles=new Euler();
-  let planted=false, swing=false, yaw=0, pitch=0, bank=0, plantAge=-1;
-  function reset() { planted=swing=false; plantAge=-1; ik.reset(); }
+  let planted=false, swing=false, yaw=0, pitch=0, bank=0, plantAge=-1, settle=0;
+  function reset() { planted=swing=false; plantAge=-1; settle=0; ik.reset(); }
   function plan(actor,cycle,moving,speed,run,stance,stride,air,guard,lower,push,shuffle) {
     const {velocity,heading}=actor;
     const side=body.across(velocity), phase=(cycle+(s<0 ? .5 : 0))%1;
-    const width=.153+.038*guard+.025*lower+.016*abs(side)+(shuffle ? .019 : 0);
-    const fore=-s*(shuffle ? .028 : .052*(1-run));
+    const slide=abs(shuffle);
+    const width=.153+.045*guard+.025*lower+.014*abs(side)+.032*slide;
+    const fore=-s*lerp(.052*(1-run),.028,slide);
     const lift=clamp((phase-stance)/(1-stance),0,1);
     const toe=heading+s*.106+shuffle*.09;
     bank=0;
@@ -122,6 +126,7 @@ function legMotion(l,body,hips) {
       pitch=.23*tuck; yaw=toe;
       planted=swing=false;
       plantAge=-1;
+      settle=0;
       return;
     }
     target.set(s*width,.083,fore);
@@ -151,20 +156,25 @@ function legMotion(l,body,hips) {
     plantAge=-1;
     const changing=lift>0 && moving>.08;
     if(changing) {
+      settle=0;
       if(!swing) launch.copy(anchor);
       const lead=clamp((1-phase+stance*.5)*stride,0,.32);
       target.x+=velocity.x*lead; target.z+=velocity.z*lead;
       anchor.lerpVectors(launch,target,blend(lift));
       yaw+=wrap(toe-yaw)*.23;
-    } else if(swing || abs(wrap(toe-yaw))>.54 || anchor.distanceToSquared(target)>.20) {
-      // A pivot around a planted forefoot, or the completion of a short
-      // braking step, can start a new lock even at zero horizontal speed.
-      const dyaw=wrap(toe-yaw);
-      if (!swing && abs(dyaw)>.54 && anchor.distanceToSquared(target)<.03) {
-        anchor.x+=.115*(sin(yaw)-sin(toe));
-        anchor.z+=.115*(cos(yaw)-cos(toe));
-      } else if(!swing || speed<.12) anchor.copy(target);
-      yaw=toe;
+    } else if(speed<.12 && (settle || anchor.distanceToSquared(target)>.008)) {
+      // Finish the braking step with a short heel lift instead of snapping
+      // a trailing shoe back underneath a stationary player.
+      if(!settle) launch.copy(anchor);
+      settle=min(1,settle+1/18);
+      anchor.lerpVectors(launch,target,blend(settle));
+      if(settle===1) settle=0;
+    } else {
+      settle=0;
+      const turn=clamp(wrap(toe-yaw),-.048,.048);
+      anchor.x+=.115*(sin(yaw)-sin(yaw+turn));
+      anchor.z+=.115*(cos(yaw)-cos(yaw+turn));
+      yaw+=turn;
     }
     swing=changing;
     body.local(ankle,anchor);
@@ -172,9 +182,9 @@ function legMotion(l,body,hips) {
     const roll=smoothstep(phase,stance-.10,stance)*(1-smoothstep(lift,0,.38))*moving;
     // In a defensive slide the sole skims the floor. The trailing shoe
     // pushes from its inside edge instead of rolling into a running stride.
-    pitch=shuffle ? .07*roll+.055*w : .23*roll+.22*w+.19*push;
-    if(shuffle && s!==shuffle) bank=s*.058*roll;
-    ankle.y=.083+w*(shuffle ? .032+.014*run : .065+.104*run)+.148*sin(pitch)+.061*abs(sin(bank));
+    pitch=lerp(.23*roll+.22*w+.19*push,.07*roll+.055*w,slide);
+    bank=-s*min(0,s*shuffle)*.058*roll;
+    ankle.y=.083+w*lerp(.065+.104*run,.032+.014*run,slide)+.148*sin(pitch)+.061*abs(sin(bank))+.037*bell(settle);
     // Allow lateral shuffles but never let the shins cross.
     ankle.x=s*max(.061,ankle.x*s);
   }
@@ -461,10 +471,12 @@ function stanceMotion(model,body) {
   const legs=limbs.map(l=>legMotion(l,body,hips));
   const base=Q();
   let cycle=0,move=0,lastSpeed=0,wasAir=false,landTick=-200,sideLean=0,lower=0;
-  let sliding=0, reachX=0, reachZ=0, reachTurn=0;
+  let sliding=0, shuffleBlend=0, reachX=0, reachZ=0, reachTurn=0;
+  const lastVelocity=V(), load=V();
   function reset() {
-    cycle=move=lastSpeed=sideLean=lower=sliding=reachX=reachZ=reachTurn=0;
+    cycle=move=lastSpeed=sideLean=lower=sliding=shuffleBlend=reachX=reachZ=reachTurn=0;
     landTick=-200; wasAir=false;
+    lastVelocity.setScalar(0); load.setScalar(0);
     for (const leg of legs) leg.reset();
   }
   function advance(actor,tick,ball,state,arms) {
@@ -481,10 +493,13 @@ function stanceMotion(model,body) {
     const lateral=defense && actor.phase==='live' && !jump && actor.guardJumpTick==null &&
       abs(side)>max(sliding ? .17 : .36,abs(along)*(sliding ? .8 : 1.15));
     const shuffle=lateral ? Math.sign(side) : 0;
-    if(shuffle && shuffle!==sliding) cycle=shuffle<0 ? 0 : .5;
+    if(shuffle && !sliding && move<.18) cycle=shuffle<0 ? 0 : .5;
     sliding=shuffle;
-    const stride=shuffle ? (.398+.176*run)/max(.68,abs(side)) : 2/lerp(2.36,3.64,run);
-    const stance=shuffle ? .5 : lerp(.54,.34,run);
+    shuffleBlend+=clamp(shuffle-shuffleBlend,-.07,.07);
+    const slide=abs(shuffleBlend);
+    const sprint=smoothstep(speed,3.8,5.6);
+    const stride=lerp(2/(lerp(2.36,3.64,run)+.76*sprint),clamp(.83/max(.68,abs(side)),.32,.78),slide);
+    const stance=lerp(lerp(.54,.34,run)-.065*sprint,.5,slide);
     const vertical=jump ? actor.jumpAge : 0;
     const {guard,low,phase,press,facing}=state;
     const dunk=shot?.launchTick!=null;
@@ -502,9 +517,16 @@ function stanceMotion(model,body) {
     lastSpeed=speed;
     move+=clamp(smoothstep(speed,0,.82)-move,-.12,.105);
     sideLean+=.11*(side/4.2-sideLean);
-    const rate=shuffle ? min(1,abs(side)/.68) : min(1,speed/.77);
+    // Load the push-off leg and tip the chest into a start or a cut.
+    // Filter in court coordinates, so turning in place creates no impulse.
+    load.x+=.075*(clamp((velocity.x-lastVelocity.x)*HZ/14,-1,1)-load.x);
+    load.z+=.075*(clamp((velocity.z-lastVelocity.z)*HZ/14,-1,1)-load.z);
+    lastVelocity.copy(velocity);
+    const lateralLoad=body.across(load), forwardLoad=body.along(load);
+    const rate=lerp(min(1,speed/.77),min(1,abs(side)/.68),slide);
     if(!jump && speed>.025) cycle=(cycle+lerp(rate/stride,speed/.66,prone)/HZ)%1;
     const counter=sin(cycle*tau)*move, wave=cos(cycle*2*tau)*move;
+    state.armSwing=counter;
     const live=Number(actor.phase==='live' || actor.phase==='ready');
     const crouch=live*(.115+.093*low+.024*defense)*(1-rise)+.20*squat;
     // If braking carries the ball across the body, lead with the shoulder
@@ -523,9 +545,9 @@ function stanceMotion(model,body) {
     reachX+=clamp(rx-reachX,-.1,.1);
     reachZ+=clamp(rz-reachZ,-.1,.1);
     reachTurn+=clamp(turn-reachTurn,-.1,.1);
-    const pelvisX=(.018*counter+.024*sideLean+.026*facing*press)*(1-rise)+.094*reachX+(marking?.hip||0);
+    const pelvisX=((.018+.023*defense)*counter+.024*sideLean-.023*lateralLoad+.026*facing*press)*(1-rise)+.094*reachX+(marking?.hip||0);
     const pelvisZ=-crouch*.38-.032*brace-.037*impact+.092*reachZ+(marking?.forward||0);
-    let height=.916-crouch-.075*brace-.105*impact-.026*brake-(shuffle ? .006 : .017)*wave-.016*press;
+    let height=.916-crouch-.075*brace-.105*impact-.026*brake-lerp(.017,.006,slide)*wave-.016*press;
     height+=.014*drive-(marking?.lower||0);
     if(state.missAge>=0 && !jump) {
       height-=.027*state.exhale;
@@ -533,7 +555,7 @@ function stanceMotion(model,body) {
     }
     if(jump) height=dunk?.918+.034*dunkReach:.918-.024*bell(vertical/70);
     for(const leg of legs) {
-      leg.plan(actor,cycle,move,speed,run,stance,stride,jump,defense,low,drive,shuffle);
+      leg.plan(actor,cycle,move,speed,run,stance,stride,jump,defense,low,drive,shuffleBlend);
       if(!jump) {
         const {x,y,z}=leg.ankle;
         const span=(z-pelvisZ)**2+(abs(x)-.092-Math.sign(x)*.094*reachX)**2;
@@ -541,13 +563,13 @@ function stanceMotion(model,body) {
       }
     }
     hips.position.set(pelvisX,height,pelvisZ);
-    hips.rotation.set(0,-.064*counter,-.028*sideLean+.013*counter);
+    hips.rotation.set(0,-(.064+.04*run)*counter+.17*sideLean,-.028*sideLean+.019*counter);
     const windup=.26*brace+.18*impact;
-    const bend=lerp(.034+.119*dunkReach+(1-rise)*(.144*live+.13*low+.042*along+.078*press)+windup+
+    const bend=lerp(.034+.119*dunkReach+(1-rise)*(.144*live+.13*low+.042*along+.078*press+.09*forwardLoad)+windup+
       .057*state.exhale+.38*reachZ+(marking?.tilt||0)+.15*squat,1.47,prone);
     const twist=(marking?.turn||0)+.148*dunkReach, lean=(marking?.roll||0)-.298*dunkReach;
     torso.rotation.set(bend,.078*counter+.07*facing*press+.49*reachTurn+.44*twist,
-      -.095*sideLean-.045*facing*press-.33*reachX+.45*lean);
+      -.095*sideLean-.074*lateralLoad-.045*facing*press-.33*reachX+.45*lean);
     chest.rotation.set(.008*sin(tick*.031)+.052*state.exhale,
       .06*counter+.083*facing*press-.068*facing*state.salute+.11*reachTurn+.56*twist,-.04*sideLean+.55*lean);
     // Anticipate a low return by bending the legs. Move the hips before
@@ -608,10 +630,11 @@ export function createDribbleMotion(id,model) {
     readyAge:-1,missAge:-1,exhale:0,salute:0,shield:0};
   const lastHands=arms.map(()=>({palm:V(),normal:V(),finger:V()}));
   const start=V(), center=V(), end=V(), local=V(), temp=V();
-  const freeHand=V(), catchAt=V(), previousVelocity=V();
+  const freeHand=V(), catchAt=V(), strideVelocity=V();
   const chestQ=Q();
   let active=null, requested=strong, switched=0, driveTick=null, getTick=null;
   let duration=22, startVy=0, dropping=false, lowBounce=false, heldStart=false;
+  let pushSpeed=3.73;
   let nextLow=false, crawlBounce=false, destination=strong;
   let airborneAt=null, lastRelease=0, scoredAt=null, missedAt=null, readyAt=0, initial=false;
   let shotFollowAt=null;
@@ -620,14 +643,13 @@ export function createDribbleMotion(id,model) {
     torso.reset();
     defenseArms.reset();
     for(const a of arms) a.reset();
-    state.guard=state.low=state.press=state.shield=0;
+    state.guard=state.low=state.press=state.shield=state.armSwing=0;
     state.facing=requested=strong;
     switched=0; lastRelease=0; active=null;
     readyAt=tick;
     airborneAt=scoredAt=missedAt=driveTick=getTick=shotFollowAt=null;
     dropping=heldStart=lowBounce=nextLow=crawlBounce=false;
     destination=strong;
-    previousVelocity.copy(actor.velocity);
     initial=true;
     planHands(tick,actor,null);
     initial=false;
@@ -640,10 +662,10 @@ export function createDribbleMotion(id,model) {
     const wave=s===strong ? state.salute : 0;
     const shield=protect && s!==state.facing ? state.shield : 0;
     const armLift=.675*wave;
-    const running=sin(tick*.079+s)*min(1,hypot(actor.velocity.x,actor.velocity.z)/3.7);
+    const running=s*state.armSwing*smoothstep(hypot(actor.velocity.x,actor.velocity.z),.45,4.6);
     const x=protect ? .34-.066*shield : .287+.058*wave;
     const y=protect ? 1.019+.167*shield-.051*state.low : .852-.045*state.exhale;
-    const z=protect ? .367-.121*shield : .176+.146*running-.055*state.exhale;
+    const z=protect ? .367-.121*shield+.15*running*(1-shield) : .176+.146*running-.055*state.exhale;
     a.free(
       s*lerp(x,.201,armLift), lerp(y+.013*sin(tick*.04+s),1.925,armLift),
       lerp(z,.208,armLift)+.106*bell(armLift),
@@ -768,28 +790,24 @@ export function createDribbleMotion(id,model) {
     const out=a.sample, side=destination;
     out.detach=true;
     out.catchHand=nameOf(side);
-    out.dropVy=crawlBounce ? -2.92 : lowBounce ? -3.4 : -3.73;
+    out.dropVy=crawlBounce ? -2.92 : -pushSpeed;
     out.catchHeight=crawlBounce ? .52 : lowBounce ? .67 : .85;
-    const time=(crawlBounce ? 35.5 : lowBounce ? 39.6 : 48.1)/HZ;
+    const flight=dribbleFlight(center.y+actor.root.y,out.dropVy,out.catchHeight,r,floorMaterial.e);
+    const time=flight.down+flight.up;
     const x=side*(crawlBounce ? .30 : lowBounce ? .345 : .332);
     const z=crawlBounce ? .39 : lowBounce ? .263 : .29;
-    body.court(out.catchTarget,temp.set(x,out.catchHeight,z));
-    // Account for starting and braking before release. After detach only the
-    // feet and hand may adapt. The airborne ball receives no animation edits.
-    const speed=hypot(actor.velocity.x,actor.velocity.z);
-    const before=hypot(previousVelocity.x,previousVelocity.z);
-    const accel=clamp((speed-before)*HZ,-18,12);
-    let travel=speed*time;
-    if(abs(accel)>.15 && speed>.025) {
-      // The stick may already be close to its intended partial deflection.
-      // Do not extrapolate a brief acceleration all the way to sprint speed.
-      const ramp=accel>0 ? min(.12,time,max(0,4.2-speed)/accel) : min(time,-speed/accel);
-      travel+=accel*ramp*(time-.5*ramp);
-    }
-    const scale=speed>.025 ? travel/speed:time;
-    out.catchTarget.x=clamp(out.catchTarget.x+actor.velocity.x*scale,.16,courtLayout.halfLength-.16);
-    out.catchTarget.z=clamp(out.catchTarget.z+actor.velocity.z*scale,.16-courtLayout.halfWidth,courtLayout.halfWidth-.16);
-    out.catchTarget.y=out.catchHeight;
+    // Integrate the runner's requested change of velocity only until they
+    // reach it. A diagonal cut, an analog stick and a sideline all change
+    // where the next foot and hand can be when the rebound comes back up.
+    const target=out.catchTarget.copy(actor.root), desired=actor.targetVelocity;
+    strideVelocity.copy(actor.velocity);
+    for(let t=0;t<time-1e-8;t+=1/HZ)
+      stepCourtStride(target,strideVelocity,desired.x,desired.z,actor.acceleration,min(1/HZ,time-t));
+    const nextHeading=atan2(rim.x-target.x,rim.z-target.z);
+    const yaw=actor.heading+clamp(wrap(nextHeading-actor.heading),-9*time,9*time);
+    target.x=clamp(target.x+cos(yaw)*x+sin(yaw)*z,r,courtLayout.halfLength-r);
+    target.z=clamp(target.z-sin(yaw)*x+cos(yaw)*z,r-courtLayout.halfWidth,courtLayout.halfWidth-r);
+    target.y=out.catchHeight;
     airborneAt=tick;
     lastRelease=center.y;
     dropping=true;
@@ -804,7 +822,9 @@ export function createDribbleMotion(id,model) {
       destination=requested;
       crawlBounce=actor.stance==='prone';
       lowBounce=nextLow || destination!==side;
-      duration=heldStart?30:lowBounce?18:22;
+      const sprint=actor.sprinting ? smoothstep(hypot(actor.velocity.x,actor.velocity.z),2.7,5.3) : 0;
+      pushSpeed=lowBounce ? 3.4+1.6*sprint : 3.73;
+      duration=heldStart?30:lowBounce?Math.round(18-3*sprint):22;
       body.local(start,ball.p);
       startVy=clamp(ball.v.y,-.18,1.9);
     }
@@ -815,7 +835,7 @@ export function createDribbleMotion(id,model) {
     center.set(lerp(start.x,side*(crawlBounce ? .30 : turn ? .278 : .33),blend(u)),0,
       lerp(start.z,crawlBounce ? .39 : (turn ? .361 : .277)-low*.024,blend(u)));
     center.y=cubic(start.y,crawlBounce ? .48 : lowBounce ? .55 : .72,startVy,
-      crawlBounce ? -2.92 : lowBounce ? -3.40 : -3.73,u,duration/HZ);
+      crawlBounce ? -2.92 : -pushSpeed,u,duration/HZ);
     const a=side<0?arms[0]:arms[1];
     const easing=heldStart ? smoothstep(u,0,.67):1;
     const press=smoothstep(u,.58,1);
@@ -853,7 +873,9 @@ export function createDribbleMotion(id,model) {
       center.x=clamp(center.x,-.66,.66);
       center.z=clamp(center.z,-.23,.69);
     } else {
-      center.set(side*(crawlBounce ? .30 : .331),lerp(lastRelease,high+.018,ready)-.044*bell(since/12),
+      const followThrough=clamp(since/12,0,1);
+      const wristDrop=pushSpeed*(12/HZ)*followThrough*(1-followThrough)**2;
+      center.set(side*(crawlBounce ? .30 : .331),lerp(lastRelease,high+.018,ready)-wristDrop,
         crawlBounce ? .39 : .282);
       if(ball.catchPoint) {
         catchAt.copy(ball.catchPoint);
@@ -891,7 +913,7 @@ export function createDribbleMotion(id,model) {
     state.exhale=settled ? smoothstep(state.missAge,0,23)*(1-smoothstep(state.missAge,26,59)) : 0;
     if(!initial) prepare(actor,ball);
     state.reaching=state.facing;
-    state.marking=actor.attacking?null:defenseArms.advance(actor,tick,ball);
+    state.marking=actor.attacking?null:defenseArms.advance(actor,tick,ball,state.armSwing);
     for(const a of arms) {
       a.begin();
       if(state.marking) defenseArms.apply(a);
@@ -936,7 +958,6 @@ export function createDribbleMotion(id,model) {
     }
     chestQ.copy(torso.advance(actor,tick,ball,state,arms));
     for(const a of arms) a.solve(chestQ,tick);
-    previousVelocity.copy(actor.velocity);
     return hands;
   }
 

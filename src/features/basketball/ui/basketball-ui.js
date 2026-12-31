@@ -56,7 +56,8 @@ export function createCourtUI({action,seek,silent}){
         <span class="bb-caption"></span>
       </div>
       <div class="bb-pad" data-play="stick" aria-label="移动摇杆"><i>W</i><i>A</i><i>S</i><i>D</i><div class="bb-knob"></div></div>
-      <div class="bb-posture" role="group" aria-label="人物姿势">
+      <div class="bb-posture" role="group" aria-label="移动与姿势">
+        <button class="bb-glass" type="button" data-play="run" aria-pressed="false" aria-keyshortcuts="Shift" title="移动时按住加速 (Shift)">加速</button>
         <button class="bb-glass" type="button" data-play="crouch" aria-pressed="false" aria-keyshortcuts="C" title="蹲下或起身 (C)">蹲</button>
         <button class="bb-glass" type="button" data-play="prone" aria-pressed="false" aria-keyshortcuts="Z" title="趴下后移动可爬行 (Z)">趴</button>
         <button class="bb-glass" type="button" data-play="leap" aria-keyshortcuts="K" title="跳跃 (K)">跳</button>
@@ -158,7 +159,7 @@ export function createCourtUI({action,seek,silent}){
   function help(){
     show('help',`${back}<div class="bb-eyebrow">山间球场</div><div class="bb-brush">上场指南</div>
       <div class="bb-help">
-        <p><b>移动</b>WASD、方向键或左侧摇杆。W 向篮架所在底线移动，人物自动运球、朝向篮筐。</p>
+        <p><b>移动</b>WASD、方向键或左侧摇杆。W 向篮架移动。移动时按住 Shift 或「加速」可冲刺，松开减速。触屏也可把摇杆推到外沿，腾出另一只手投篮。</p>
         <p><b>投篮</b>按住空格站投，按住 J 跳投。也可以长按屏幕按钮。白线走进绿色区时松开，约半秒。</p>
         <div class="bb-sample"></div>
         <p><b>灌篮</b>持球进入篮筐前方 2.2 米以内，灌篮键亮起后按 F 或轻点一次。角色会收球起跳，举球时仍可能被封盖。</p>
@@ -189,7 +190,7 @@ export function createCourtUI({action,seek,silent}){
       const disabled=!open||p.jump||p.leapTick!==null||!!shotState||p.guardJumpTick!==null||p.stealTick!==null;
       if(button.disabled!==disabled)button.disabled=disabled;
       if(button.dataset.play!=='leap'){
-        const pressed=String(p.stance===button.dataset.play);
+        const pressed=String(button.dataset.play==='run'?p.sprinting:p.stance===button.dataset.play);
         if(button.getAttribute('aria-pressed')!==pressed)button.setAttribute('aria-pressed',pressed);
       }
     }
@@ -265,7 +266,7 @@ export function createCourtUI({action,seek,silent}){
     else if(p.dunkDeniedUntil>s.tick){
       const gap=dunkDistance(p)-dunkRange;
       tip=gap>0?'再靠近篮筐 '+(Math.ceil(gap*10)/10).toFixed(1)+' 米':'请回到篮筐正面灌篮';
-    }else tip=innerWidth>760?'WASD 移动 · 空格投篮 / J 跳投 / F 灌篮':'摇杆移动 · 靠近篮筐可灌篮';
+    }else tip=innerWidth>760?'WASD 移动 · Shift 加速 · 空格投篮 / J 跳投':'摇杆外沿加速 · 长按投篮或跳投';
     change(signal,main);setHidden(signal,!main);change(caption,tip);
   }
   function resultLine(s){

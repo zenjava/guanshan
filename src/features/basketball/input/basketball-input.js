@@ -5,10 +5,10 @@ export function basketballInput({screen,escape,action}){
   const held=new Set(),taps=new Set(),pointers=new Map();
   const data={x:0,z:0,shoot:false,jump:false,steal:false,dunk:false,cancel:false,
     crouch:false,prone:false,leap:false,run:false};
-  const actions={shoot:'Space',jump:'KeyJ',steal:'KeyE',dunk:'KeyF',crouch:'KeyC',prone:'KeyZ',leap:'KeyK'};
-  let stick=null,knob,centerX,centerY,radius,x=0,z=0,cancelled=false;
+  const actions={shoot:'Space',jump:'KeyJ',steal:'KeyE',dunk:'KeyF',crouch:'KeyC',prone:'KeyZ',leap:'KeyK',run:'ShiftLeft'};
+  let stick=null,knob,centerX,centerY,radius,x=0,z=0,stickSprint=false,cancelled=false;
   function resetStick(){
-    stick=null;x=z=0;
+    stick=null;x=z=0;stickSprint=false;
     if(knob)knob.style.transform='';
   }
   function clear(){
@@ -52,7 +52,8 @@ export function basketballInput({screen,escape,action}){
     knob=root.querySelector('.bb-knob');
     const move=e=>{
       if(stick!==e.pointerId)return;
-      const dx=e.clientX-centerX,dy=e.clientY-centerY,d=Math.max(radius,Math.hypot(dx,dy));
+      const dx=e.clientX-centerX,dy=e.clientY-centerY,length=Math.hypot(dx,dy),d=Math.max(radius,length);
+      stickSprint=length>radius*(stickSprint?1.10:1.29);
       x=-dy/d;z=dx/d;
       if(x*x+z*z<.008)x=z=0;
       knob.style.transform='translate('+z*radius+'px,'+(-x*radius)+'px)';
@@ -86,22 +87,18 @@ export function basketballInput({screen,escape,action}){
       held.delete(ref.code);
       ref.button.classList.remove('pressed');
       pointers.delete(e.pointerId);
-      if(e.type!=='pointerup')cancelled=true;
+      if(e.type!=='pointerup'&&ref.button.dataset.play!=='run')cancelled=true;
     };
     for(const name of ['pointerup','lostpointercapture','pointercancel'])root.addEventListener(name,release);
     root.addEventListener('contextmenu',e=>e.preventDefault());
   }
-  function active(what){
-    if(held.has(actions[what])||taps.has(actions[what]))return true;
-    for(const key of held)if(key.startsWith(what))return true;
-    for(const key of taps)if(key.startsWith(what))return true;
+  function contains(keys,what){
+    if(keys.has(actions[what]))return true;
+    for(const key of keys)if(key.startsWith(what))return true;
     return false;
   }
-  function tapped(what){
-    if(taps.has(actions[what]))return true;
-    for(const key of taps)if(key.startsWith(what))return true;
-    return false;
-  }
+  const tapped=what=>contains(taps,what);
+  const active=what=>contains(held,what)||tapped(what);
   const axis=(a,b)=>Number(held.has(a)||held.has(b));
   function sample(){
     const u=x+axis('KeyW','ArrowUp')-axis('KeyS','ArrowDown');
@@ -111,7 +108,7 @@ export function basketballInput({screen,escape,action}){
     data.shoot=active('shoot');data.jump=active('jump');data.steal=active('steal');
     data.dunk=active('dunk');data.cancel=cancelled;
     data.crouch=tapped('crouch');data.prone=tapped('prone');data.leap=tapped('leap');
-    data.run=held.has('ShiftLeft')||held.has('ShiftRight');
+    data.run=stickSprint||contains(held,'run')||held.has('ShiftRight');
     taps.clear();cancelled=false;
     return data;
   }

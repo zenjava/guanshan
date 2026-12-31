@@ -1,6 +1,6 @@
 import { Vector3, MathUtils } from 'three';
 
-const {sin,abs,min,max,hypot,atan2}=Math;
+const {sin,abs,max,hypot,atan2}=Math;
 const {smoothstep,clamp,lerp}=MathUtils;
 
 // Animation runs on the match's 120 Hz clock. Targets are local to the
@@ -11,16 +11,16 @@ export function defensiveMotion(body,id){
   const handState=[-1,1].map(s=>({s,base:new Vector3(),normal:new Vector3(),finger:new Vector3(),up:0}));
   const pose={base:0,tilt:0,turn:0,roll:0,hip:0,lower:0,forward:0,look:0,lookX:0};
   let watch=0,lead=0,ballHeight=0,slide=0,closeness=0,life=0,guard=0,press=0,track=0;
-  let started=false,plant=0,angle=0,deflect=-1,high=0,swipe=0,stride=0;
+  let started=false,plant=0,angle=0,deflect=-1,high=0,swipe=0;
   function reset(){
-    watch=lead=ballHeight=slide=closeness=life=guard=press=track=plant=angle=high=swipe=stride=0;
+    watch=lead=ballHeight=slide=closeness=life=guard=press=track=plant=angle=high=swipe=0;
     for(const key in pose)pose[key]=0;
     for(const a of handState)a.up=0;
     started=false;deflect=-1;
   }
   // Load the outside hip, turn the shoulders and let the head follow the
   // dribble. An airborne ball deliberately doesn't yank both arms upward.
-  function advance(actor,tick,ball){
+  function advance(actor,tick,ball,support){
     const live=actor.phase==='live', ready=actor.phase==='ready', air=actor.jump;
     const other=actor.opponent;
     if(other)body.local(opponent,other.root);else opponent.set(0,0,2);
@@ -50,9 +50,8 @@ export function defensiveMotion(body,id){
     ballHeight+=.122*(clamp(point.y,.13,1.69)-ballHeight);
     press+=.17*(clamp(-rise/4,-1,1)-press);
     guard+=clamp((actor.guard?1:0)-guard,-.035,.062);
-    stride+=min(1,abs(across)/3.5)*.183;
     angle+=.031+.007*abs(slide);
-    plant+=.097*((.4*lead+.38*slide+.22*sin(stride+offset))*life-plant);
+    plant+=.097*((.4*lead+.38*slide+.22*support)*life-plant);
     const low=(1-smoothstep(ballHeight,.42,1.08))*(1-guard);
     const threat=smoothstep(ballHeight,1.06,1.6);
     const retreat=(1-high)*(1-.57*guard);
@@ -93,7 +92,7 @@ export function defensiveMotion(body,id){
       const reachZ=.245+.089*strong+.054*threat+.049*high+.033*rhythm;
       const span=.388-.228*strong+.024*rhythm;
       x=lerp(x,span,reach)+.095*sin(reach*Math.PI);
-      y=lerp(y,topY,reach)-.086*winding+.019*sin(stride+s)*abs(slide);
+      y=lerp(y,topY,reach)-.086*winding+.028*s*support*abs(slide);
       z=lerp(z,reachZ,reach)+.115*sin(reach*Math.PI);
       let px=s*x+reach*(.27*track-.042*lead);
       if(swipe>0){

@@ -10,7 +10,7 @@
 
 `src/features/basketball/domain/basketball-simulation.js` 提供 `createBasketballSimulation({mode, rigs, seed, matchId, onEvent, history})`。mode 为 `duel/practice`，rigs 为 `{player,ai?}`，其他参数可选。公共方法如下。
 
-- `sim.step({x,z,shoot,jump,cancel})` 推进一个固定步并返回事件数组。x/z 为归一化移动方向，shoot 和 jump 是空格和 J 的按住状态，cancel 取消未锁力输入。按下和松开分别至少送一帧。暂停与回放期间不调用。主循环可在调用前保存上一帧渲染用坐标。
+- `sim.step({x,z,run,shoot,jump,cancel})` 推进一个固定步并返回事件数组。x/z 为归一化移动方向。玩家移动时传 `run: true` 表示冲刺，`run: false` 表示常速，省略时沿用原模拟速度。shoot 和 jump 是空格和 J 的按住状态，cancel 取消未锁力输入。按下和松开分别至少送一帧。暂停与回放期间不调用。主循环可在调用前保存上一帧渲染用坐标。
 - `sim.frame = {state, ball, players, poses, events}`。每次成功推进后已完成 finishPose，主循环用当前 frame 更新篮网和录制器，再处理回放跳转。poses 为 `{player,ai?}`，来自各 rig.snapshot()。sim.ball 是物理模块的实时 BallState。sim.rigs 可直接访问传入的骨架。
 - `sim.state` 含 `matchId, mode, seed, tick, phase, possessionNo, attacker, score, attempts, startTick, remainingTicks, readyTicks, shotId, lastShot, lastResult, goals, status, winner, next, awaitingNext`。phase 为 `ready/live/flight/dead/result`，status 为 `playing/finished/abandoned`。score 和 attempts 都是 `{player,ai}`，练投 remainingTicks=null。lastShot 是本攻真实离手记录，包含 `shotId, playerId, releaseTick, kind, H, distance`。lastResult 含 `reason, playerId, tick, shotId`，reason 取 `scored/miss/out/timeout/lost/fault`。winner 是 `player/ai/draw/null`。
 - `onEvent(event, state)` 收到物理事件及 `possessionStart, basketScored, possessionEnd, nextReady, matchEnd`。每次进攻结束，在 dead 等收尾后置 `state.awaitingNext=true`、发 `nextReady` 事件，暂停步进。界面按需自动播片，跳过、播完或无需回放时调用一次 `sim.next()`，按 `state.next` 进入下一攻或结算。不要在 step 的事件回调中立即重入。

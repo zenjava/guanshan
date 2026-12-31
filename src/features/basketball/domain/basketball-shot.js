@@ -71,18 +71,24 @@ export function solveShot(frame, hoop) {
   return { p0, v0, omega, target, time, D, distance: D, H, C, E };
 }
 
+export function dribbleFlight(height, vy, catchHeight, radius, restitution) {
+  const impact = Math.sqrt(vy * vy + 2 * GRAVITY * Math.max(0, height - radius));
+  const down = (impact + vy) / GRAVITY;
+  const rebound = impact * restitution;
+  const peak = radius + rebound * rebound / (2 * GRAVITY);
+  const y = clamp(catchHeight, radius, Math.max(radius, peak - .005));
+  const up = (rebound - Math.sqrt(Math.max(0, rebound * rebound - 2 * GRAVITY * (y - radius)))) / GRAVITY;
+  return { impact, down, up, y };
+}
+
 // Solve a single bounce, including the same no-slip impulse limit as resolve().
 // The outgoing ball has 35% of the spin needed for pure rolling. With shell
 // inertia 2mr²/3, at most 2/5 of the remaining slip is removed on impact.
 export function solveDribble(p, hand, radius, floor) {
   const target = hand.catchTarget?.clone() || p.clone();
   const vy = hand.dropVy ?? hand.launchVelocity?.y ?? -3.73;
-  const impact = Math.sqrt(vy * vy + 2 * GRAVITY * Math.max(0, p.y - radius));
-  const down = (impact + vy) / GRAVITY;
-  const rebound = impact * floor.e;
-  const peak = radius + rebound * rebound / (2 * GRAVITY);
-  target.y = clamp(hand.catchHeight ?? hand.catchTarget?.y ?? .85, radius, Math.max(radius, peak - .005));
-  const up = (rebound - Math.sqrt(Math.max(0, rebound * rebound - 2 * GRAVITY * (target.y - radius)))) / GRAVITY;
+  const { impact, down, up, y } = dribbleFlight(p.y, vy, hand.catchHeight ?? hand.catchTarget?.y ?? .85, radius, floor.e);
+  target.y = y;
   const v = new Vector3(target.x - p.x, 0, target.z - p.z);
   const distance = v.length();
   const spin = .35, loss = .4 * (1 - spin);

@@ -1,12 +1,13 @@
 import { Vector3 } from 'three';
-import { courtLayout } from './court-layout.js';
+import { courtLayout, confinePlayer as limit } from './court-layout.js';
+import { stepCourtStride, adjustReceivingStride } from './basketball-footwork.js';
 import { createBasketballAI } from './basketball-ai.js';
 import { createBall } from './basketball-physics.js';
 import { createBasketballReferee } from './basketball-referee.js';
 import { dunkImpulse, dunkDistance, dunkAvailable, planDunk, strideDunk } from './basketball-dunk.js';
 import { blendStance, postureSpeed, toggleStance } from '../../player/domain/ground-posture.js';
 
-const hz = 120, radius = 0.35, speed = 4.2, brake = 18;
+const hz = 120, radius = courtLayout.playerRadius, speed = 4.2, sprintSpeed = 5.6, brake = 18;
 const rim = courtLayout.hoops.plusX.center;
 const idle = { x: 0, z: 0, shoot: false, jump: false, steal: false };
 const clamp = (x, min, max) => Math.max(min, Math.min(max, x));
@@ -14,6 +15,7 @@ const clamp = (x, min, max) => Math.max(min, Math.min(max, x));
 function makePlayer(id) {
   return {
     id, root: new Vector3(), velocity: new Vector3(), previous: new Vector3(),
+    targetVelocity: new Vector3(), acceleration: 12, sprinting: false,
     heading: 0, attacking: false, hasBall: false, phase: 'ready', jump: false,
     jumpTick: null, jumpAge: -1, jumpSpeed: 0, guard: false, guardJumpTick: null, guardUntil: 0,
     stealTick: null, stealUntil: 0, stealSide: 1, heldSteal: false,
@@ -34,11 +36,6 @@ function face(actor, target, instant = false) {
   const delta = desired - actor.heading;
   const turn = Math.atan2(Math.sin(delta), Math.cos(delta));
   actor.heading += clamp(turn, -9 / hz, 9 / hz);
-}
-
-function limit(p) {
-  p.x = clamp(p.x, radius, courtLayout.halfLength - radius);
-  p.z = clamp(p.z, radius - courtLayout.halfWidth, courtLayout.halfWidth - radius);
 }
 
 // A planted shooter must not slide because the defender runs into them.
@@ -151,6 +148,8 @@ function armShot(actor, tick) {
 function move(actor, intent, ball, tick) {
   const p = actor.root, v = actor.velocity;
   actor.previous.copy(p);
+  actor.sprinting = !!intent.run && !!(intent.x || intent.z) && actor.phase === 'live' &&
+    !actor.shot && !actor.jump && actor.guardJumpTick === null && actor.stealTick === null;
   if (actor.shot?.approach && (actor.phase === 'live' || actor.jump)) {
     strideDunk(actor,tick);
     return;
@@ -178,44 +177,13 @@ function move(actor, intent, ball, tick) {
     z = (ball.p.z - p.z) * 2.5;
   }
   const walking = actor.id === 'player' && intent.run === false && actor.shot?.kind !== 'dunk';
-  const maxSpeed = walking ? 2.85 : speed;
+  const maxSpeed = actor.sprinting ? (actor.guard ? 3.8 : actor.attacking ? sprintSpeed : 4.8) : walking ? 2.85 : speed;
   const limitSpeed = maxSpeed * postureSpeed(actor.posture);
-  let k = limitSpeed / Math.max(1, Math.hypot(x, z));
-  x *= k;
-  z *= k;
-  // A small adjustment of the final stride (at most 7.5 cm) lets the
-  // torso meet a returning dribble. Never move the ball, pull an idle
-  // player along, override a shot's braking or force a missed catch.
-  const remaining = (ball.catchTick - tick + 1) / hz;
-  if (actor.attacking && !actor.shot && (x || z) && !ball.ownerId && ball.phase === 'dribble' &&
-      ball.catchPoint && remaining > 0 && remaining <= 0.1) {
-    const low = ball.catchPoint.y < 0.76;
-    const crawl = ball.catchPoint.y < .60;
-    const side = (ball.catchHand === 'L' ? 1 : -1) * (crawl ? .30 : low ? .345 : .332);
-    const front = crawl ? .39 : low ? .263 : .29;
-    const c = Math.cos(actor.heading), s = Math.sin(actor.heading);
-    const ex = ball.catchPoint.x - p.x - v.x * remaining - c * side - s * front;
-    const ez = ball.catchPoint.z - p.z - v.z * remaining + s * side - c * front;
-    const miss = Math.hypot(ex, ez);
-    if (miss > 0.12) {
-      const correction = Math.min(0.75, (miss - 0.12) / remaining) / miss;
-      x += ex * correction;
-      z += ez * correction;
-      k = limitSpeed / Math.max(limitSpeed, Math.hypot(x, z));
-      x *= k;
-      z *= k;
-    }
-  }
-  const dx = x - v.x, dz = z - v.z;
-  const maxDelta = (actor.shot || (!x && !z) ? brake : 12) / hz;
-  const f = Math.min(1, maxDelta / (Math.hypot(dx, dz) || 1));
-  if (!actor.jump) {
-    v.x += f * dx;
-    v.z += f * dz;
-  }
-  p.x += v.x / hz;
-  p.z += v.z / hz;
-  limit(p);
+  const scale = limitSpeed / Math.max(1, Math.hypot(x, z));
+  const desired = actor.targetVelocity.set(x * scale, 0, z * scale);
+  actor.acceleration = actor.shot || (!x && !z) ? brake : actor.sprinting ? 14 : 12;
+  adjustReceivingStride(actor, ball, (ball.catchTick - tick + 1) / hz, limitSpeed);
+  stepCourtStride(p, v, desired.x, desired.z, actor.jump ? 0 : actor.acceleration, 1 / hz);
 }
 
 function jump(actor, tick, ball) {
@@ -249,6 +217,8 @@ function place(actor, state, x, z) {
   actor.root.set(x, 0, z);
   actor.previous.copy(actor.root);
   actor.velocity.set(0, 0, 0);
+  actor.targetVelocity.set(0, 0, 0);
+  actor.sprinting = false;
   actor.attacking = actor.id === state.attacker;
   actor.hasBall = actor.attacking;
   actor.phase = state.phase;
