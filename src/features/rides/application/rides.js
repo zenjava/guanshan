@@ -18,6 +18,8 @@ import {rideWake} from '../rendering/rides-wake.js';
 import {rideSound} from '../audio/rides-sound.js';
 import {rideContact} from '../rendering/rides-contact.js';
 import {createJetWrecks} from '../rendering/ride-jet-wreck.js';
+import {createJetEgress,jetEgressDuration} from '../rendering/ride-jet-egress.js';
+import {jetEgressLanding} from './ride-jet-egress.js';
 
 const makers={motorcycle,horse,dragon,tank,car,jet};
 export const rideIds=Object.keys(makers);
@@ -33,7 +35,7 @@ export function createRides({scene,camera,walker,terrain,canvas,air,notice,boost
   const lens=rideCamera(camera,canvas,walker,ground,active,action);
   const wake=rideWake(scene,ground,air);
   const sound=rideSound(audioWorld);
-  let contact,field,arms,hunt,homeDragon,wrecks,blast;
+  let contact,field,arms,hunt,homeDragon,wrecks,blast,pilot;
   const pressed=(a,b)=>keys.has(a)||keys.has(b)||touch.has(a)||touch.has(b);
   const focus=()=>canvas.focus({preventScroll:true});
   function clear(){
@@ -186,21 +188,23 @@ export function createRides({scene,camera,walker,terrain,canvas,air,notice,boost
     if(field)field.visible=false;
     contact.mesh.removeFromParent();
     driver?.fit(null);
+    pilot?.stop();
     current.model.group.removeFromParent();
     const state=(picking&&back?back:current).state;
-    const wreck=current.wreck?.position;
+    const landing=current.egress?.landing;
     current=null;ascent=null;back=null;picking=false;waiting=null;cancelSelection=null;
     walker.setFlight(false);
     if(restore)restore();
     else{
       const p=state.id==='jet'?field.userData.exit:state.position;
       let landed=false;
-      if(wreck){
-        const x=wreck.x-8*Math.sin(state.heading),z=wreck.z-8*Math.cos(state.heading);
-        landed=walker.dropAt(x,z,ground.at(x,z));
+      if(landing){
+        const {point,safe}=landing;
+        walker.setStance('stand');
+        landed=walker.dropAt(point.x,point.z,point.y,!!point.id,safe);
       }
       if(!landed&&!walker.dropAt(p.x,p.z,ground.at(p.x,p.z)))walker.reset();
-      walker.faceView(state.heading,.22);
+      walker.faceView(landing?.heading??state.heading,.22);
     }
     restore=null;
     focus();
@@ -354,19 +358,34 @@ export function createRides({scene,camera,walker,terrain,canvas,air,notice,boost
       contact.mesh.removeFromParent();
       wrecks??=createJetWrecks(scene,ground.wreckFloor);
       current.wreck=wrecks.add(state);
+      current.crashTime=0;
       blast??=createRideProjectiles(scene);
       blast.burst(state.crash,state.velocity);
       sound.shot('ground','impact');
       ui.crash();
     }
+    current.crashTime+=dt;
     const {wreck}=current,p=wreck.position;
-    if(wreck.age>=1.8&&wreck.mainLanded){
-      stop();
-      notice?.('战机坠毁 · 残骸留在坠落地点');
-      return;
+    let egress=current.egress;
+    if(!egress&&current.crashTime>=1.45&&wreck.mainLanded){
+      const landing=jetEgressLanding(wreck,walker,ground);
+      egress=current.egress={landing,time:0};
+      pilot??=createJetEgress(scene);
+      pilot.start(wreck,landing);
+      lens.frameEscape(landing.side);
+      state.phase='爬出座舱';
+      ui.hint('正在爬出座舱',jetEgressDuration);
+    }else if(egress){
+      egress.time+=dt;
+      if(egress.time>=jetEgressDuration){
+        stop();
+        notice?.('已离开座舱 · 在残骸旁恢复行动');
+        return;
+      }
+      pilot.pose(egress.time);
     }
     model.group.position.copy(p);
-    lens.frame(dt,spec,{...state,position:p,climb:0,speed:0,pitch:0});
+    lens.frame(dt,spec,{...state,position:p,heading:egress?wreck.heading:state.heading,climb:0,speed:0,pitch:0});
   }
   function updateEffects(dt){
     wrecks?.update(dt);

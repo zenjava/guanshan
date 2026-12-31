@@ -13,11 +13,18 @@ function panel(b,outline,depth,shade){
 
 function fuselage(){
   const b=coachwork();
-  b.loft([[-3.35,0,1.43,.37],[-1.65,0,1.86,.53],[.62,.04,1.3,.57],[2.71,.06,.55,.41],[4.4,.02,.04,.07]],skin);
-  b.oval([0,.44,1.12],[.73,.39,1.63],glass,null,18);
-  b.rod([-.74,.39,-.18],[.46,.76,.56],.075,graphite);
+  b.loft([[-3.35,0,1.43,.37],[-1.65,0,1.86,.53],[-.37,0,1.44,.49]],skin);
+  b.loft([[2.32,.04,.7,.4],[2.85,.06,.5,.34],[4.4,.02,.04,.07]],skin);
+  b.box([0,-.31,.97],[1.45,.18,2.7],burnt);
+  b.box([0,-.19,.65],[.53,.21,.61],black);
+  b.box([0,.04,.34],[.49,.54,.18],graphite,0,[.16,0,0]);
+  b.rod([-.72,.28,2.23],[.72,.28,2.23],.075,graphite);
   b.rod([-1.61,.09,-3.52],[1.23,-.12,-3.11],.19,edge,.09);
   for(const s of [-1,1]){
+    b.rod([s*1.07,.01,-.48],[s*.75,.04,2.4],.41,skin,.24,12);
+    b.rod([s*.72,.39,-.41],[s*.63,.3,2.3],.058,graphite,.033);
+    b.rod([s*.65,.35,2.3],[s*.42,.58,2.11],.039,edge,.022);
+    panel(b,[[s*.65,2.27],[s*.44,2.2],[s*.58,1.79]],.31,glass);
     for(const z of [-2.76,-2.26,-1.53]){
       b.rod([s*.38,-.18,z],[s*1.51,.14,z+.29],.105,burnt,.055);
     }
@@ -76,7 +83,9 @@ export function createJetWrecks(scene,floor){
     }
     scene.add(group);
     const main=pieces[0];
-    const wreck={group,pieces,position:main.mesh.position,age:0,settled:false,
+    const wreck={group,pieces,position:main.mesh.position,settled:false,
+      point(out,x,y,z){return main.mesh.localToWorld(out.set(x,y,z))},
+      get heading(){return main.mesh.rotation.y},
       get mainLanded(){return main.settled}};
     wrecks.push(wreck);
     // Bound the cost of repeated crashes while leaving recent wrecks in the world.
@@ -91,7 +100,6 @@ export function createJetWrecks(scene,floor){
     if(dt<=0)return;
     for(const wreck of wrecks){
       if(wreck.settled)continue;
-      wreck.age+=dt;
       const steps=Math.max(1,Math.ceil(dt/.022));
       const step=dt/steps;
       for(const part of wreck.pieces){

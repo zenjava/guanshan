@@ -210,5 +210,11 @@ export function rideCamera(camera,canvas,walker,ground,enabled,gesture){
     for(const id of pointers.keys())if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);
     pointers.clear();
   }
-  return {begin,frame,clear,face};
+  function frameEscape(side){
+    dragAngle=-side*1.12;
+    pitchWish=.38;
+    scaleWish=.47;
+    rest=3;
+  }
+  return {begin,frame,clear,face,frameEscape};
 }
