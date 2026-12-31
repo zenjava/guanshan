@@ -3,7 +3,7 @@ import { vec3 } from '../../../engine/spatial/coordinates.js';
 import {duelCue} from '../../../engine/resources/audio-events.js';
 import {bindKeyboard,focusCanvas,isHidden} from '../../../engine/platform/browser/input.js';
 import {arenaSurface} from '../ui/arena-surface.js';
-import { atField, arenaSite, coverDepth, fieldSelector } from './arena-field.js';
+import { atField, arenaSite, fieldSelector } from './arena-field.js';
 import { matchOptions, matchHash, MATCH_RULES, CLASSIC } from '../domain/arena-layouts.js';
 import { createMatchLobby } from '../ui/arena-lobby.js';
 import { opponents } from './arena-opponents.js';
@@ -354,7 +354,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     const visible=a=>{
       test.copy(a.p);test.y+=1.18;test.sub(from);
       const d=test.length();
-      return d<.001||coverDepth(from,test.normalize(),d)>=d-.03;
+      return d<.001||red.clearance(from,test.normalize(),d)>=d-.03;
     };
     let locked=null,best=Infinity;
     for(const a of red.people){
@@ -492,10 +492,14 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
         hud.prompt(mode, total, red.remaining, age, wave);
       }
       for (const a of red.people) {
+        if (arenaSite.whole && (!a.hp || !a.model)) {
+          a.showLabel = false;
+          continue;
+        }
         goal.copy(a.p);
         goal.y += 1.42 - 0.39 * a.low;
         const d = look.subVectors(goal, camera.position).length();
-        a.showLabel = d > 0 && coverDepth(camera.position, look.normalize(), d) >= d - 0.05;
+        a.showLabel = d > 0 && (!arenaSite.whole || d < 80) && red.clearance(camera.position, look.normalize(), d) >= d - 0.05;
       }
     }
     if (!gear) return;

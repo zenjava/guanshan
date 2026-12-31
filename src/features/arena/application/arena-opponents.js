@@ -7,6 +7,7 @@ import { createHitQuery } from '../rendering/arena-contact.js';
 import { arenaSite, coverDepth, inCover, openPath, atField } from './arena-field.js';
 import { sweepSphere } from '../../hunting/domain/bird-flight.js';
 import { crowdRoutes, neighbours } from './arena-routes.js';
+import { worldArenaTerrain } from './arena-world.js';
 
 const { sin, cos, abs, min, max, hypot, atan2, PI } = Math;
 const V = vec3;
@@ -58,11 +59,6 @@ const dist = (a, b) => hypot(a.x - b.x, a.z - b.z);
 const pos = (x, z) => V(x, 0, z);
 const clip = (a, b, step) => a + clamp(atan2(sin(b - a), cos(b - a)), -step, step);
 
-function sight(a, b) {
-  const axis = vector.subVectors(b, a),
-    d = axis.length();
-  return d < 0.01 || coverDepth(a, axis.multiplyScalar(1 / d), d) >= d - 0.01;
-}
 function chestY(person) {
   return person.stance === 'prone' ? 0.29 : person.stance === 'crouch' ? 0.78 : 1.14;
 }
@@ -122,7 +118,15 @@ export function opponents({ scene, terrain, walker, camera, onDamage, onHit, onF
     enemyCount = 0;
   let seed = 4273;
   const networks=new Map(),nearby=neighbours();
-  let network=null;
+  const worldTerrain = worldArenaTerrain(terrain);
+  let network=null, world=false;
+  function clearance(from, direction, distance) {
+    return world ? worldTerrain.clearance(from, direction, distance) : coverDepth(from, direction, distance);
+  }
+  function sight(a, b) {
+    const axis = vector.subVectors(b, a), d = axis.length();
+    return d < 0.01 || clearance(a, axis.multiplyScalar(1 / d), d) >= d - 0.01;
+  }
   function rand() {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
@@ -146,20 +150,19 @@ export function opponents({ scene, terrain, walker, camera, onDamage, onHit, onF
   function create(n, wave = 1) {
     clear();
     const map=arenaSite.plan.id;
+    world=arenaSite.whole;
     if(arenaSite.custom&&!networks.has(map))networks.set(map,crowdRoutes());
     network=networks.get(map);
-    if (!network&&!path) path = paths();
+    if (!world&&!network&&!path) path = paths();
     seed = 4273 + (wave - 1) * 859;
-    const origins = network?network.origins(n,wave,walker.position,rand):wave===1?spots:reinforcementSpots();
+    const origins = world ? worldTerrain.origins(n,wave,walker.position,rand) :
+      network?network.origins(n,wave,walker.position,rand):wave===1?spots:reinforcementSpots();
     clock = 0;
     if (wave === 1) attempt = 0;
     nextFiring = 0.7;
     for (let i = 0; i < n; i++) {
-      if (!roster[i]) roster[i] = makeRival({ scene, index: i });
-      const model = roster[i];
-      model.root.visible = true;
-      const [u, v] = origins[i],
-        p = spawn(u, v);
+      const model = world ? null : showModel(i);
+      const p = world ? origins[i] : spawn(...origins[i]);
       const a = {
         id: 'red-' + i,
         name: i<roles.length?roles[i]:roles[i%roles.length]+'·'+(1+Math.floor(i/roles.length)),
@@ -187,15 +190,30 @@ export function opponents({ scene, terrain, walker, camera, onDamage, onHit, onF
         poseTime:0,
         stationary: 0,
         retreat: false,
-        visible: true,
+        visible: !world,
+        ...(world ? { moveTime: -(i % 18) * .01, showLabel: false } : {}),
       };
       people.push(a);
-      pose(a, 0);
+      if (model) pose(a, 0);
     }
     enemyCount = n;
   }
+  function showModel(index) {
+    const model = roster[index] ??= makeRival({ scene, index });
+    if (model.root.parent === null) scene.add(model.root);
+    model.root.visible = true;
+    return model;
+  }
+  function hideModel(a) {
+    if (!a.model) return;
+    a.model.root.visible = false;
+    if (world) {
+      a.model.root.removeFromParent();
+      a.model = null;
+    }
+  }
   function clear() {
-    for (const a of people) a.model.root.visible = false;
+    for (const a of people) hideModel(a);
     for (const b of shots) b.root.visible = false;
     people = [];
     shots.length = 0;
@@ -222,21 +240,19 @@ export function opponents({ scene, terrain, walker, camera, onDamage, onHit, onF
     const closer = to > (flank ? 9.5 : 15) || !a.visible;
     let best = -Infinity;
     const w=arenaSite.wide-1.2,d=arenaSite.deep-1.3;
-    for (let i = 0; i < (network?10:16); i++) {
+    for (let i = 0; i < (world||network?10:16); i++) {
       const theta = atan2(p.x - a.p.x, p.z - a.p.z) + (rand() - 0.5) * (closer ? 2.91 : 5.62);
-      const move = 1.62 + rand() * (flank ? 6.4 : 4.2);
-      const dest = temp.set(
-        clamp(a.p.x + move * sin(theta), X - w, X + w),
-        0,
-        clamp(a.p.z + move * cos(theta), Z - d, Z + d),
-      );
+      const move = 1.62 + rand() * (world&&to>70 ? 12 : flank ? 6.4 : 4.2);
+      const x = a.p.x + move * sin(theta), z = a.p.z + move * cos(theta);
+      const dest = world ? temp.set(x,0,z) : temp.set(clamp(x,X-w,X+w),0,clamp(z,Z-d,Z+d));
       if (inCover(dest.x, dest.z, 0.63)) continue;
+      if (world && !worldTerrain.openPath(a.p,dest)) continue;
       dest.y = terrain.ground(dest.x, dest.z) + 1.32;
       const gap = dist(dest, p);
       if (gap < 2.15) continue;
-      let score = (closer ? to - gap : -abs(gap - 11) * 0.47) + (sight(dest, aim) ? 3.41 : 0) + rand();
-      if (!openPath(a.p, dest, 0.37)) score -= 1.55;
-      if(network){
+      let score = (closer ? to - gap : -abs(gap - 11) * 0.47) + ((!world||gap<65)&&sight(dest, aim) ? 3.41 : 0) + rand();
+      if (!world && !openPath(a.p, dest, 0.37)) score -= 1.55;
+      if(world||network){
         if(nearby.occupied(a,dest.x,dest.z,true))score-=10;
       }else for (const other of people)
         if (other !== a && other.hp > 0 && min(dist(dest, other.p), dist(dest, other.destination)) < 2.28)
@@ -247,7 +263,7 @@ export function opponents({ scene, terrain, walker, camera, onDamage, onHit, onF
       }
     }
     a.replan = 0;
-    a.decide = clock + 2.68 + rand() * 2.83;
+    a.decide = clock + (world&&to>70 ? 1.7 + rand() * 1.2 : 2.68 + rand() * 2.83);
     a.retreat = a.visible && (a.hit < 1.9 || rand() < 0.22);
     a.stationary = clock + (a.retreat ? 0.78 + rand() * 0.58 : rand() * 0.39);
   }
@@ -257,15 +273,16 @@ export function opponents({ scene, terrain, walker, camera, onDamage, onHit, onF
     a.prev.copy(p);
     chest.copy(p);
     chest.y += 1.42 - 0.45 * a.low;
-    a.visible = sight(chest, aim);
+    const range = world ? p.distanceToSquared(aim) : 0;
+    a.visible = (!world || range < 65 ** 2) && sight(chest, aim);
     // An opponent who lost sight behind a screen has to pick up motion
     // again after the player peeks out. A hit can interrupt that process.
     a.tracking = a.visible ? a.tracking + dt : 0;
     a.ready = a.tracking > 0.36 + 0.057 * (a.index % 5) && a.hit > 0.28 && a.fireAt <= clock &&
-      (!network||p.distanceToSquared(aim)<56**2);
+      (world ? range < 56 ** 2 : !network || p.distanceToSquared(aim)<56**2);
     if (clock >= a.decide) decide(a);
     if (a.replan <= clock) {
-      a.waypoint.copy(network?network.route(a,target):path(p, a.destination));
+      a.waypoint.copy(world?a.destination:network?network.route(a,target):path(p, a.destination));
       a.replan = clock + 0.48;
     }
     const remain = dist(a.waypoint, p),
@@ -274,11 +291,11 @@ export function opponents({ scene, terrain, walker, camera, onDamage, onHit, onF
     const run = remain > 0.19 && a.stationary <= clock;
     const crouched = !run && a.retreat;
     a.low += clamp(Number(crouched) - a.low, -dt * 3.6, dt * 3.6);
-    const step = run ? min(remainingSpeed(a) * dt, remain) : 0;
+    const step = run ? min((world&&range>70**2 ? 4.8 : remainingSpeed(a)) * dt, remain) : 0;
     const x = p.x + ux * step,
       z = p.z + uz * step;
     let permitted = run && !inCover(x, z, 0.31) && hypot(target.x - x, target.z - z) > 1.31;
-    if(network){
+    if(world||network){
       if(permitted&&nearby.occupied(a,x,z))permitted=false;
     }else for (const b of people)
       if (
@@ -288,7 +305,8 @@ export function opponents({ scene, terrain, walker, camera, onDamage, onHit, onF
         dist(p, b.p) > hypot(x - b.p.x, z - b.p.z)
       )
         permitted = false;
-    if (permitted) p.set(x, terrain.ground(x, z), z);
+    const y = permitted ? world ? worldTerrain.step(p,x,z) : terrain.ground(x,z) : NaN;
+    if (Number.isFinite(y)) p.set(x,y,z);
     else if (run) a.decide = min(a.decide, clock + 0.25);
     a.speed += (dist(a.prev, p) / max(dt, 0.001) - a.speed) * (1 - Math.exp(-dt * 12));
     const dx = target.x - p.x,
@@ -343,7 +361,7 @@ export function opponents({ scene, terrain, walker, camera, onDamage, onHit, onF
       step = dt * 27.4;
     b.prev.copy(p);
     b.age += dt;
-    const travel = coverDepth(p, b.dir, step);
+    const travel = clearance(p, b.dir, step);
     // Sweep player and projectile together. Only test the unobstructed
     // fraction of the frame. A low render rate must not give immunity.
     const from = b.age === dt ? aim : lastCentre;
@@ -368,8 +386,8 @@ export function opponents({ scene, terrain, walker, camera, onDamage, onHit, onF
     }
     let candidate = null,
       best = Infinity;
-    if(fight&&network){
-      network.flood(walker.position);
+    if(fight&&(world||network)){
+      network?.flood(walker.position);
       nearby.rebuild(people);
     }
     for (const a of people) {
@@ -379,14 +397,29 @@ export function opponents({ scene, terrain, walker, camera, onDamage, onHit, onF
         a.down = min(1, a.down + dt / 0.86);
         a.speed = 0;
       } else if (fight) {
-        move(a, dt);
+        if (world && a.p.distanceToSquared(aim) > 80 ** 2) {
+          a.moveTime += dt;
+          if (a.moveTime >= .18) {
+            move(a, a.moveTime);
+            a.moveTime = 0;
+          } else a.prev.copy(a.p);
+        } else {
+          move(a, world ? dt + max(0,a.moveTime) : dt);
+          if (world) a.moveTime = 0;
+        }
         if (a.ready && clock >= nextFiring && a.fireAt < best) {
           candidate = a;
           best = a.fireAt;
         }
       } else a.prev.copy(a.p);
-      if (a.down < 1 || a.model.root.visible) pose(a, dt);
-      if (a.down === 1 && a.hit > 3.2) a.model.root.visible = false;
+      if (world) {
+        const limit = a.model ? 165 : 150;
+        if (a.p.distanceToSquared(camera.position) < limit ** 2 && (a.hp || a.hit <= 3.2))
+          a.model ??= showModel(a.index);
+        else hideModel(a);
+      }
+      if (a.model && (a.down < 1 || a.model.root.visible)) pose(a, dt);
+      if (a.down === 1 && a.hit > 3.2) hideModel(a);
     }
     if (!fight) {
       lastCentre.copy(aim);
@@ -394,7 +427,7 @@ export function opponents({ scene, terrain, walker, camera, onDamage, onHit, onF
       shots.length = 0;
       return;
     }
-    if (candidate && !shoot(candidate)) candidate.fireAt = clock + 0.28;
+    if (candidate?.model && !shoot(candidate)) candidate.fireAt = clock + 0.28;
     for (let i = shots.length - 1; i >= 0; i--)
       if (bolt(shots[i], dt, !!rider)) {
         shots[i].root.visible = false;
@@ -437,10 +470,11 @@ export function opponents({ scene, terrain, walker, camera, onDamage, onHit, onF
   function trace({ kind, origin, direction, distance, previous = 0, progress = 1, reach = 1.93 }) {
     let closest = Infinity,
       chosen;
-    const cover = coverDepth(origin, direction, distance);
+    const cover = clearance(origin, direction, distance);
     for (const a of people) {
-      if (!a.hp || !a.model.root.visible) continue;
-      const surface = gearContact(a, origin, direction, distance, previous, progress);
+      if (!a.hp || (!world && !a.model.root.visible)) continue;
+      if (world && a.p.distanceToSquared(origin) > (distance + 3) ** 2) continue;
+      const surface = a.model ? gearContact(a, origin, direction, distance, previous, progress) : Infinity;
       if (surface < closest && surface <= cover + 0.002) {
         closest = surface;
         chosen = a;
@@ -503,6 +537,7 @@ export function opponents({ scene, terrain, walker, camera, onDamage, onHit, onF
     hit,
     hurt,
     exposed,
+    clearance,
     get people() {
       return people;
     },

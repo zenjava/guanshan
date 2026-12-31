@@ -1,6 +1,8 @@
 // Local metres relative to the same hillside as the village recreation field.
 // A single plan drives the selection thumbnails, meshes, AI and ballistics.
-export const MATCH_SIZES=[8,12,16,31,63,99];
+export const WORLD='world';
+export const WORLD_OPPONENTS=499;
+export const MATCH_SIZES=[8,12,16,31,63,99,WORLD_OPPONENTS];
 export const MATCH_RULES = {
   standard: { name: '标准' },
   'infinite-health': { name: '无限血', infiniteHealth: true },
@@ -12,10 +14,12 @@ export const arenas=[
   {id:'alleys',name:'赤砖古巷',tag:'巷战',hint:'绕过照壁，在四座合院、十字街与长巷间穿插。',wide:46,deep:44,max:99,ink:'#f1ae7a',paper:'#51352d',spawn:37.5},
   {id:'wharf',name:'山海货场',tag:'远射',hint:'穿过集装箱通道，沿装卸场两侧绕到龙门吊后方。',wide:60,deep:52,max:99,ink:'#89c9e1',paper:'#243e4d',spawn:45.5},
 ];
-export const mapFor=id=>arenas.find(m=>m.id===id)||arenas[0];
+const world={id:WORLD,name:'观山村全图',hint:'在观山村的原有地形上与 499 名 AI 对战。',max:WORLD_OPPONENTS,spawn:arenas[0].spawn,blocks:[]};
+export const mapFor=id=>id===WORLD?world:arenas.find(m=>m.id===id)||arenas[0];
 export function matchOptions(id,count){
   const n=MATCH_SIZES.includes(count)?count:8,plan=mapFor(id);
-  return {n,map:n>plan.max?arenas[1].id:plan.id};
+  if(n===WORLD_OPPONENTS)return {n,map:WORLD};
+  return {n,map:id===WORLD||n>plan.max?arenas[1].id:plan.id};
 }
 export function matchHash(map,n,dragon){
   const name=dragon?'dragon-arena':'arena';
@@ -23,7 +27,7 @@ export function matchHash(map,n,dragon){
   return '#'+name+'-'+map+'-'+(n>16?n+1:n);
 }
 export function directMatch(key){
-  const m=/^(dragon-)?arena(?:-(alleys|wharf))?(?:-(8|12|16|32|64|100))?$/.exec(key);
+  const m=/^(dragon-)?arena(?:-(alleys|wharf|world))?(?:-(8|12|16|32|64|100|500))?$/.exec(key);
   if(!m)return null;
   const size=Number(m[3]||8);
   return {...matchOptions(m[2],size>16?size-1:size),dragon:!!m[1]};

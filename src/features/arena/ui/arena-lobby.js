@@ -1,4 +1,4 @@
-import { arenas, mapFor, MATCH_RULES, MATCH_SIZES } from '../domain/arena-layouts.js';
+import { arenas, mapFor, matchOptions, MATCH_RULES, MATCH_SIZES, WORLD, WORLD_OPPONENTS } from '../domain/arena-layouts.js';
 import { lobbyStyle } from './arena-lobby-style.js';
 
 const dragonIcon='<path d="M11 8 6 3l8 3 3-5 1 6 5 2-3 4-5-2-3 4c6 0 8 4 5 7-4 4-11 1-14-3 7 3 10 2 9 0-2-2-9 0-10-4-1-2 2-6 9-7Z"/><circle cx="17.7" cy="9" r=".7"/>';
@@ -35,7 +35,7 @@ export function createMatchLobby({start,cancel}){
     <div class="match-line"><h3>出战方式</h3><div role="group" aria-label="出战方式">
       <button data-choice="foot">${icon(footIcon)}步战</button><button data-choice="dragon">${icon(dragonIcon)}骑龙</button></div></div>
     <div class="match-line"><h3>同场人数</h3><div role="group" aria-label="同场人数">
-      ${MATCH_SIZES.map(n=>`<button data-n="${n}">${n+1} 人</button>`).join('')}</div></div>
+      ${MATCH_SIZES.map(n=>`<button data-n="${n}">${n===WORLD_OPPONENTS?'全图 ':''}${n+1} 人</button>`).join('')}</div></div>
     <div class="match-line match-rules"><h3>对局模式</h3><div role="group" aria-label="对局模式">
       ${Object.entries(MATCH_RULES).map(([id, {name}])=>`<button data-rule="${id}">${name}</button>`).join('')}</div></div>
     <div class="match-bottom"><div aria-live="polite"><b></b><small></small></div><button class="match-start"></button></div>`;
@@ -50,7 +50,8 @@ export function createMatchLobby({start,cancel}){
     for(const btn of el.querySelectorAll('[data-rule]'))pressed(btn,btn.dataset.rule===rule);
     for(const btn of el.querySelectorAll('[data-n]')){
       pressed(btn,+btn.dataset.n===n);
-      btn.title=+btn.dataset.n>field.max?'需要更大的场地，选择后切换至赤砖古巷':'你和 '+btn.dataset.n+' 名 AI 对战';
+      const next=matchOptions(map,+btn.dataset.n);
+      btn.title=next.map!==map?'选择后切换至'+mapFor(next.map).name:'你和 '+btn.dataset.n+' 名 AI 对战';
     }
     get('.match-info').textContent=info||field.hint;
     get('.match-bottom b').textContent=field.name+'　·　你和 '+n+' 名 AI';
@@ -72,7 +73,7 @@ export function createMatchLobby({start,cancel}){
     before=document.activeElement;
     ({map,n,dragon,rule}=options);
     info='';refresh();el.showModal();el.scrollTop=0;
-    get('[data-map][aria-pressed=true]').focus({preventScroll:true});
+    (get('[data-map][aria-pressed=true]')||get('[data-n][aria-pressed=true]')).focus({preventScroll:true});
   }
   el.onclick=e=>{
     const button=e.target.closest('button');
@@ -83,14 +84,13 @@ export function createMatchLobby({start,cancel}){
       map=d.map;
       if(n>mapFor(map).max){
         n=mapFor(map).max;
-        info='山田演武场最多容纳 17 人。选择赤砖古巷或山海货场可开启百人对战。';
+        info=mapFor(map).name+'最多容纳 '+(n+1)+' 人。';
       }
     }else if(d.n){
-      n=+d.n;
-      if(n>mapFor(map).max){
-        map='alleys';
+      const previousMap=map;
+      ({n,map}=matchOptions(map,+d.n));
+      if(previousMap!==WORLD&&map==='alleys'&&previousMap!==map)
         info='已切换到更大的赤砖古巷，也可选择山海货场。';
-      }
     }else if(d.choice)dragon=d.choice==='dragon';
     else if(d.rule)rule=d.rule;
     else return close(button.classList.contains('match-start'));

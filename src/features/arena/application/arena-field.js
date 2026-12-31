@@ -2,11 +2,12 @@ import { vec3, spatialRay, bounds3 } from '../../../engine/spatial/coordinates.j
 // Fictional airsoft field. The boxes below are shared by pathfinding, the
 // camera boom, projectiles, and the visible stonework and timber.
 import { box, cut, ring, disk, rod, origin, quad, tint, flush } from '../../../world/graphics/model.js';
-import { arenas, mapFor } from '../domain/arena-layouts.js';
+import { arenas, mapFor, WORLD } from '../domain/arena-layouts.js';
+import { villageRadius } from '../../../world/terrain/domain/terrain-grid.js';
 import { buildCover, buildPlaza } from '../rendering/arena-buildings.js';
 let plan=arenas[0],level=null,blocks=new Map();
 export const arenaSite = Object.freeze({ x: 424, z: -226, get wide(){return plan.wide},get deep(){return plan.deep},
-  get spawn(){return plan.spawn},get plan(){return plan},get custom(){return level!==null}});
+  get spawn(){return plan.spawn},get plan(){return plan},get custom(){return level!==null},get whole(){return plan.id===WORLD}});
 const { x: X, z: Z } = arenaSite;
 const { abs, max, min, hypot, sin, cos, PI } = Math;
 const V = vec3;
@@ -44,10 +45,21 @@ plan.blocks=classic.map(p=>({...p,u:p.x-X,v:p.z-Z}));
 const cell=(x,z)=>Math.floor(x/5)*65536+Math.floor(z/5);
 const empty=[];
 export const fieldFloor=(x,z)=>level!==null&&atField(x,z,1.2)?level:null;
-export const atField = (x, z, m = 0) => abs(x - X) < arenaSite.wide + m && abs(z - Z) < arenaSite.deep + m;
+export const atField = (x, z, m = 0) => arenaSite.whole ? hypot(x,z) < villageRadius+m :
+  abs(x - X) < arenaSite.wide + m && abs(z - Z) < arenaSite.deep + m;
 // Stop only the outward component, before either the foot or jump solver
 // samples the terrain. Tangential motion along a flag line stays available.
 export function confineStep(p, velocity, dt, radius) {
+  if (arenaSite.whole) {
+    const limit = villageRadius - radius;
+    const x = p.x + velocity.x * dt, z = p.z + velocity.z * dt;
+    const d = hypot(x,z);
+    if (d > limit) {
+      velocity.x = (x * limit / d - p.x) / dt;
+      velocity.z = (z * limit / d - p.z) / dt;
+    }
+    return;
+  }
   const w = arenaSite.wide - radius, d = arenaSite.deep - radius;
   velocity.x = max((X - w - p.x) / dt, min(velocity.x, (X + w - p.x) / dt));
   velocity.z = max((Z - d - p.z) / dt, min(velocity.z, (Z + d - p.z) / dt));
@@ -337,7 +349,7 @@ export function fieldSelector(scene,terrain){
     const prev=cache.get(plan.id);
     if(prev)for(const m of prev.meshes)m.visible=false;
     level=null;
-    if(next===arenas[0]){
+    if(next===arenas[0]||next.id===WORLD){
       obstacles=classic;
       blocks=emptyGrid;
     }else{

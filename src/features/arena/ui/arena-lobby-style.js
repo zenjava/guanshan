@@ -33,6 +33,7 @@ export const lobbyStyle=`
 #match-lobby h3{font:inherit;color:var(--muted);width:85px;margin:0;flex-shrink:0}
 #match-lobby .match-line [role=group]{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;flex:1;gap:8px}
 #match-lobby .match-line button{height:43px;border-radius:10px;font-weight:550;white-space:nowrap}
+#match-lobby .match-line [aria-label=同场人数]{grid-template-columns:repeat(6,1fr) minmax(105px,1.45fr)}
 #match-lobby .match-bottom{margin-top:6px;padding-top:19px;border-top:1px solid var(--line)}
 #match-lobby .match-bottom small{display:block;font-size:12px;color:var(--muted);margin-top:6px}
 #match-lobby .match-start{font-size:17px;letter-spacing:.06em;background:var(--cream);color:#292419;
@@ -51,6 +52,7 @@ export const lobbyStyle=`
  #match-lobby .match-bottom{padding-bottom:0}
  #match-lobby .match-start{width:100%;min-height:45px}
  #match-lobby .match-line [aria-label=同场人数]{grid-template-columns:repeat(3,1fr);grid-auto-flow:row}
+ #match-lobby .match-line [aria-label=同场人数] button:last-child{grid-column:1/-1}
  #match-lobby .match-line button{height:37px}
  #match-lobby .match-rules button{height:auto;min-height:37px;padding:4px 5px;white-space:normal}
  #match-lobby .match-bottom small{font-size:11px}

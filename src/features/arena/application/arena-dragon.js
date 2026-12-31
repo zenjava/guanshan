@@ -2,7 +2,7 @@ import { clamp, smoothstep } from '../../../engine/core/scalars.js';
 import { vec3 } from '../../../engine/spatial/coordinates.js';
 import {dragonHud} from '../ui/dragon-hud.js';
 import {hasPointerLock,watchVisibility} from '../../../engine/platform/browser/input.js';
-import { arenaSite, atField, coverDepth, confineStep } from './arena-field.js';
+import { arenaSite, atField, confineStep } from './arena-field.js';
 import { setArenaRider } from '../input/arena-look.js';
 import { createRideProjectiles } from '../../rides/application/rides-projectiles.js';
 
@@ -124,9 +124,9 @@ export function createArenaDragon({ scene, terrain, camera, walker, canvas, red,
     velocity.set(0,0,0);
     red.create(total);
     const firstTarget=red.people[0].p;
-    const dy=p.y+eyeHeight-firstTarget.y-1.16,dz=p.z-firstTarget.z;
+    const dy=p.y+eyeHeight-firstTarget.y-1.16,dz=hypot(p.x-firstTarget.x,p.z-firstTarget.z);
     const pitch=atan2(dy,dz-eyeForward(0));
-    walker.faceView(Math.PI,atan2(dy,dz-eyeForward(pitch)));
+    walker.faceView(atan2(firstTarget.x-p.x,firstTarget.z-p.z),atan2(dy,dz-eyeForward(pitch)));
     token.group.visible=true;
     hud.show(true);
     clear();listen();step(0,0,false);
@@ -189,7 +189,7 @@ export function createArenaDragon({ scene, terrain, camera, walker, canvas, red,
     focus.copy(p).addScaledVector(forward,eyeForward(pitch));
     focus.y+=eyeHeight;
     let range=first?0:(camera.aspect<.8?16.7:13.2);
-    if(range&&arenaSite.custom)range=max(0,coverDepth(focus,ray.copy(direction).negate(),range)-.2);
+    if(range&&(arenaSite.custom||arenaSite.whole))range=max(0,red.clearance(focus,ray.copy(direction).negate(),range)-.2);
     camera.position.copy(focus).addScaledVector(direction,-range);
     camera.position.y=max(camera.position.y,terrain.ground(camera.position.x,camera.position.z)+1.25);
     camera.up.set(0,1,0);
@@ -206,7 +206,7 @@ export function createArenaDragon({ scene, terrain, camera, walker, canvas, red,
   function clearSight(from,to){
     ray.subVectors(to,from);
     const d=ray.length();
-    return d<.01||coverDepth(from,ray.multiplyScalar(1/d),d)>=d-.025;
+    return d<.01||red.clearance(from,ray.multiplyScalar(1/d),d)>=d-.025;
   }
   function centre(out,enemy){
     out.copy(enemy.p);
@@ -230,7 +230,7 @@ export function createArenaDragon({ scene, terrain, camera, walker, canvas, red,
     }
   }
   function freeAim(){
-    const wall=coverDepth(focus,direction,reach);
+    const wall=red.clearance(focus,direction,reach);
     const limit=wall<reach?max(0,wall-.04):reach;
     target.copy(focus);
     let d=0;
@@ -259,7 +259,7 @@ export function createArenaDragon({ scene, terrain, camera, walker, canvas, red,
     const distance=ray.length();
     if(distance<.01)return false;
     ray.multiplyScalar(1/distance);
-    const depth=coverDepth(from,ray,distance);
+    const depth=red.clearance(from,ray,distance);
     if(depth>=distance-.002)return false;
     // Stop just outside cover. Splash cannot travel through its far face.
     to.copy(from).addScaledVector(ray,max(0,depth-.04));
