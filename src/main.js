@@ -696,6 +696,7 @@ function updateTourCamera(dt){
 }
 function drawVillage(dt){
   const elapsed=timeline.elapsed;
+  rides.updateEffects(dt);
   changeSky(elapsed,dt,match===6);
   if(fireworks?.active){
     fireworks.update(dt);

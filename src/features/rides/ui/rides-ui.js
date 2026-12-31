@@ -132,6 +132,7 @@ export function rideUI({choose,go,exit,swap,cloud,press,stick,action}){
     menu=selecting;
     document.body.classList.add('riding');
     layer.hidden=false;
+    $('.r-tools').hidden=false;
     hint('',0);
     $('.r-preview').hidden=$('.r-title').hidden=!menu;
     $('.r-swap').hidden=pad.hidden=$('.r-touch').hidden=meter.hidden=$('.r-hint').hidden=menu;
@@ -193,5 +194,9 @@ export function rideUI({choose,go,exit,swap,cloud,press,stick,action}){
     reset();layer.hidden=true;
     document.body.classList.remove('riding');
   }
-  return {show,hide,update,reset,hint,sight};
+  function crash(){
+    combat.hidden=pad.hidden=meter.hidden=$('.r-touch').hidden=$('.r-tools').hidden=$('.r-hint').hidden=true;
+    hint('战机坠毁',5);
+  }
+  return {show,hide,update,reset,hint,sight,crash};
 }

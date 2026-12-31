@@ -255,6 +255,7 @@ function painter(parent){
   }
   return {
     paint(s){
+      if(s.burst){impact(s);return}
       if(s.kind==='qi'&&s.age<s.delay){charge(s);return}
       if(s.kind!=='qi')muzzle(s);
       if(s.age>=s.delay){
@@ -289,13 +290,31 @@ export function createRideProjectiles(scene){
     active.length=0;
     clearVisuals();
   }
+  function add(s){
+    if(!active.length){
+      fx??=painter(parent);
+      scene.add(parent);
+      fx.paint(s);
+      fx.flush();
+    }
+    active.push(s);
+  }
+  function burst(point,direction){
+    const s=vacant.pop()||slot();
+    s.burst=true;s.hit=true;s.jet=false;s.kind='ground';
+    s.age=s.duration=0;s.linger=1.55;
+    s.end.copy(point);
+    s.scale=2.2;s.spin=(++serial*2.399963)%TAU;
+    basis(s,s.dir.copy(direction));
+    add(s);
+  }
   function fire(kind,from,to,done,trackingPoint,chargePoint,rail){
     if(!valid(from)||!valid(to))return false;
     const distance=Math.hypot(to.x-from.x,to.y-from.y,to.z-from.z);
     const duration=rideShotDuration(kind,distance);
     if(!Number.isFinite(duration)||!duration)return false;
     const s=vacant.pop()||slot();
-    s.kind=kind;s.duration=duration;
+    s.kind=kind;s.duration=duration;s.burst=false;
     s.jet=kind==='air'||kind==='ground';
     s.delay=kind==='qi'?.16:0;
     s.linger=kind==='qi' ? .66 : kind==='tank' ? .99 : 1.21;
@@ -315,16 +334,12 @@ export function createRideProjectiles(scene){
       kind==='air'?min(4,distance*.026):
       kind==='qi'?min(.36,distance*.012):min(2.85,distance*.009);
     if(!active.length){
-      fx??=painter(parent);
-      scene.add(parent);
       // A trigger may arrive after this frame's update. Give that first
       // frame a muzzle flash or charging pearl without advancing the clock.
       s.pos.copy(s.start);
       basis(s,s.jet?s.dir.copy(s.release):s.dir.subVectors(s.end,s.start));
-      fx.paint(s);
-      fx.flush();
     }
-    active.push(s);
+    add(s);
     count++;
     return true;
   }
@@ -358,7 +373,7 @@ export function createRideProjectiles(scene){
     if(survivors)fx.flush();
     else clearVisuals();
   }
-  return {fire,update,reset,get trace(){
+  return {fire,burst,update,reset,get trace(){
     const s=active[active.length-1];
     return s?.jet?{kind:s.kind,start:s.start.toArray(),position:s.pos.toArray(),
       end:s.end.toArray(),age:s.age,progress:s.progress,hit:s.hit}:null;

@@ -9,6 +9,7 @@ import {createRideModel as jet} from '../rendering/ride-jet.js';
 import {createJetField} from './ride-jet-drive.js';
 import {createRideHunt} from './rides-hunt.js';
 import {createArmament} from './rides-armament.js';
+import {createRideProjectiles} from './rides-projectiles.js';
 import {rideTypes,rideDrive,rideGround} from './rides-drive.js';
 import {createRider} from '../rendering/rides-rider.js';
 import {rideUI} from '../ui/rides-ui.js';
@@ -16,6 +17,7 @@ import {rideCamera} from '../rendering/rides-camera.js';
 import {rideWake} from '../rendering/rides-wake.js';
 import {rideSound} from '../audio/rides-sound.js';
 import {rideContact} from '../rendering/rides-contact.js';
+import {createJetWrecks} from '../rendering/ride-jet-wreck.js';
 
 const makers={motorcycle,horse,dragon,tank,car,jet};
 export const rideIds=Object.keys(makers);
@@ -31,7 +33,7 @@ export function createRides({scene,camera,walker,terrain,canvas,air,notice,boost
   const lens=rideCamera(camera,canvas,walker,ground,active,action);
   const wake=rideWake(scene,ground,air);
   const sound=rideSound(audioWorld);
-  let contact,field,arms,hunt,homeDragon;
+  let contact,field,arms,hunt,homeDragon,wrecks,blast;
   const pressed=(a,b)=>keys.has(a)||keys.has(b)||touch.has(a)||touch.has(b);
   const focus=()=>canvas.focus({preventScroll:true});
   function clear(){
@@ -127,7 +129,7 @@ export function createRides({scene,camera,walker,terrain,canvas,air,notice,boost
     if(!rideIds.includes(id))return false;
     if(active()&&!picking){
       if(id===selected)return true;
-      if(current.state.flying)return false;
+      if(current.state.flying||current.state.crash)return false;
       origin=(selected==='jet'?field.userData.exit:current.state.position).clone();heading=current.state.heading;
     }
     return enter(id,false);
@@ -162,6 +164,7 @@ export function createRides({scene,camera,walker,terrain,canvas,air,notice,boost
   function request(action){
     if(!active())return;
     if(picking){close();return}
+    if(current.state.crash)return;
     if(waiting){
       waiting=null;
       ui.hint('继续行进',.85);
@@ -185,12 +188,18 @@ export function createRides({scene,camera,walker,terrain,canvas,air,notice,boost
     driver?.fit(null);
     current.model.group.removeFromParent();
     const state=(picking&&back?back:current).state;
+    const wreck=current.wreck?.position;
     current=null;ascent=null;back=null;picking=false;waiting=null;cancelSelection=null;
     walker.setFlight(false);
     if(restore)restore();
     else{
       const p=state.id==='jet'?field.userData.exit:state.position;
-      if(!walker.dropAt(p.x,p.z,ground.at(p.x,p.z)))walker.reset();
+      let landed=false;
+      if(wreck){
+        const x=wreck.x-8*Math.sin(state.heading),z=wreck.z-8*Math.cos(state.heading);
+        landed=walker.dropAt(x,z,ground.at(x,z));
+      }
+      if(!landed&&!walker.dropAt(p.x,p.z,ground.at(p.x,p.z)))walker.reset();
       walker.faceView(state.heading,.22);
     }
     restore=null;
@@ -199,7 +208,7 @@ export function createRides({scene,camera,walker,terrain,canvas,air,notice,boost
   }
   function action(id){
     if(id==='submarine'&&picking){stop();water('submarine');return}
-    if(!active()||picking||waiting)return;
+    if(!active()||picking||waiting||current.state.crash)return;
     if(id!=='look')focus();
     if(id==='dive'&&selected==='dragon')return water('dragon-dive');
     if(id==='hunt'&&selected==='dragon'){
@@ -313,7 +322,7 @@ export function createRides({scene,camera,walker,terrain,canvas,air,notice,boost
     if((code==='Enter'||code==='Space')&&e.target?.closest?.('#rides button'))return;
     e.preventDefault();
     if(e.type==='keyup'){keys.delete(code);return}
-    if(e.repeat)return;
+    if(e.repeat||current.state.crash)return;
     if(code==='Escape'||code==='KeyE')return request('exit');
     if(picking){
       const index=rideIds.indexOf(selected);
@@ -337,9 +346,36 @@ export function createRides({scene,camera,walker,terrain,canvas,air,notice,boost
     keys.add(code);
     if(selected==='dragon'&&keys.has('Space')&&(keys.has('ShiftLeft')||keys.has('ShiftRight')))cloud();
   }
+  function crash(dt,state,model,spec){
+    if(!current.wreck){
+      waiting=null;
+      clear();arms.reset();sound.stop();
+      model.group.visible=false;
+      contact.mesh.removeFromParent();
+      wrecks??=createJetWrecks(scene,ground.wreckFloor);
+      current.wreck=wrecks.add(state);
+      blast??=createRideProjectiles(scene);
+      blast.burst(state.crash,state.velocity);
+      sound.shot('ground','impact');
+      ui.crash();
+    }
+    const {wreck}=current,p=wreck.position;
+    if(wreck.age>=1.8&&wreck.mainLanded){
+      stop();
+      notice?.('战机坠毁 · 残骸留在坠落地点');
+      return;
+    }
+    model.group.position.copy(p);
+    lens.frame(dt,spec,{...state,position:p,climb:0,speed:0,pitch:0});
+  }
+  function updateEffects(dt){
+    wrecks?.update(dt);
+    blast?.update(dt);
+  }
   function update(dt){
     if(!active())return;
     const {state,model,update:advance,spec}=current;
+    if(state.crash){crash(dt,state,model,spec);return}
     if(picking)state.time+=dt;
     else{
       const stopping=!!waiting;
@@ -354,6 +390,7 @@ export function createRides({scene,camera,walker,terrain,canvas,air,notice,boost
       input.autoland=selected==='jet'&&stopping;
       input.brake=stopping||pressed('KeyX')||selected!=='dragon'&&selected!=='jet'&&pressed('Space');
       advance(dt,input,Math.max(air?.uWet?.value||0,air?.uRain?.value||0));
+      if(state.crash){crash(dt,state,model,spec);return}
       if(!stopping&&selected==='dragon'&&input.lift<0&&state.position.y<lake.y+1.92&&
           isLake(state.position.x,state.position.z,-5)&&water('dragon-dive'))return;
       if(stopping){
@@ -389,11 +426,11 @@ export function createRides({scene,camera,walker,terrain,canvas,air,notice,boost
   }
   bindKeyboard({release:e=>keys.delete(e.code)});
   watchFocus(clear,clear);
-  return {start,stop,update,key,open,close,suspend,resume,activity,fromLake,
+  return {start,stop,update,updateEffects,key,open,close,suspend,resume,activity,fromLake,
     clearSkillInput:clear,
     showSkillHint:message=>ui.hint(message,2.2),
     get skillContext(){
-      if(!active()||picking||waiting)return '';
+      if(!active()||picking||waiting||current.state.crash)return '';
       if(selected==='dragon')return homeDragon?'dragon-hunt':'dragon';
       return selected==='jet'||selected==='tank'?'range':'ride';
     },
@@ -406,9 +443,11 @@ export function createRides({scene,camera,walker,terrain,canvas,air,notice,boost
     get shadowRadius(){return selected==='dragon'?10.8:selected==='jet'?10:selected==='tank'?6.6:selected==='car'?3.4:3.05},
     get menu(){return picking},
     get status(){
-      if(!current)return {active:false};
+      const wreckage=wrecks?.status??[];
+      if(!current)return {active:false,wreckage};
       const {state:s}=current;
-      return {active:active(),menu:picking,driving:active()&&!picking,suspended:!!ascent,id:selected,
+      return {active:active(),menu:picking,driving:active()&&!picking&&!s.crash,suspended:!!ascent,id:selected,
+        impact:s.crash?.toArray(),wreckage,
         x:s.position.x,y:s.position.y,z:s.position.z,speed:s.speed,sideSpeed:s.sideSpeed,heading:s.heading,climb:s.climb,altitude:s.altitude,
         roll:s.roll,pitch:s.pitch,distance:s.travelled,steer:s.steer,boost:s.boost,throttle:s.throttle,
         flying:s.flying,grounded:s.grounded,blocked:s.blocked,waiting,traction:s.grip,

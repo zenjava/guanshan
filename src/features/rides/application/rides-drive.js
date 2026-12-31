@@ -165,7 +165,16 @@ export function rideGround(terrain,walker){
     }
     return 'earth';
   }
-  const api={at,room,spawn,high,obstacle,surface,occludes,radius:terrain.radius};
+  function trace(p,dir,length){
+    // The walker already indexes the detailed village walls, rails and props.
+    if(p.x< -53||p.x>48||p.z< -34||p.z>71||p.y>15)return length;
+    return walker.clearance(p,dir,length,true);
+  }
+  function wreckFloor(x,z){
+    const y=terrain.ground(x,z);
+    return Math.max(y,terrain.roofAt(x,z)?.y??y);
+  }
+  const api={at,room,spawn,high,obstacle,surface,occludes,trace,wreckFloor,radius:terrain.radius};
   return api;
 }
 

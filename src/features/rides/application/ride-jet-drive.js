@@ -1,6 +1,7 @@
 import { clamp, lerp, smoothstep } from '../../../engine/core/scalars.js';
 import { vec3 } from '../../../engine/spatial/coordinates.js';
 import {LOCAL_CEILING} from '../../sky/domain/sky-boundaries.js';
+import {jetImpact} from './ride-jet-impact.js';
 export {createJetField,jetSpawn} from '../rendering/rides-airfield.js';
 
 const {abs,atan2,cos,exp,hypot,max,min,sin,sqrt}=Math;
@@ -37,6 +38,8 @@ export function jetDrive(ground,home){
     const u=localX(x,z),v=localZ(x,z);
     return abs(u)<14&&v>=-28&&v<=44 || u>=14&&u<30&&v>=2&&v<=22;
   };
+  const deckHeight=(x,z,y=home.y)=>y>=home.y-1.25&&overDeck(x,z)?home.y:-Infinity;
+  const impact=jetImpact(ground,deckHeight);
   function safe(x,z){
     // Preserve clearance over the canopy and the entire roof of a nearby
     // building. Never sample a non-finite surface beyond the radial map.
@@ -50,32 +53,10 @@ export function jetDrive(ground,home){
     return max(h+5,ground.at(x,z)+23);
   }
   let accumulated=0,age=0,assist=0,route=null,manualDock=false;
-  let sampleX=Infinity,sampleZ=0,sampleYaw=0,sampleSpeed=0,sampleSide=0,floor=home.y,aim=home.y;
-  function forecast(){
-    if(abs(p.x-sampleX)+abs(p.z-sampleZ)<1.4&&abs(sampleYaw-state.heading)<.03&&
-      abs(sampleSpeed-state.speed)<2&&abs(sampleSide-state.sideSpeed)<2)return;
-    sampleX=p.x;sampleZ=p.z;sampleYaw=state.heading;sampleSpeed=state.speed;sampleSide=state.sideSpeed;
-    const s=sin(sampleYaw),c=cos(sampleYaw);
-    floor=max(safe(p.x,p.z),safe(p.x+s*8,p.z+c*8),safe(p.x-s*7,p.z-c*7),
-      safe(p.x+c*6.4,p.z-s*6.4),safe(p.x-c*6.4,p.z+s*6.4));
-    aim=floor;
-    if(hypot(sampleSpeed,sampleSide)<1)return;
-    for(let i=1;i<=7;i++){
-      const t=i*.212,d=sampleSpeed*t,l=sampleSide*t;
-      const x=p.x+s*d+c*l,z=p.z+c*d-s*l;
-      const u=x+s*8,v=z+c*8;
-      let y=max(safe(u,v),safe(u+c*7,v-s*7),safe(u-c*7,v+s*7));
-      if(sampleSide){
-        const wing=Math.sign(sampleSide)*6.4;
-        y=max(y,safe(x+c*wing,z-s*wing),safe(x-s*7,z-c*7));
-      }
-      aim=max(aim,y-7*t*t);
-    }
-  }
   function takeOff(){
     state.flying=true;state.grounded=false;
     state.phase='起飞';state.climb=3;
-    sampleX=Infinity;age=0;
+    age=0;
   }
   function taxi(input){
     const vertical=input.lift>0&&state.speed<3&&abs(input.throttle)<.12;
@@ -145,22 +126,20 @@ export function jetDrive(ground,home){
     }
     const radius=hypot(p.x,p.z);
     if(radius>edge){p.x*=edge/radius;p.z*=edge/radius}
-    forecast();
+    const floor=max(deckHeight(p.x,p.z),ground.at(p.x,p.z));
     const speed=input.fastLift||state.boost?168:68;
     const ceiling=max(LOCAL_CEILING,floor+110);
-    // After take-off allow a negative command. Ease out of fast dives and
-    // climbs over the distance needed to stop instead of hitting the limits.
+    // Ease into the ceiling. Descent and horizontal clearance are controlled
+    // by the pilot until an explicit return or a contact with the world.
     const lift=input.lift*speed;
-    const lower=-min(speed,sqrt(2*65*max(0,p.y-floor)));
     const upper=min(speed,sqrt(2*60*max(0,ceiling-p.y)));
-    const target=clamp(max(age<.8?max(lift,15):lift,(aim-p.y)*2.9),lower,upper);
+    const target=min(age<.8?max(lift,15):lift,upper);
     const arrest=abs(target)<1||state.climb*target<0;
     const force=arrest?(input.brake?760:590):target>state.climb?87:76;
     state.climb=move(state.climb,target,force*step);
     const next=p.y+step*state.climb;
-    p.y=clamp(next,floor,ceiling);
+    p.y=min(next,ceiling);
     if(p.y!==next)state.climb=0;
-    if(input.lift<0&&p.y<floor+2)state.blocked='低空保护 · E 返航降落';
     if(input.lift>0&&p.y>ceiling-1)state.blocked='已到最高飞行高度';
     const flying=max(0,p.y-floor);
     const free=smoothstep(flying,.25,8);
@@ -182,8 +161,8 @@ export function jetDrive(ground,home){
     const short=d<10;
     const dir=short?home.heading:atan2(dx,dz);
     let top=max(p.y,home.y+(short?2:16));
-    const spans=Math.ceil(d/19),sideX=8*cos(dir),sideZ=-8*sin(dir);
-    for(let j=1;j<spans;j++){
+    const spans=max(1,Math.ceil(d/5)),sideX=8*cos(dir),sideZ=-8*sin(dir);
+    for(let j=0;j<=spans;j++){
       const x=p.x+dx*j/spans,z=p.z+dz*j/spans;
       top=max(top,safe(x,z)+16,safe(x+sideX,z+sideZ)+16,safe(x-sideX,z-sideZ)+16);
     }
@@ -234,6 +213,8 @@ export function jetDrive(ground,home){
   }
   function tick(input){
     const x=p.x,y=p.y,z=p.z,v=state.speed;
+    const wasFlying=state.flying;
+    if(wasFlying)impact.before(state);
     state.time+=step;
     state.blocked='';
     state.grip=state.flying?1:1-.19*state.wet;
@@ -256,7 +237,7 @@ export function jetDrive(ground,home){
         }
       }else{
         if(state.autoland){
-          route=null;sampleX=Infinity;
+          route=null;
           state.autoland=false;state.returnRemaining=0;
           state.speed=min(state.speed,spec.top);
           state.climb=clamp(state.climb,-80,80);
@@ -265,8 +246,17 @@ export function jetDrive(ground,home){
       }
     }
     const dx=p.x-x,dy=p.y-y,dz=p.z-z;
-    state.homeDistance=hypot(p.x-home.x,p.z-home.z);
     velocity.set(dx/step,dy/step,dz/step);
+    if(wasFlying){
+      const crash=impact.after(state);
+      if(crash){
+        p.set(x+dx*crash.fraction,y+dy*crash.fraction,z+dz*crash.fraction);
+        state.crash=crash.point;
+        state.phase='坠毁';
+        return;
+      }
+    }
+    state.homeDistance=hypot(p.x-home.x,p.z-home.z);
     if(state.grounded){
       state.distance+=hypot(dx,dz);
       state.altitude=0;
@@ -282,7 +272,7 @@ export function jetDrive(ground,home){
     accumulated+=clamp(dt,0,.2);
     state.wet=clamp(wet,0,1);
     if(input.autoland)state.blocked='';
-    while(accumulated>=step-1e-10){
+    while(!state.crash&&accumulated>=step-1e-10){
       tick(input);
       accumulated-=step;
     }
