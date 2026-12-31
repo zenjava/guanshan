@@ -85,7 +85,7 @@
 | 天阙切磋 | 按 R 拜访 15 位神仙，G 换装，T 补给。Q、E、X 使用剑法。擂台 J 攻击，K 闪避，L 施法。获胜后学习技能书。战斗时按 O 打开技能选择，按 Y 施放 | [御剑登云](./index.html#sky) · [操作和资料](./docs/cloud-city.md) |
 | 春景 | 从村落导览中选「风物与漫游」。桃花近摄定位到林中一段实枝，可以拖动环绕、滚轮拉远 | [油菜花](./index.html#canola) · [梯田全貌](./index.html#canola-air) · [桃花近摄](./index.html#peach-flower) · [进桃林](./index.html#peach) · [俯瞰桃林](./index.html#peach-air) · [樱花大道](./index.html#sakura) · [竹径](./index.html#bamboo) |
 | 林间猎场 | G 打开装备栏。1 至 5 选择山刀、弓箭、步枪、狙击枪和仙剑。右键瞄准，左键使用。F 拾取 | [林间猎场](./index.html#hunt) · [家燕停栖点](./index.html#sky-hunt) |
-| 真人 CS | 选地图、步战或骑龙和总人数。100 人局包括自己和 99 名 AI。进入对战默认第一人称，V 切换人称，R 回身，长按左键连发。Esc 暂停释放鼠标，继续后恢复视角并重新请求锁定。P 切换锁定 | [选图大厅](./index.html#cs) · [山田演武场](./index.html#arena-8) · [赤砖古巷百人局](./index.html#arena-alleys-100) · [骑龙打山海货场](./index.html#dragon-arena-wharf-100) |
+| 真人 CS | 选地图、步战或骑龙和总人数。天庭千人局有持枪天兵、持弓天兵和 15 位天宫神仙。进入对战默认第一人称，V 切换人称，R 回身，长按左键连发。Esc 暂停释放鼠标，继续后恢复视角并重新请求锁定。P 切换锁定 | [选图大厅](./index.html#cs) · [山田演武场](./index.html#arena-8) · [赤砖古巷百人局](./index.html#arena-alleys-100) · [骑龙打山海货场](./index.html#dragon-arena-wharf-100) · [南天门千人局](./index.html#arena-heaven-1000) |
 | 天气与声音 | 点右上角天气改变风向、风速、阳光和降水，U 切换声音。首次操作后浏览器才可播放 | [天光与云](./index.html#clouds) |
 | 夜游 | 选「晴夜观星」到屋顶，拖动环顾。「推移」让时间连续前进，「回到原视角」保留夜色 | [屋顶观星](./index.html#stars) · [夜间石阶](./index.html?hour=21#streetlamp) |
 | 观星与烟花 | 从村庄右上角的天气按钮进入「晴夜观星」，选好节目后点「燃放烟花」。三个烟花直达链接打开后自动开演 | [月面](./index.html#moon) · [银河](./index.html#galaxy) · [无人机联演](./index.html#drones) · [随机烟花](./index.html#random-fireworks) · [经典烟花](./index.html#fireworks) |

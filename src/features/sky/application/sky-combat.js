@@ -11,7 +11,7 @@ const centre = V(0, 2);
 const radius = 11.45;
 const distance = (a, b) => hypot(b.x - a.x, b.z - a.z);
 const heading = (a, b) => atan2(b.x - a.x, b.z - a.z);
-const ahead = (p, angle, d) => V(p.x + sin(angle) * d, p.z + cos(angle) * d);
+const ahead = (p, angle, d) => vec3(p.x + sin(angle) * d, p.y, p.z + cos(angle) * d);
 const reduce = (t, dt) => max(0, t - dt);
 // Use the existing action bus so muting, focus loss and volume sliders
 // apply to the island too. The island uses its own local coordinates.
@@ -70,7 +70,7 @@ function line(origin, end, width) {
 function circle(origin, radius, inner = 0) {
   return { kind: 'circle', origin, radius, inner };
 }
-function contains(zone, p) {
+export function skyZoneContains(zone, p) {
   const { origin, end, length } = zone;
   if (zone.kind === 'line') {
     const dx = p.x - origin.x, dz = p.z - origin.z;
@@ -84,6 +84,28 @@ function contains(zone, p) {
     return d <= zone.radius && cos(delta) >= cos(zone.sweep / 2);
   }
   return d >= zone.inner && d <= zone.radius;
+}
+
+export const skyRivalStyle = id => styles[id];
+
+export function skyRivalAction(rival, from, at, melee, alternate) {
+  const sub = !melee && alternate ? secondary[rival.id] : null;
+  const id = melee ? 'melee' : sub?.[0] || rival.id;
+  const style = styles[rival.id];
+  const windup = melee ? (rival.id === 'nezha' ? 0.47 : 0.58) : style.windup;
+  return {
+    id, name:melee ? '横扫' : sub?.[1] || rival.name, from, at, melee,
+    zones:zonesFor(id, from, at, style.reach), age:0, windup,
+    duration:windup / (melee ? 0.48 : 0.62), progress:0,
+    color:linearColor(rival.color), released:false, shown:false,
+    hint:melee ? '横扫将至，闪出扇形' : sub ? sub[1]+' · '+styles[id].hint.split('，').at(-1) : style.hint,
+  };
+}
+
+export function renderSkyRivalSpell(effects, action, delay) {
+  const {id, from, at, zones, landing}=action;
+  if(id==='lei')for(const zone of zones)effects.spell(id,from,zone.origin,delay,[],[zone]);
+  else effects.spell(id,from,landing||at,delay,[],zones);
 }
 
 // Snapshot each dangerous area at the start of the tell. Neither the decal
@@ -362,20 +384,12 @@ export function createSkyCombat({ scene, camera, player, opponent, onEnd, castPa
     }
   }
   function prepareEnemy(melee) {
-    const from = foe.clone(), at = hero.clone();
-    const alternate=!melee&&spells%2===1?secondary[s.id]:null;
-    const id=melee?'melee':alternate?.[0]||s.id;
-    const name=melee?'横扫':alternate?.[1]||rival.name;
+    enemyAction = skyRivalAction(rival, foe.clone(), hero.clone(), melee, spells%2===1);
+    const {id,zones,name,windup,hint}=enemyAction;
     if(!melee){s.enemyCasts=++spells;s.enemySkill=name}
-    const windup = melee ? (s.id === 'nezha' ? 0.47 : 0.58) : style.windup;
-    const zones = zonesFor(id, from, at, style.reach);
-    enemyAction = {
-      id, name, from, at, zones, melee, age: 0, windup, duration: windup / (melee ? 0.48 : 0.62),
-      progress: 0, color: linearColor(rival.color), released: false, shown: false,
-    };
     if (id === 'yang'||id==='huang') enemyAction.landing = constrain(zones[0].end.clone());
     opponent.heading = heading(foe, hero);
-    s.warning = melee ? '横扫将至，闪出扇形' : alternate?name+' · '+styles[id].hint.split('，').at(-1):style.hint;
+    s.warning = hint;
     s.warningTime = windup;
     attacks++;
   }
@@ -408,10 +422,7 @@ export function createSkyCombat({ scene, camera, player, opponent, onEnd, castPa
     if (!a.melee && !a.shown && s.warningTime <= 0.27) {
       a.shown = true;
       sound('art', spellSound(a.id), a.id);
-      const target = a.landing || a.at;
-      if (a.id === 'lei') {
-        for (const zone of a.zones) effects.spell(a.id, a.from, zone.origin, s.warningTime, [], [zone]);
-      } else effects.spell(a.id, a.from, target, s.warningTime, [], a.zones);
+      renderSkyRivalSpell(effects,a,s.warningTime);
     }
     if (a.landing && t > 0.51) {
       foe.lerpVectors(a.from, a.landing, smoothstep(t, 0.51, 0.74));
@@ -423,7 +434,7 @@ export function createSkyCombat({ scene, camera, player, opponent, onEnd, castPa
         effects.slash(a.from, opponent.heading, style.reach, rival.color, -1);
         sound('art');
       } else if (spellSound(a.id) === 3) sound('land', 3, a.id);
-      if (a.zones.some((zone) => contains(zone, hero))) {
+      if (a.zones.some((zone) => skyZoneContains(zone, hero))) {
         damageHero(a.melee ? 15 : style.power, a.from);
       } else hint('避开了' + a.name, 0.6);
     }
@@ -468,7 +479,7 @@ export function createSkyCombat({ scene, camera, player, opponent, onEnd, castPa
     while (pending.length && pending[0].at <= s.seconds) {
       const { skill, zone, pulse, centre } = pending.shift();
       if (spellSound(skill.id) === 3 || skill.innate) sound('land', spellSound(skill.id), skill.id);
-      if (contains(zone, foe)) damageEnemy(skill.damage * spellFactor(pulse, distance(centre, foe)), !pulse.index, skill.color);
+      if (skyZoneContains(zone, foe)) damageEnemy(skill.damage * spellFactor(pulse, distance(centre, foe)), !pulse.index, skill.color);
       else hint('对手避开了' + skill.name, 0.51);
       if (result) return;
     }

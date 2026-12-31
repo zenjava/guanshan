@@ -80,10 +80,10 @@ export function createSkyEffects(scene, camera) {
         const finish = z.end;
         const nx = (finish.z - p.z) / z.length, nz = -(finish.x - p.x) / z.length;
         const w = z.width;
-        z0.set(p.x + nx * w, 0.044, p.z + nz * w);
-        z1.set(p.x - nx * w, 0.044, p.z - nz * w);
-        z2.set(finish.x - nx * w, 0.044, finish.z - nz * w);
-        z3.set(finish.x + nx * w, 0.044, finish.z + nz * w);
+        z0.set(p.x + nx * w, p.y + 0.044, p.z + nz * w);
+        z1.set(p.x - nx * w, p.y + 0.044, p.z - nz * w);
+        z2.set(finish.x - nx * w, finish.y + 0.044, finish.z - nz * w);
+        z3.set(finish.x + nx * w, finish.y + 0.044, finish.z + nz * w);
         tint.quad(z0, z1, z2, z3, red, 0.21 + f * 0.16);
         beam(z0, z3, 0.105, red, 1);
         beam(z1, z2, 0.105, red, 1);
@@ -100,7 +100,7 @@ export function createSkyEffects(scene, camera) {
       ring(p, r - 0.14, 0.052, 0.058, color, 0.96, start, sweep * f);
       if (z.kind === 'fan') {
         for (const a of [start, start + sweep]) {
-          beam(z0.copy(p).setY(0.047), polar(z1, p, a, r, 0.047), 0.095, red, 1);
+          beam(polar(z0,p,a,0,.047), polar(z1,p,a,r,.047), 0.095, red, 1);
         }
       }
     }

@@ -2,7 +2,9 @@
 // A single plan drives the selection thumbnails, meshes, AI and ballistics.
 export const WORLD='world';
 export const WORLD_OPPONENTS=499;
-export const MATCH_SIZES=[8,12,16,31,63,99,WORLD_OPPONENTS];
+export const HEAVEN='heaven';
+export const HEAVEN_OPPONENTS=999;
+export const MATCH_SIZES=[8,12,16,31,63,99,WORLD_OPPONENTS,HEAVEN_OPPONENTS];
 export const MATCH_RULES = {
   standard: { name: '标准' },
   'infinite-health': { name: '无限血', infiniteHealth: true },
@@ -13,12 +15,16 @@ export const arenas=[
   {id:CLASSIC,name:'山田演武场',tag:'经典',hint:'田埂、石垛与木障，适合近距离交锋。',wide:19,deep:22,max:16,ink:'#a7c785',paper:'#223e33',spawn:17.85},
   {id:'alleys',name:'赤砖古巷',tag:'巷战',hint:'绕过照壁，在四座合院、十字街与长巷间穿插。',wide:46,deep:44,max:99,ink:'#f1ae7a',paper:'#51352d',spawn:37.5},
   {id:'wharf',name:'山海货场',tag:'远射',hint:'穿过集装箱通道，沿装卸场两侧绕到龙门吊后方。',wide:60,deep:52,max:99,ink:'#89c9e1',paper:'#243e4d',spawn:45.5},
+  {id:HEAVEN,name:'天庭 · 南天门',tag:'千人',hint:'从南天门穿过云上天宫。持枪天兵、持弓天兵和 15 位天庭神仙守在各处。',wide:96,deep:102,max:HEAVEN_OPPONENTS,spawn:91,ink:'#f7d38c',paper:'#3e5d73'},
 ];
+export const heavenHalls={gate:73,throne:-72,hallX:54,hallZ:-25,towerX:52,towerZ:29};
 const world={id:WORLD,name:'观山村全图',hint:'在观山村的原有地形上与 499 名 AI 对战。',max:WORLD_OPPONENTS,spawn:arenas[0].spawn,blocks:[]};
 export const mapFor=id=>id===WORLD?world:arenas.find(m=>m.id===id)||arenas[0];
 export function matchOptions(id,count){
   const n=MATCH_SIZES.includes(count)?count:8,plan=mapFor(id);
+  if(n===HEAVEN_OPPONENTS)return {n,map:HEAVEN};
   if(n===WORLD_OPPONENTS)return {n,map:WORLD};
+  if(id===HEAVEN)return {n,map:n<=arenas[0].max?CLASSIC:arenas[1].id};
   return {n,map:id===WORLD||n>plan.max?arenas[1].id:plan.id};
 }
 export function matchHash(map,n,dragon){
@@ -27,9 +33,9 @@ export function matchHash(map,n,dragon){
   return '#'+name+'-'+map+'-'+(n>16?n+1:n);
 }
 export function directMatch(key){
-  const m=/^(dragon-)?arena(?:-(alleys|wharf|world))?(?:-(8|12|16|32|64|100|500))?$/.exec(key);
+  const m=/^(dragon-)?arena(?:-(alleys|wharf|world|heaven))?(?:-(8|12|16|32|64|100|500|1000))?$/.exec(key);
   if(!m)return null;
-  const size=Number(m[3]||8);
+  const size=Number(m[3]||(m[2]===HEAVEN?1000:8));
   return {...matchOptions(m[2],size>16?size-1:size),dragon:!!m[1]};
 }
 
@@ -89,7 +95,29 @@ function wharf(put){
   put('cases',0,-15,4,1.85,2.28);
   put('cargo',0,-27,12.2,2.55,5.2);
 }
+function heaven(put){
+  const {gate,throne,hallX,hallZ,towerX,towerZ}=heavenHalls;
+  put('palace',0,throne,36,16,11);
+  put('roof',0,throne,43,23,22,10.5);
+  put('roof',0,gate,24,8.4,16.5,9.2);
+  for(const s of [-1,1]){
+    put('pillar',s*8.1,gate,1.8,1.8,11.2);
+    put('pillar',s*15.8,gate,1.55,1.55,7.6);
+    put('roof',s*12.13,gate,11,6.3,11,6.4);
+    put('palace',s*hallX,hallZ,10.5,19.2,7);
+    put('roof',s*hallX,hallZ,15.3,24.5,15,7);
+    put('palace',s*towerX,towerZ,10,10,6.8);
+    put('roof',s*towerX,towerZ,15,15,25,6.8);
+    for(const v of [-56,-19,17,51]){
+      put('balustrade',s*15.6,v,6.2,1,1.24);
+      put('balustrade',s*34.4,v+7,1,8.3,1.24);
+      put('balustrade',s*74,v,9.2,1,1.24);
+    }
+    for(const v of [-46,-3,43,67])put('lantern',s*12.3,v,1.1,1.1,5.2);
+  }
+}
+const layouts={alleys,wharf,[HEAVEN]:heaven};
 for(const plan of arenas.slice(1)){
   plan.blocks=[];
-  (plan.id==='alleys'?alleys:wharf)((kind,u,v,w,d,h)=>plan.blocks.push({kind,u,v,w,d,h}));
+  layouts[plan.id]((kind,u,v,w,d,h,bottom=0)=>plan.blocks.push({kind,u,v,w,d,h,bottom}));
 }

@@ -1,5 +1,5 @@
 import { characters } from '../../characters/domain/characters.js';
-import { arenas, mapFor, matchOptions, MATCH_RULES, MATCH_SIZES, WORLD, WORLD_OPPONENTS } from '../domain/arena-layouts.js';
+import { arenas, mapFor, matchOptions, MATCH_RULES, MATCH_SIZES, HEAVEN, WORLD, WORLD_OPPONENTS } from '../domain/arena-layouts.js';
 import { lobbyStyle } from './arena-lobby-style.js';
 
 const dragonIcon='<path d="M11 8 6 3l8 3 3-5 1 6 5 2-3 4-5-2-3 4c6 0 8 4 5 7-4 4-11 1-14-3 7 3 10 2 9 0-2-2-9 0-10-4-1-2 2-6 9-7Z"/><circle cx="17.7" cy="9" r=".7"/>';
@@ -10,11 +10,12 @@ function thumbnail(p){
   const {wide:w,deep:d}=p;
   const m=Math.max(w,d)*1.08;
   const network=p.id==='meadow'?'M-3 26C-1 8 4 -5 1 -25M-24 1Q0 3 24 -6':
-    p.id==='alleys'?'M-46 0H46M0 44V-44M-39 -44V44M39 -44V44':'M-60 23H60M-60 -23H60M0 52V-52';
+    p.id==='alleys'?'M-46 0H46M0 44V-44M-39 -44V44M39 -44V44':
+    p.id===HEAVEN?'M0 102V-72M-54 -55V55H54V-55ZM-83 0H83':'M-60 23H60M-60 -23H60M0 52V-52';
   const blocks=p.blocks.map(({u,v,w,d,h})=>`<rect x="${u-w/2}" y="${v-d/2}" width="${w}" height="${d}" rx=".22" opacity="${h>1.8?.95:.61}"/>`).join('');
   return `<svg class="match-diagram" viewBox="${-m*1.78} ${-m} ${m*3.56} ${m*2}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
    <defs><pattern id="paper-${p.id}" width="${m/6}" height="${m/6}" patternUnits="userSpaceOnUse"><path stroke="#fff" stroke-opacity=".12" fill="none" stroke-width="${m/100}" d="M0 0V${m/6}H${m/6}"/></pattern></defs>
-   <rect x="-200" y="-100" width="400" height="200" fill="${p.paper}"/><rect x="-200" y="-100" width="400" height="200" fill="url(#paper-${p.id})"/>
+   <rect x="${-m*1.78}" y="${-m}" width="${m*3.56}" height="${m*2}" fill="${p.paper}"/><rect x="${-m*1.78}" y="${-m}" width="${m*3.56}" height="${m*2}" fill="url(#paper-${p.id})"/>
    <path d="${network}" stroke="currentColor" stroke-opacity=".19" stroke-width="${m*.115}" fill="none"/>
    <rect x="${-w}" y="${-d}" width="${w*2}" height="${d*2}" rx=".8" stroke="currentColor" stroke-opacity=".8" stroke-width="${m*.014}" fill="#07182244"/>
    <g fill="#0008" transform="translate(${m*.025} ${m*.03})">${blocks}</g><g fill="currentColor">${blocks}</g>
@@ -88,7 +89,8 @@ export function createMatchLobby({start,cancel}){
     const d=button.dataset;
     if(d.map){
       map=d.map;
-      if(n>mapFor(map).max){
+      if(map===HEAVEN)n=mapFor(map).max;
+      else if(n>mapFor(map).max){
         n=mapFor(map).max;
         info=mapFor(map).name+'最多容纳 '+(n+1)+' 人。';
       }

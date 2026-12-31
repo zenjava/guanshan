@@ -7,7 +7,7 @@ const empty=[];
 // One breadth-first flood from the player serves every pursuer. It changes
 // only when the player crosses a grid cell. Flanking still uses local goals.
 export function crowdRoutes(){
-  const d=1.6,w=Math.floor((arenaSite.wide-1.1)/d),h=Math.floor((arenaSite.deep-1.1)/d);
+  const d=arenaSite.heaven?3.2:1.6,w=Math.floor((arenaSite.wide-1.1)/d),h=Math.floor((arenaSite.deep-1.1)/d);
   const stride=2*w+3,len=stride*(2*h+3);
   const key=(i,j)=>(i+w+1)+(j+h+1)*stride;
   const grid=Array(len),all=[];
@@ -62,6 +62,7 @@ export function crowdRoutes(){
     const points=[];
     // Preserve a clear opening shot on the centre line, also for dragon aim.
     if(wave===1)points.push([0,arenaSite.spawn-18.4]);
+    if(wave===1&&arenaSite.heaven)points.push([-5.7,70],[6.2,71]);
     const candidates=connected.filter(p=>!inCover(p.x,p.z,.94)&&gap2(p,player)>17*17);
     for(let i=candidates.length-1;i>0;i--){
       const j=Math.floor(rand()*(i+1));

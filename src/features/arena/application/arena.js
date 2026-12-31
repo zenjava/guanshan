@@ -75,7 +75,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
   const cooldown = [0, 0, 0],
     count = [0, 0, 0];
   const surrounding = arenaGarden({ scene, terrain });
-  const selectField=fieldSelector(scene,terrain);
+  const { select: selectField, update: updateField } = fieldSelector(scene, terrain);
   let homeRide=null,lastMap=CLASSIC,lastDragon=false,selection;
   let matchRule = 'standard';
   const announce = (message, t = 1.25) => {
@@ -99,7 +99,10 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
       }
     },
     onFire(a) {
-      sound('red', { x: a.p.x, z: a.p.z });
+      sound('red', { x: a.p.x, z: a.p.z, kind:a.type });
+    },
+    onCast(a, action) {
+      announce(a.name + ' · ' + action.name + ' · ' + action.hint, action.windup);
     },
     onDamage(loss, a) {
       if (!active || mode || pre > 0 || !hp) return;
@@ -280,7 +283,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     reset();
     selectField(opts.map);
     lastMap=opts.map;
-    people.arrive();
+    if (!arenaSite.heaven) people.arrive();
     lastDragon=!!ride;
     if (ride) {
       gear.cancel();
@@ -592,9 +595,11 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
   }
   function update(dt, t, suspend) {
     surrounding(t, camera,arenaSite.custom);
+    updateField(t);
     const p = walker.position;
     const playing = walker.active && !flight.active && !walker.portrait;
-    people.update(t,active ? lastMap : null,active ? p : null,walker.viewYaw);
+    const ambient = active && !arenaSite.heaven;
+    people.update(t,ambient ? lastMap : null,ambient ? p : null,walker.viewYaw);
     if (!playing && !mounted && arts) arts.clear();
     const paused = suspend || gear.open || mode === 'pause' || (active && !playing);
     const delta = paused ? 0 : dt;
@@ -636,7 +641,8 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
         hud.prompt(mode, total, red.remaining, age, wave);
       }
       for (const a of red.people) {
-        if (arenaSite.whole && (!a.hp || !a.model)) {
+        if ((arenaSite.whole && (!a.hp || !a.model)) ||
+            (arenaSite.heaven && (!a.hp || a.p.distanceToSquared(camera.position) > 65**2))) {
           a.showLabel = false;
           continue;
         }
@@ -787,6 +793,8 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
           position: a.p.toArray(),
           crouch: a.low,
           speed: a.speed,
+          ...(arenaSite.heaven && {type:a.type,maxHp:a.maxHp,fired:a.fired||0}),
+          ...(a.deity && {deity:a.deity.id,skill:a.deity.name,casts:a.casts,lastSkill:a.lastSkill}),
         })),
       };
     },

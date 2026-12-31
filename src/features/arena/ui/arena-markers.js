@@ -35,7 +35,8 @@ export function createArenaMarkers(camera, pins) {
       pt.project(camera);
       if (pt.z < 0 || pt.z > 1 || Math.abs(pt.x) > 0.96 || Math.abs(pt.y) > 0.93) continue;
       const offset = pt.x * pt.x + pt.y * pt.y;
-      const important = a.id === lockId || a.hp < 100 || d < 17 * 17 || offset < .027;
+      const maxHp=a.maxHp??100;
+      const important = a.id === lockId || a.deity || a.hp < maxHp || d < 17 * 17 || offset < .027;
       const rank = a.id === lockId ? -1 : !crowd ? d :
         (important ? 0 : 100000) + d + offset * 1150;
       const slot = entries.length;
@@ -44,6 +45,7 @@ export function createArenaMarkers(camera, pins) {
       item.index = a.index;
       item.name = a.name;
       item.hp = a.hp;
+      item.maxHp = maxHp;
       item.x = 0.5 * w * (pt.x + 1);
       item.y = 0.5 * h * (1 - pt.y);
       item.d = rank;
@@ -72,10 +74,11 @@ export function createArenaMarkers(camera, pins) {
       tag.toggleAttribute('data-far', small);
       if (!small) {
         full++;
-        const label = a.name + (a.hp < 100 ? ' ' + a.hp : '');
+        const label = a.name + (a.hp < a.maxHp ? ' ' + Math.ceil(a.hp) : '');
         if (tag.firstChild.textContent !== label) tag.firstChild.textContent = label;
         const title = a.name + '的生命';
         if (tag.lastChild.getAttribute('aria-label') !== title) tag.lastChild.setAttribute('aria-label', title);
+        if (tag.lastChild.max !== a.maxHp) tag.lastChild.max = a.maxHp;
         if (tag.lastChild.value !== a.hp) tag.lastChild.value = a.hp;
       }
       tag.style.transform =

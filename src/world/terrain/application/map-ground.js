@@ -157,6 +157,7 @@ export function mapGround(scene,base,prepared){
  const outside=(x,z)=>Math.hypot(x,z)>boundary-10;
  function isBlocked(x,z){
   if(inCover(x,z))return true;
+  if(arenaSite.heaven&&fieldFloor(x,z)!==null)return false;
   if(!Number.isFinite(x+z)||outside(x,z))return true;
   if(heritageBlocked(x,z,.16,down)||courtBlocked(x,z,.16)||schoolBlocked(x,z,.16,down))return true;
   const rings=blocks.get(id(cell(x),cell(z)));
@@ -174,6 +175,6 @@ export function mapGround(scene,base,prepared){
  return {roofAt:roofSampler(scene),ground,baseGround:floor,isBlocked,outside,roadSurface,radius:boundary-10};
 }
 
-import {inCover,fieldFloor} from '../../../features/arena/application/arena-field.js';
+import {arenaSite,inCover,fieldFloor} from '../../../features/arena/application/arena-field.js';
 
 import {reserveWater} from '../../water/domain/watershed.js';

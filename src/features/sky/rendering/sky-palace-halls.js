@@ -7,7 +7,9 @@ const roofGold = 0xfcc15f, jade = 0x338c89, white = 0xeee3cd;
 const half = Math.PI / 2, tau = Math.PI * 2;
 const signs = [-1, 1];
 
-export function createHalls(p, ground) {
+export function createHalls(p, ground, layout = {
+  gate:46.5,throne:-45.3,throneY:3.2,hallX:42,hallZ:-12,towerX:41,towerZ:20,
+}) {
   const { face, panel, box, shaft, rod, chain, place, finish } = p;
   const { block } = ground;
   function lamp(x, y, z, size = 1) {
@@ -315,12 +317,12 @@ export function createHalls(p, ground) {
     roof(12.79, 11.68, 4.16, 3.44, 8.14, roofGold, 2);
     finish('南天门');
   }
-  place(0, 3.2, -45.3, 0, () => hall(true, PANEL.THRONE));
+  place(0, layout.throneY ?? 0, layout.throne, 0, () => hall(true, PANEL.THRONE));
   for (const side of signs) {
     const facing = side > 0 ? -half : half;
-    place(42 * side, 0, -12, facing, () => hall(false, side < 0 ? PANEL.WEST : PANEL.EAST));
-    place(41 * side, 0, 20, facing, () => tower(side < 0 ? PANEL.MOON : PANEL.LOTUS, 4, 1.12));
+    place(layout.hallX * side, 0, layout.hallZ, facing, () => hall(false, side < 0 ? PANEL.WEST : PANEL.EAST));
+    place(layout.towerX * side, 0, layout.towerZ, facing, () => tower(side < 0 ? PANEL.MOON : PANEL.LOTUS, 4, 1.12));
   }
-  place(0, 0, 46.5, 0, gate);
+  place(0, 0, layout.gate, 0, gate);
   return { lamp, roof, finial, tower };
 }

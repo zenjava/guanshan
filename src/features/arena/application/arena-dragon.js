@@ -4,7 +4,7 @@ import { clamp, smoothstep } from '../../../engine/core/scalars.js';
 import { vec3 } from '../../../engine/spatial/coordinates.js';
 import {dragonHud} from '../ui/dragon-hud.js';
 import {hasPointerLock,watchVisibility} from '../../../engine/platform/browser/input.js';
-import { arenaSite, atField, confineStep, flightClearance } from './arena-field.js';
+import { arenaSite, atField, confineStep, flightCeiling, flightClearance } from './arena-field.js';
 import { setArenaRider } from '../input/arena-look.js';
 import { createRideProjectiles } from '../../rides/application/rides-projectiles.js';
 
@@ -149,8 +149,8 @@ export function createArenaDragon({ scene, terrain, camera, walker, canvas, red,
     }
     return true;
   }
-  function coverTop(x,z){
-    const cover=flightClearance(x,z,bodyClearance);
+  function coverTop(x,z,feet){
+    const cover=flightClearance(x,z,bodyClearance,feet);
     return arenaSite.whole ? max(cover,terrain.roofAt(x,z)?.y??-Infinity) : cover;
   }
   function move(dt){
@@ -174,15 +174,17 @@ export function createArenaDragon({ scene, terrain, camera, walker, canvas, red,
       const x=p.x+velocity.x*h,z=p.z+velocity.z*h;
       const floor=terrain.ground(x,z);
       const next=height+velocity.y*h;
-      if(floor+max(height,next)>=coverTop(x,z)+minHeight){
+      const feet=floor+height, ceiling=arenaSite.heaven?flightCeiling(x,z,bodyClearance,feet)-eyeHeight:Infinity;
+      if(floor+max(height,next)>=coverTop(x,z,feet)+minHeight && feet<=ceiling){
         p.x=x;p.z=z;
       }else{
         velocity.x=velocity.z=0;
         overEdge=true;
       }
       const ground=terrain.ground(p.x,p.z);
-      const lower=clamp(coverTop(p.x,p.z)+minHeight-ground,minHeight,maxHeight);
-      height=clamp(next,lower,maxHeight);
+      const lower=clamp(coverTop(p.x,p.z,ground+height)+minHeight-ground,minHeight,maxHeight);
+      const upper=arenaSite.heaven?min(maxHeight,flightCeiling(p.x,p.z,bodyClearance,ground+height)-eyeHeight-ground):maxHeight;
+      height=clamp(next,lower,upper);
       if(height!==next){velocity.y=0;overEdge=true}
     }
     overEdge=overEdge||!atField(p.x,p.z,-1.41);

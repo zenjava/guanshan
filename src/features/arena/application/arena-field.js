@@ -2,12 +2,15 @@ import { vec3, spatialRay, bounds3 } from '../../../engine/spatial/coordinates.j
 // Fictional airsoft field. The boxes below are shared by pathfinding, the
 // camera boom, projectiles, and the visible stonework and timber.
 import { box, cut, ring, disk, rod, origin, quad, tint, flush } from '../../../world/graphics/model.js';
-import { arenas, mapFor, WORLD } from '../domain/arena-layouts.js';
+import { arenas, HEAVEN, mapFor, WORLD } from '../domain/arena-layouts.js';
 import { villageRadius } from '../../../world/terrain/domain/terrain-grid.js';
 import { buildCover, buildPlaza } from '../rendering/arena-buildings.js';
+import { buildHeaven } from '../rendering/arena-heaven.js';
+import { SKY_HEIGHT } from '../../sky/rendering/sky-aether.js';
 let plan=arenas[0],level=null,blocks=new Map();
 export const arenaSite = Object.freeze({ x: 424, z: -226, get wide(){return plan.wide},get deep(){return plan.deep},
-  get spawn(){return plan.spawn},get plan(){return plan},get custom(){return level!==null},get whole(){return plan.id===WORLD}});
+  get spawn(){return plan.spawn},get plan(){return plan},get custom(){return level!==null},
+  get heaven(){return plan.id===HEAVEN},get whole(){return plan.id===WORLD}});
 const { x: X, z: Z } = arenaSite;
 const { abs, max, min, hypot, sin, cos, PI } = Math;
 const V = vec3;
@@ -68,17 +71,25 @@ export function inCover(x, z, r = 0.255) {
   if (!atField(x, z)) return false;
   const near=level===null||r>1.1?obstacles:blocks.get(cell(x,z))||empty;
   for (const p of near)
-    if (x > p.left - r && x < p.right + r && z > p.near - r && z < p.far + r) return true;
+    if (!p.overhead && x > p.left - r && x < p.right + r && z > p.near - r && z < p.far + r) return true;
   return false;
 }
-export function flightClearance(x, z, r) {
+export function flightClearance(x, z, r, feet = -Infinity) {
   let top = -Infinity;
   for (const p of obstacles) {
-    if (p.bound && !p.overhead && x > p.left-r && x < p.right+r && z > p.near-r && z < p.far+r) {
+    if (p.bound && (!p.overhead || p.kind==='roof'&&feet>=p.bound.min.y) &&
+        x > p.left-r && x < p.right+r && z > p.near-r && z < p.far+r) {
       top = max(top, p.bound.max.y);
     }
   }
   return top;
+}
+export function flightCeiling(x,z,r,feet) {
+  let bottom=Infinity;
+  for(const p of obstacles)
+    if(p.kind==='roof'&&feet<p.bound.min.y&&x>p.left-r&&x<p.right+r&&z>p.near-r&&z<p.far+r)
+      bottom=min(bottom,p.bound.min.y);
+  return bottom;
 }
 export function fieldExtent() {
   return arenaSite.whole ? { x:0, z:0, radius:villageRadius, heading:PI/4 } :
@@ -326,26 +337,37 @@ export function fieldSelector(scene,terrain){
   prepareField(terrain);
   const home=scene.children.slice(index);
   function create(next){
-    let y=-Infinity;
-    for(let u=-next.wide-2;u<=next.wide+2;u+=2)
-      for(let v=-next.deep-2;v<=next.deep+2;v+=2)y=max(y,terrain.ground(X+u,Z+v));
-    y=Math.ceil(y+1.6);
+    const heaven=next.id===HEAVEN;
+    let y=SKY_HEIGHT;
+    if(!heaven){
+      y=-Infinity;
+      for(let u=-next.wide-2;u<=next.wide+2;u+=2)
+        for(let v=-next.deep-2;v<=next.deep+2;v+=2)y=max(y,terrain.ground(X+u,Z+v));
+      y=Math.ceil(y+1.6);
+    }
     const start=scene.children.length,grid=new Map();
-    buildPlaza(X,y,Z,next);
-    origin();flush();
-    for(const mesh of scene.children.slice(start))mesh.userData.arenaGround=true;
-    const walls=next.blocks.map(({kind,u,v,w,d,h},i)=>{
+    let animate;
+    if(heaven)animate=buildHeaven(scene,X,y,Z,next);
+    else{
+      buildPlaza(X,y,Z,next);
+      origin();flush();
+      for(const mesh of scene.children.slice(start))mesh.userData.arenaGround=true;
+    }
+    const walls=next.blocks.map(({kind,u,v,w,d,h,bottom},i)=>{
       const p=wall(next.id+'-'+i,u,v,w,d,h,kind);
       p.y=y;
-      p.bound=bounds3(V(p.left,y-.3,p.near),V(p.right,y+h,p.far));
+      p.bound=bounds3(V(p.left,y+(bottom||-.3),p.near),V(p.right,y+h,p.far));
+      if(bottom){p.overhead=true;return p}
       for(let a=Math.floor((p.left-1.1)/5);a<=Math.floor((p.right+1.1)/5);a++)
         for(let b=Math.floor((p.near-1.1)/5);b<=Math.floor((p.far+1.1)/5);b++){
           const key=a*65536+b;
           if(!grid.has(key))grid.set(key,[]);
           grid.get(key).push(p);
         }
-      if(kind==='stones'||kind==='cases')barrier(p,i);
-      else buildCover(p,i);
+      if(!heaven){
+        if(kind==='stones'||kind==='cases')barrier(p,i);
+        else buildCover(p,i);
+      }
       return p;
     });
     if(next.id==='wharf')for(const v of [-16,16]){
@@ -355,10 +377,10 @@ export function fieldSelector(scene,terrain){
     }
     origin();flush();
     const meshes=scene.children.slice(start);
-    for(const item of meshes)item.name='真人 CS · '+next.name;
-    return {meshes,walls,y,grid};
+    if(!heaven)for(const item of meshes)item.name='真人 CS · '+next.name;
+    return {meshes,walls,y,grid,animate};
   }
-  return id=>{
+  function select(id){
     const next=mapFor(id);
     if(next===plan)return;
     const prev=cache.get(plan.id);
@@ -375,6 +397,7 @@ export function fieldSelector(scene,terrain){
     }
     plan=next;
     for(const item of home)item.visible=level===null;
-  };
+  }
+  return {select,update:time=>cache.get(plan.id)?.animate?.(time)};
 }
 const emptyGrid=new Map();

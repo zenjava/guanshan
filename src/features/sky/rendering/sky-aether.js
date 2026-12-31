@@ -49,7 +49,7 @@ function firmament(scene,uniforms){
 // Banks of cloudlets at four distinct heights. Local billboards use a shared
 // light direction, changing density, condensation at the rim and moving detail.
 // Leave a hole directly below the southern platform for the look-down view.
-function clouds(scene,uniforms){
+function clouds(scene,uniforms,populate){
   const rnd=source(3901),geo=new T.InstancedBufferGeometry(),base=new T.PlaneGeometry(1,1);
   geo.setIndex(base.index);geo.setAttribute('position',base.attributes.position);geo.setAttribute('uv',base.attributes.uv);
   const locations=[],sizes=[];
@@ -61,6 +61,8 @@ function clouds(scene,uniforms){
       sizes.push(width,height,wind,.45+.52*rnd());
     }
   }
+  if(populate)populate(bank,rnd);
+  else {
   for(const [y,w,h,wind] of [[-7360,4150,1420,18],[-3980,2900,1030,25],[-440,1540,420,11],[-79,254,83,3]]){
     for(let j=0;j<54;j++){
       const a=PI*2*(j+.4*rnd())/54;
@@ -73,6 +75,7 @@ function clouds(scene,uniforms){
     if(cos(a)>.67&&abs(sin(a))<.4)continue;
     bank(sin(a)*r,-17-rnd()*13,cos(a)*r,44+rnd()*54,22+rnd()*20,7,1.3);
   }
+  }
   geo.setAttribute('origin',new T.InstancedBufferAttribute(new Float32Array(locations),4));
   geo.setAttribute('props',new T.InstancedBufferAttribute(new Float32Array(sizes),4));
   geo.instanceCount=sizes.length/4;
@@ -84,7 +87,7 @@ function clouds(scene,uniforms){
       varying vec4 cloudData;
       void main(){
         float r=origin.w;
-        vec3 p=origin.xyz;
+        vec3 p=(modelMatrix*vec4(origin.xyz,1.)).xyz;
         p.xz+=props.z*vec2(7.*sin(.038*time+r*9.),3.*cos(time*.044+r*10.));
         vec4 centre=viewMatrix*vec4(p,1.);
         vec2 dims=props.xy;
@@ -121,6 +124,12 @@ function clouds(scene,uniforms){
   mesh.frustumCulled=false;mesh.renderOrder=-100;
   mesh.name='天阙 · 云海';scene.add(mesh);
   return mesh;
+}
+
+export function createCloudSea(root,populate){
+  const uniforms={time:{value:0},grain:{value:grain()},clearing:{value:0},screenSize:{value:new T.Vector2()}};
+  clouds(root,uniforms,populate);
+  return time=>{uniforms.time.value=time};
 }
 
 export function createAether(renderer,environment,localFloor){

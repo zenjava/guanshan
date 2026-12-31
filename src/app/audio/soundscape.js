@@ -78,7 +78,8 @@ export function soundWorld({camera,walker,flight,terrain,creek}){
     const pan=Number.isFinite(x)?panTo(x,z):0;
     if(name==='red'){
       const d=hypot(x-camera.position.x,z-camera.position.z);
-      play('rifle',action,clamp(.24/(.84+.037*d),.058,.27),pan,.88+Math.random()*.12,6800,0,1.1);
+      const bow=detail.kind==='bow';
+      play(bow?'bow':'rifle',action,clamp(.24/(.84+.037*d),.058,.27),pan,.88+Math.random()*.12,6800,0,1.1);
     }else if(name==='tag'||name==='hit'){
       play('boots',action,name==='hit'?1.26:.87,pan,1.15,2900,1.03,.32);
     }
