@@ -79,7 +79,7 @@ export function createEquipment({
     ui.suppressed() ||
     !!duel?.frozen ||
     !!blocked?.();
-  const sync = () => ui.display(kind, ammo, score = wildlife?.score ?? score, form);
+  const sync = () => ui.display(kind, ammo, score = wildlife?.score ?? score, form, duel?.infiniteAmmo);
   const focus = () => canvas.focus({ preventScroll: true });
   const consume = (e) => {
     e.stopImmediatePropagation();
@@ -191,7 +191,7 @@ export function createEquipment({
   function replenish(silent = false) {
     ammo = ammoBox();
     sync();
-    if (!open && !silent) note('箭矢和弹药已补满');
+    if (!open && !silent && !duel?.infiniteAmmo) note('箭矢和弹药已补满');
     else if (open) ui.close.focus({ preventScroll: true });
   }
   function prepareRound() {
@@ -287,7 +287,7 @@ export function createEquipment({
     const draw = walker.draw;
     if (walker.strike() === false) return;
     const id = ++fired;
-    if (spec.capacity) ammo[kind]--;
+    if (spec.capacity && !duel?.infiniteAmmo) ammo[kind]--;
     cooldown = form?.seconds ?? spec.delay;
     cursor(true);
     attackCue.emit({ kind, id, form:form?.id });

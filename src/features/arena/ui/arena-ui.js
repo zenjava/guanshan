@@ -198,7 +198,7 @@ export function duelUi({ camera, restart, choose:selectMatch, leave, pause, cast
     '<div class="arena-feel"><label for="arena-sensitivity">视角灵敏度</label><output id="arena-rate" for="arena-sensitivity"></output>' +
     '<button type="button" id="arena-default" title="恢复到 60%">恢复默认</button>' +
     '<input type="range" id="arena-sensitivity" min="20" max="120" step="5" value="60"></div>' +
-    '<span class="restart-size" id="arena-size"></span><div><button id="arena-options">换地图 · 骑龙 · 调整人数</button></div>' +
+    '<span class="restart-size" id="arena-size"></span><div><button id="arena-options">对局设置</button></div>' +
     '<div class="actions"><button id="arena-ready">开始</button><button id="arena-exit">退出对战</button></div></dialog>';
   document.querySelector('main').append(root);
   setupSensitivity(root);
@@ -207,6 +207,7 @@ export function duelUi({ camera, restart, choose:selectMatch, leave, pause, cast
     meter = $('vital'),
     self = meter.querySelector('progress'),
     value = meter.querySelector('strong'),
+    total = $('total'),
     controls = $('controls'),
     sign = $('sign'),
     join = $('join'),
@@ -309,7 +310,7 @@ export function duelUi({ camera, restart, choose:selectMatch, leave, pause, cast
     if (!root.hidden) root.hidden = true;
   }
   function update(s) {
-    const { active, sword, near, hp, n, remaining, roster, info, flash, angle, cooldown, delay } = s;
+    const { active, sword, near, hp, infiniteHealth, n, remaining, roster, info, flash, angle, cooldown, delay } = s;
     if (root.hidden) root.hidden = false;
     if (centre.hidden !== !s.sight) centre.hidden = !s.sight;
     if (meter.hidden === active) meter.hidden = !active;
@@ -332,7 +333,12 @@ export function duelUi({ camera, restart, choose:selectMatch, leave, pause, cast
         text(viewButton.firstElementChild,s.firstPerson?'第三人称':'第一人称');
       }
       if (self.value !== hp) self.value = hp;
-      text(value, String(hp));
+      text(value, infiniteHealth ? '∞' : String(hp));
+      if (total.hidden !== !!infiniteHealth) {
+        total.hidden = !!infiniteHealth;
+        if (infiniteHealth) self.setAttribute('aria-valuetext', '无限');
+        else self.removeAttribute('aria-valuetext');
+      }
       if (meter.dataset.low !== String(hp <= 30)) meter.dataset.low = String(hp <= 30);
       text(pauseBtn, '第' + s.wave + '波 ' + remaining + '/' + n + ' ⏸');
     }
