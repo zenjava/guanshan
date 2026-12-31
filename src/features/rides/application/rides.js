@@ -166,13 +166,16 @@ export function createRides({scene,camera,walker,terrain,canvas,air,notice,boost
   function request(action){
     if(!active())return;
     if(picking){close();return}
-    if(current.state.crash)return;
+    const state=current.state;
+    if(state.crash){
+      if(action==='exit')stop('orbit');
+      return;
+    }
     if(waiting){
       waiting=null;
       ui.hint('继续行进',.85);
       return;
     }
-    const state=current.state;
     if(state.flying||!state.grounded||Math.abs(state.speed)>1){
       waiting=action;
       clear();
@@ -181,7 +184,7 @@ export function createRides({scene,camera,walker,terrain,canvas,air,notice,boost
     }
     if(action==='swap')swap();else stop();
   }
-  function stop(){
+  function stop(destination){
     if(!current)return;
     sound.stop();
     clear();ui.hide();arms.reset();homeDragon=null;
@@ -194,14 +197,19 @@ export function createRides({scene,camera,walker,terrain,canvas,air,notice,boost
     const landing=current.egress?.landing;
     current=null;ascent=null;back=null;picking=false;waiting=null;cancelSelection=null;
     walker.setFlight(false);
+    if(destination==='orbit'){
+      restore=null;
+      onExit?.(destination);
+      return;
+    }
     if(restore)restore();
     else{
       const p=state.id==='jet'?field.userData.exit:state.position;
       let landed=false;
       if(landing){
-        const {point,safe}=landing;
+        const {point}=landing;
         walker.setStance('stand');
-        landed=walker.dropAt(point.x,point.z,point.y,!!point.id,safe);
+        landed=walker.dropAt(point.x,point.z,point.y,!!point.id,true);
       }
       if(!landed&&!walker.dropAt(p.x,p.z,ground.at(p.x,p.z)))walker.reset();
       walker.faceView(landing?.heading??state.heading,.22);
@@ -326,8 +334,9 @@ export function createRides({scene,camera,walker,terrain,canvas,air,notice,boost
     if((code==='Enter'||code==='Space')&&e.target?.closest?.('#rides button'))return;
     e.preventDefault();
     if(e.type==='keyup'){keys.delete(code);return}
-    if(e.repeat||current.state.crash)return;
+    if(e.repeat)return;
     if(code==='Escape'||code==='KeyE')return request('exit');
+    if(current.state.crash)return;
     if(picking){
       const index=rideIds.indexOf(selected);
       if(code==='Enter'||code==='Space')start();
@@ -354,6 +363,7 @@ export function createRides({scene,camera,walker,terrain,canvas,air,notice,boost
     if(!current.wreck){
       waiting=null;
       clear();arms.reset();sound.stop();
+      ui.crash();
       model.group.visible=false;
       contact.mesh.removeFromParent();
       wrecks??=createJetWrecks(scene,ground.wreckFloor);
@@ -362,13 +372,22 @@ export function createRides({scene,camera,walker,terrain,canvas,air,notice,boost
       blast??=createRideProjectiles(scene);
       blast.burst(state.crash,state.velocity);
       sound.shot('ground','impact');
-      ui.crash();
     }
     current.crashTime+=dt;
     const {wreck}=current,p=wreck.position;
     let egress=current.egress;
-    if(!egress&&current.crashTime>=1.45&&wreck.mainLanded){
-      const landing=jetEgressLanding(wreck,walker,ground);
+    if(!wreck.mainLanded&&current.crashTime>=8){
+      stop('orbit');
+      notice?.('残骸仍在坠落 · 已返回主界面');
+      return;
+    }
+    if(!egress&&wreck.mainLanded&&current.crashTime>=1.45){
+      const landing=jetEgressLanding(wreck,walker);
+      if(!landing){
+        stop('orbit');
+        notice?.('残骸附近无法安全站立 · 已返回主界面');
+        return;
+      }
       egress=current.egress={landing,time:0};
       pilot??=createJetEgress(scene);
       pilot.start(wreck,landing);
@@ -379,7 +398,7 @@ export function createRides({scene,camera,walker,terrain,canvas,air,notice,boost
       egress.time+=dt;
       if(egress.time>=jetEgressDuration){
         stop();
-        notice?.('已离开座舱 · 在残骸旁恢复行动');
+        notice?.('已在残骸旁恢复行动 · 点「全景环视」返回主界面');
         return;
       }
       pilot.pose(egress.time);
@@ -391,10 +410,20 @@ export function createRides({scene,camera,walker,terrain,canvas,air,notice,boost
     wrecks?.update(dt);
     blast?.update(dt);
   }
+  function updateCrash(dt,state,model,spec){
+    try{
+      crash(dt,state,model,spec);
+    }catch(error){
+      if(current?.state!==state)throw error;
+      console.error('战机坠毁恢复失败',error);
+      stop('orbit');
+      notice?.('无法继续离舱 · 已返回主界面');
+    }
+  }
   function update(dt){
     if(!active())return;
     const {state,model,update:advance,spec}=current;
-    if(state.crash){crash(dt,state,model,spec);return}
+    if(state.crash){updateCrash(dt,state,model,spec);return}
     if(picking)state.time+=dt;
     else{
       const stopping=!!waiting;
@@ -409,7 +438,7 @@ export function createRides({scene,camera,walker,terrain,canvas,air,notice,boost
       input.autoland=selected==='jet'&&stopping;
       input.brake=stopping||pressed('KeyX')||selected!=='dragon'&&selected!=='jet'&&pressed('Space');
       advance(dt,input,Math.max(air?.uWet?.value||0,air?.uRain?.value||0));
-      if(state.crash){crash(dt,state,model,spec);return}
+      if(state.crash){updateCrash(dt,state,model,spec);return}
       if(!stopping&&selected==='dragon'&&input.lift<0&&state.position.y<lake.y+1.92&&
           isLake(state.position.x,state.position.z,-5)&&water('dragon-dive'))return;
       if(stopping){

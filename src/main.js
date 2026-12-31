@@ -982,6 +982,13 @@ async function startVillage(loading,boot,jobs){
     gearBlocked:()=>mode!==5||flight.active||activities?.current?.blocksEquipment||danger?.active||
       picker.active||dialog.open||guide.open||!$('#light').hidden||!$('#climate').hidden||!$('#sound-panel').hidden,
     invalidateRide(){vehicleShadows.invalidate();renderer.shadowMap.needsUpdate=true},
+    returnRideHome(){
+      document.body.classList.remove('clean');
+      home();
+      resumeVillage();
+      loop.pause();
+      loop.resume();
+    },
     resetFlight(){keys.clear();gestures.clear();loop.reset()},
     primeArena(){setMode(0);changeSky(timeline.elapsed,0,false);pose();render()},
     arenaHome(){history.replaceState(null,'',location.pathname+location.search);setMode(0)},

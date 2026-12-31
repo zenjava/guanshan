@@ -1,7 +1,7 @@
 import {vec3} from '../../../engine/spatial/coordinates.js';
 import {isLake} from '../../../world/water/domain/watershed.js';
 
-export function jetEgressLanding(wreck,walker,ground){
+export function jetEgressLanding(wreck,walker){
   const target=vec3(),rim=vec3(),ray=vec3();
   const cabinZ=1.05;
   for(const width of [2.15,2.85,3.7,4.9,6.2]){
@@ -16,11 +16,9 @@ export function jetEgressLanding(wreck,walker,ground){
         ray.set(point.x-rim.x,point.y+.63-rim.y,point.z-rim.z);
         const distance=ray.length();
         if(walker.clearance(rim,ray.multiplyScalar(1/distance),distance,true)<distance-.12)continue;
-        return {point,side,heading:Math.atan2(ray.x,ray.z),safe:true};
+        return {point,side,heading:Math.atan2(ray.x,ray.z)};
       }
     }
   }
-  wreck.point(target,2.15,0,cabinZ);
-  target.y=ground.at(target.x,target.z);
-  return {point:target,side:1,heading:wreck.heading+Math.PI*.5,safe:false};
+  return null;
 }

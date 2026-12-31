@@ -195,7 +195,8 @@ export function rideUI({choose,go,exit,swap,cloud,press,stick,action}){
     document.body.classList.remove('riding');
   }
   function crash(){
-    combat.hidden=pad.hidden=meter.hidden=$('.r-touch').hidden=$('.r-tools').hidden=$('.r-hint').hidden=true;
+    combat.hidden=pad.hidden=meter.hidden=$('.r-touch').hidden=$('.r-swap').hidden=$('.r-hint').hidden=true;
+    set($('.r-exit span'),'返回主界面');
     hint('战机坠毁',5);
   }
   return {show,hide,update,reset,hint,sight,crash};

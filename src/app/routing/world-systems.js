@@ -27,8 +27,9 @@ export function createWorldSystems({scene, camera, canvas, renderer, render, ter
       rides.clearSkillInput();
       duel.choose(null, true);
     },
-    onExit() {
+    onExit(destination) {
       village.invalidateRide();
+      if (destination === 'orbit') return village.returnRideHome();
       if (rideRoute(hash().slice(1))) replace('#person');
     },
   });
