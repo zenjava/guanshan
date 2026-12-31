@@ -130,7 +130,7 @@ export function openCabinet(ui,renderer,modelFor,equip){
     query('.case-title b').textContent=info.name;
     query('.case-title em').textContent=model.name.split(' · ')[1]||'';
     query('#arsenal-info strong').textContent=info===goldenStaff?'五段普攻 · 蓄力重击':info.action;
-    query('#arsenal-info small').textContent=info.skill ? info.skill.description :
+    query('#arsenal-info small').textContent=info.skill ? info.skill.description + ' 也可按 [ 出招。' :
       '随身兵器 · 数字 '+(sidearms.indexOf(info)+1)+' 快捷切换';
     const use=query('#arsenal-use');
     use.firstChild.data=held===info.id?'已装备':'装备';

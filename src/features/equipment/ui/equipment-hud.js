@@ -1,4 +1,4 @@
-import { goldenStaff } from '../domain/forms.js';
+import { erlangSpear, goldenStaff } from '../domain/forms.js';
 
 const svg = (paths, view = '0 0 24 24') =>
   '<svg viewBox="' + view + '" aria-hidden="true">' + paths + '</svg>';
@@ -185,6 +185,7 @@ body.gear-open #gear-pouch{animation:gear-unfold .16s ease-out}
 #gear-fire[data-form]{width:auto;min-width:62px;border-radius:30px;padding:0 10px;white-space:nowrap}
 #gear-tools #gear-ultimate{width:auto;min-width:62px;padding:0 10px;border-radius:28px;white-space:nowrap;color:#ffe6aa}
 #gear-tools #gear-ultimate[data-wait=true]{color:#d9d5c8}
+@media(pointer:coarse){#gear-fire kbd{display:none}}
 #gear-charge{position:absolute;right:0;bottom:100%;margin:0 0 5px;width:88px;height:7px;accent-color:#ffd477}
 @media(prefers-reduced-motion:reduce){body.gear-open #gear-pouch{animation:none}}
 `;
@@ -247,8 +248,8 @@ export function makeHud() {
   </div>
   <div id="gear-tools" hidden>
     <button type="button" class="glass" id="gear-aim" title="切换瞄准 · 也可按住右键" aria-pressed="false">${ring}<span>瞄准</span></button>
-    <button type="button" class="glass" id="gear-fire" title="使用当前装备 · 也可点击左键">${use}<span>使用</span></button>
-    <button type="button" class="glass" id="gear-ultimate" hidden aria-keyshortcuts="N" title="发动擎天镇山（N）"><span>擎天镇山</span><kbd>N</kbd></button>
+    <button type="button" class="glass" id="gear-fire" aria-keyshortcuts="[" title="使用当前装备 · 左键或 [">${use}<span>使用</span><kbd aria-hidden="true">[</kbd></button>
+    <button type="button" class="glass" id="gear-ultimate" hidden aria-keyshortcuts="N"><span></span><kbd>N</kbd></button>
     <progress id="gear-charge" max="1" value="0" hidden aria-label="金箍棒蓄力"></progress>
   </div>
   <section id="gear-pouch" class="glass" aria-labelledby="gear-title" hidden>
@@ -305,11 +306,19 @@ export function makeHud() {
   };
   const chargeMeter = $('#gear-charge');
   const ultimateKey = ui.ultimate.querySelector('kbd');
-  function staff(charge, cooldown) {
+  const ultimateName = ui.ultimate.querySelector('span');
+  function staffCharge(charge) {
     chargeMeter.hidden = !charge;
     chargeMeter.value = charge;
+  }
+  function ultimateStatus(name, cooldown) {
     ui.ultimate.hidden = cooldown === null;
-    ui.ultimate.dataset.wait = String(cooldown > 0);
+    const waiting = String(cooldown > 0);
+    if (ui.ultimate.dataset.wait !== waiting) ui.ultimate.dataset.wait = waiting;
+    if (ultimateName.textContent !== name) {
+      ultimateName.textContent = name;
+      ui.ultimate.title = name ? '发动' + name + '（N）' : '';
+    }
     const label = cooldown > 0 ? Math.ceil(cooldown)+'s' : 'N';
     if (ultimateKey.textContent !== label) ultimateKey.textContent = label;
   }
@@ -325,9 +334,10 @@ export function makeHud() {
       $('#gear-toggle .pack').innerHTML = form ? entry.querySelector('.figure').innerHTML : x ? icon(kind) : pack;
       $('#gear-toggle .gear-label').textContent = label;
       $('#gear-fire span').textContent = form === goldenStaff ? '普攻' : x?.action || '使用';
-      ui.fire.title = form === goldenStaff ? '点按接续五段普攻 · 长按后松开蓄力重击' :
-        kind === 'rifle' ? '按住连发 · 也可按住左键' : '使用当前装备 · 也可点击左键';
-      staff(0, null);
+      ui.fire.title = form === goldenStaff ? '左键或 [ 接续五段普攻 · 长按左键蓄力' :
+        kind === 'rifle' ? '[ 单发 · 按住左键连发' : '使用当前装备 · 左键或 [';
+      staffCharge(0);
+      ultimateStatus('', null);
     }
     $('#gear-tools').hidden = !x || kind==='sword';
     const rest = $('#gear-toggle small');
@@ -352,7 +362,12 @@ export function makeHud() {
     $('#gear-stock span').textContent = infiniteAmmo ? '无限' : full ? '已满' : '补给';
     const help = $('#gear-help');
     help.hidden = !x;
-    if (x) help.textContent = form === goldenStaff ? '左键五段普攻 · 长按蓄力' : form ? '左键 '+form.action+' · G 换装' : kind==='sword'?'横斩 Q · 七剑 E · 天剑 X':x.capacity && !ammo[kind] ? '按 T 补给' : kind==='sniper'?($('#gear-scope').hidden?'右键开镜 · 拖动瞄准':'拖动瞄准 · 滚轮变倍 · 单击开火'):kind==='rifle'?'右键瞄准 · 按住左键连发':'右键瞄准 · 左键' + x.action;
+    if (x) help.textContent = form === goldenStaff ? '[ 五段普攻 · 长按左键蓄力' :
+      form === erlangSpear ? '[ 四段突刺 · 步战大招 N' :
+      form ? '[ '+form.action+' · G 换装' :
+      kind==='sword'?'横斩 Q · 七剑 E · 天剑 X':x.capacity && !ammo[kind] ? '按 T 补给' :
+      kind==='sniper'?($('#gear-scope').hidden?'右键开镜 · [ 开火':'滚轮变倍 · [ 开火'):
+      kind==='rifle'?'[ 单发 · 按住左键连发':'右键瞄准 · [ ' + x.action;
   }
   function reticle(active, scoped) {
     document.body.classList.toggle('gear-in-sight', active);
@@ -375,5 +390,6 @@ export function makeHud() {
   const suppressed=()=>document.hidden||document.body.classList.contains('clean');
   const ownsFocus=canvas=>ui.pouch.matches(':focus-within')||document.activeElement===canvas;
   const modalOpen=()=>!!document.querySelector(modal);
-  return Object.assign(ui, {suppressed,ownsFocus,modalOpen,display,reticle,panel,scale,staff,zoomBtns:[...root.querySelectorAll('#gear-scale button:not(#scope-rate)')]});
+  return Object.assign(ui, {suppressed,ownsFocus,modalOpen,display,reticle,panel,scale,
+    staffCharge,ultimateStatus,zoomBtns:[...root.querySelectorAll('#gear-scale button:not(#scope-rate)')]});
 }

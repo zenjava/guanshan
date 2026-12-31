@@ -42,6 +42,9 @@ export const formSkills = {
   liuxing: skill('甩出流星锤，沿线追击并在远处炸开', [.83, 375], pulse(0, 39, line(5.5, .86)), pulse(.19, 58, circle(6.3, 2.45))),
   jingubang: skill('点按普攻接续五段棍法，长按松手打出蓄力重击。真人 CS 可按 N 震击全场。', [.58, 146], pulse(0, 80, circle(3.2, 3.3)), pulse(.23, 46, circle(3.2, 5.9, 0, 3.3))),
   mjolnir: skill('挥锤引下闪电，击中前方圆形范围内的目标', [.69, 232], pulse(0, 72, circle(2.65, 2.4))),
+  erlang: skill('四次双手向前突刺。真人 CS 步战可按 N 发动法天象地。', [1.32, 740],
+    pulse(0, 24, line(2.75, .48)), pulse(.18, 27, line(2.95, .54)),
+    pulse(.39, 31, line(3.12, .6)), pulse(.62, 42, line(3.45, .68))),
 };
 
 export function startFormSkill(form, origin, heading) {

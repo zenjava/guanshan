@@ -11,6 +11,7 @@ import {footprintRings} from './relief.js';
 import {laneHomestead} from './valley.js';
 import {houseRegister} from '../../village/domain/house-register.js';
 import {terrainCell as side,terrainRow} from '../domain/terrain-index.js';
+import {arenaCraterDepth, arenaCraters} from '../../../features/arena/domain/arena-craters.js';
 const cell=x=>Math.floor(x/side),id=(i,j)=>i*1024+j;
 const fill=(map,x0,z0,x1,z1,value)=>{
  for(let i=cell(x0);i<=cell(x1);i++)for(let j=cell(z0);j<=cell(z1);j++){
@@ -169,7 +170,8 @@ export function mapGround(scene,base,prepared){
  // The planting pass also needs narrow concrete paths and bridge decks whose
  // triangles are independent of the road centreline and walking height.
  const roadSurface=(x,z,y)=>sample(roadPatches,x,z,y-.62,y+2.4)>y-.62;
- return {roofAt:roofSampler(scene),ground:floor,isBlocked,outside,roadSurface,radius:boundary-10};
+ const ground=(x,z)=>floor(x,z)-(arenaCraters.length ? arenaCraterDepth(x,z) : 0);
+ return {roofAt:roofSampler(scene),ground,baseGround:floor,isBlocked,outside,roadSurface,radius:boundary-10};
 }
 
 import {inCover,fieldFloor} from '../../../features/arena/application/arena-field.js';

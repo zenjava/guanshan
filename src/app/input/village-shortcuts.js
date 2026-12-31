@@ -50,7 +50,7 @@ export function createVillageShortcuts() {
   const weapons = ['KeyQ','KeyE','KeyX','Digit0'];
   return createKeyboardBindings('guanshan.keyboard.v1',groups,{
     view:[...shared,...weapons],
-    walk:[...shared,...weapons,'Digit1','Digit2','Digit3','Digit4','Digit5'],
+    walk:[...shared,...weapons,'BracketLeft','Digit1','Digit2','Digit3','Digit4','Digit5'],
     flight:[...shared,'KeyX','Digit0','Digit1','Digit2','Digit3','Digit4','Digit5'],
   },{walk:['KeyV','KeyR','KeyJ','KeyM','KeyB','KeyH','Digit6']});
 }

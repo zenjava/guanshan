@@ -1,7 +1,7 @@
 import { vec3 } from '../../../engine/spatial/coordinates.js';
 import {attackCue,duelCue} from '../../../engine/resources/audio-events.js';
 import {inputScope} from '../../../engine/platform/browser/input.js';
-import { formById, goldenStaff } from '../domain/forms.js';
+import { erlangSpear, formById, goldenStaff } from '../domain/forms.js';
 import { advanceFormSkill, formZoneContains, startFormSkill } from '../domain/form-skills.js';
 import { staffAttack } from '../domain/staff-attack.js';
 import { racks } from '../rendering/armoury/models.js';
@@ -104,6 +104,7 @@ export function createEquipment({
       (kind === 'sword' ||
         isBusy() ||
         kind === 'none' ||
+        duel?.erlangCasting ||
         walker.airborne ||
         (walker.running && !duel?.active))
     )
@@ -128,7 +129,7 @@ export function createEquipment({
   function panel(on) {
     if (!on) cabinet.close();
     if (on) {
-      if (isBusy()) return false;
+      if (isBusy() || duel?.erlangCasting) return false;
       // Opening the pouch lowers a raised weapon. The arena needs the
       // camera from just before that happens, including the scope zoom.
       if (aiming && !duel?.active) beforePanel = duel?.rememberView();
@@ -167,7 +168,7 @@ export function createEquipment({
   }
   function equip(next) {
     if (!keys.includes(next) && !formById.has(next)) return false;
-    if (next !== 'none' && isBusy()) return false;
+    if (duel?.erlangCasting || (next !== 'none' && isBusy())) return false;
     if (open) panel(false);
     aim(false);
     if (walker.portrait) walker.togglePortrait(false);
@@ -363,11 +364,14 @@ export function createEquipment({
     note(move.stage ? `${move.stage} / 5 · ${move.action}` : move.action, move.seconds);
     return true;
   }
-  function staffUltimate() {
-    if (!canUseStaff() || !duel?.active || cooldown || melee) return;
-    if (!aiming && !aim(true)) return;
+  const ultimateReady = () => duel?.active && (form === goldenStaff || form === erlangSpear);
+  function weaponUltimate() {
+    if (!ultimateReady() || isBusy() || open || ui.modalOpen() || cooldown || melee || pending ||
+        walker.portrait || walker.airborne || duel.staffCasting || duel.erlangCasting) return;
+    if (form === goldenStaff && !aiming && !aim(true)) return;
     const cast = { id:fired+1, form, origin:walker.position.clone() };
-    if (!duel.castStaff(result => {
+    const start = form === erlangSpear ? duel.castErlang : duel.castStaff;
+    if (!start(result => {
       if (result) finishForm(cast, result.elapsed, result.hits);
       else resolved++;
     })) return;
@@ -412,6 +416,7 @@ export function createEquipment({
     if (
       isBusy() ||
       open ||
+      duel?.erlangCasting ||
       kind === 'none' ||
       walker.airborne ||
       (walker.running && !duel?.active) ||
@@ -533,7 +538,7 @@ export function createEquipment({
   ui.fire.onclick = (e) => {
     if (!e.detail || (form !== goldenStaff && (!duel?.active || kind !== 'rifle'))) attack();
   };
-  ui.ultimate.onclick = staffUltimate;
+  ui.ultimate.onclick = weaponUltimate;
   for (const type of ['keydown', 'keyup']) watch(ui.fire, type, e => {
     if (form !== goldenStaff || !['Space', 'Enter'].includes(e.code)) return;
     consume(e);
@@ -590,9 +595,12 @@ export function createEquipment({
           if (kind !== 'sword') equip('sword');
           duel.cast(1 + ['KeyQ', 'KeyE', 'KeyX'].indexOf(c));
         }
-      } else if (c === 'KeyN' && form === goldenStaff && duel?.active && !open) {
+      } else if (c === 'BracketLeft' && !open && kind !== 'none' && kind !== 'sword') {
         consume(e);
-        if (!e.repeat) staffUltimate();
+        if (!e.repeat) attack();
+      } else if (c === 'KeyN' && ultimateReady() && !open) {
+        consume(e);
+        if (!e.repeat) weaponUltimate();
       } else if (c === 'KeyT' && !e.repeat) {
         consume(e);
         replenish();
@@ -791,8 +799,10 @@ export function createEquipment({
       const now = performance.now(), available = canUseStaff();
       if (available) staffInput.update(dt, beginStaffMove);
       else staffInput.cancel();
-      ui.staff(available ? staffInput.charge(now) : 0, duel?.active ? duel.staffCooldown : null);
+      ui.staffCharge(available ? staffInput.charge(now) : 0);
     }
+    if (form === erlangSpear) ui.ultimateStatus('法天象地', duel?.active ? duel.erlangCooldown : null);
+    if (form === goldenStaff) ui.ultimateStatus(goldenStaff.action, duel?.active ? duel.staffCooldown : null);
     cursor(cooldown > 0);
     if (aiming && kind === 'sniper') ui.scale?.(walker.scopeFov || camera.fov);
     if (aiming && !walker.aiming) aim(false);

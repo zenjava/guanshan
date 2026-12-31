@@ -3,6 +3,7 @@ import { clamp } from '../../../engine/core/scalars.js';
 import { vec3, spatialRay } from '../../../engine/spatial/coordinates.js';
 import {waterHeight} from '../../../world/water/domain/watershed.js';
 import {jettyFloor} from '../../../world/water/domain/jetty.js';
+import {arenaCraterDepth, arenaCraters} from '../../arena/domain/arena-craters.js';
 
 // Y-up, in metres. The static surface mesh also supplies the visible treads, bridge,
 // guard rails and archways. Index it once, before the visitor is added to the scene.
@@ -95,7 +96,8 @@ export function createWalkerWorld(scene, ground, isWet = () => false, isBlocked 
     const key = i * 65536 + j;
     let v = heights.get(key);
     if (v === undefined) {
-      v = ground(i * 0.25, j * 0.25);
+      const x = i * 0.25, z = j * 0.25;
+      v = ground(x, z) + (arenaCraters.length ? arenaCraterDepth(x, z) : 0);
       if (heights.size > 16384) heights.clear();
       heights.set(key, v);
     }
@@ -124,8 +126,9 @@ export function createWalkerWorld(scene, ground, isWet = () => false, isBlocked 
   }
   function floorAt(x, z, feet, step = stepHeight, drop = 0.476, verticalPick = false) {
     if (!verticalPick && forbidden(x, z)) return -Infinity;
-    if (!nearby(x, z)) {
-      const y = remoteFloor(x, z);
+    const crater = arenaCraters.length && arenaCraterDepth(x, z) > 0;
+    if (crater || !nearby(x, z)) {
+      const y = crater ? ground(x, z) : remoteFloor(x, z);
       return Number.isFinite(y) && y <= feet + step && y >= feet - drop ? y : -Infinity;
     }
     const bucket = grid[cellKey(x, z)];

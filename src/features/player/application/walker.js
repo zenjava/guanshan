@@ -12,6 +12,7 @@ import { createVisitor } from '../rendering/walker-visitor.js';
 import { combatSpeed, combatStep } from '../../arena/domain/arena-motion.js';
 import { arenaSensitivity } from '../../arena/input/arena-sensitivity.js';
 import { confineStep } from '../../arena/application/arena-field.js';
+import { arenaCraterDepth, arenaCraters } from '../../arena/domain/arena-craters.js';
 import { reaction, targetSpeed, sprintStart } from '../domain/walker-sprint.js';
 import { blendStance, isStance, postureSpeed, toggleStance } from '../domain/ground-posture.js';
 
@@ -125,7 +126,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     equippedForm = pose.form = form;
     pose.phase = -1;
     pose.aim = pose.draw = pose.kick = pose.swing = 0;
-    strikeTime = 1;
+    strikeTime = equippedForm?.seconds ?? 1;
     weaponSocket.visible = false;
     return true;
   }
@@ -148,7 +149,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     return true;
   }
   function clearStrike() {
-    strikeTime = 1;
+    strikeTime = equippedForm?.seconds ?? 1;
     pose.form = equippedForm;
     pose.phase = -1;
     pose.swing = 0;
@@ -204,7 +205,10 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     if (pose.form) {
       pose.phase = strikeTime < pose.form.seconds ? strikeTime / pose.form.seconds : -1;
       pose.swing = Math.sin(Math.PI * Math.max(0, pose.phase));
-      if (pose.phase < 0) pose.form = equippedForm;
+      if (pose.phase < 0 && pose.form !== equippedForm) {
+        pose.form = equippedForm;
+        strikeTime = equippedForm?.seconds ?? 1;
+      }
     }
     pose.draw =
       pose.kind === 'bow'
@@ -586,6 +590,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     position.x = support.x;
     position.z = support.z;
   }
+  let onCrater = false;
   function step(dt) {
     const dir = ui.directionNow(),
       s = sin(yaw),
@@ -597,6 +602,12 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
       leapStep(dt, dir);
       return;
     }
+    const insideCrater = !!(combat && arenaCraters.length && arenaCraterDepth(support.x, support.z));
+    if ((insideCrater || onCrater) && !world.onRoof) {
+      const y = world.floorAt(support.x, support.z, support.y, 1.6, 1.6);
+      if (Number.isFinite(y)) support.y = y;
+    }
+    onCrater = insideCrater;
     const moveSpeed = dir.length(),
       sprint = moveSpeed > BRISK + 0.01;
     if (moveSpeed > 0 && portrait) togglePortrait(false);

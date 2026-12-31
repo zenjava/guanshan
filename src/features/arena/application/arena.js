@@ -15,7 +15,8 @@ import { duelUi } from '../ui/arena-ui.js';
 import { createArenaDragon } from './arena-dragon.js';
 import { createMapPeople } from '../../people/application/village-people.js';
 import { formZoneContains } from '../../equipment/domain/form-skills.js';
-import { staffUltimateMotion } from '../../equipment/domain/forms.js';
+import { erlangSpear, staffUltimateMotion } from '../../equipment/domain/forms.js';
+import { erlangUltimate } from './erlang-ultimate.js';
 import { arenaStaffEffect, staffAftermath } from '../rendering/arena-staff.js';
 const V = vec3;
 const { sin, cos, hypot, min, max, atan2 } = Math;
@@ -86,7 +87,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     camera,
     onHit(a, loss) {
       if (!active || mode) return;
-      if (staff?.landedFor !== 0) {
+      if (staff?.landedFor !== 0 && !erlang.casting) {
         announce(a.name + (a.hp ? '  −' + loss : ' · 已淘汰'), 0.69);
         sound('tag', { x: a.p.x, z: a.p.z });
       }
@@ -110,6 +111,8 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
       if (hp === 0) defeat();
     },
   });
+  const erlang = erlangUltimate({ scene, terrain, walker, opponents:red, announce,
+    impact:() => sound('weapon-impact', { form:erlangSpear.id, ultimate:true }) });
   function changeView(code) {
     if (!active || mode || gear?.open || arenaSurface.blocked()) return;
     if (mounted) {
@@ -117,7 +120,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
       focusCanvas(canvas);
       return;
     }
-    if (staff) return;
+    if (staff || erlang.casting) return;
     if (code === 'KeyR') {
       gear.stopTurn();
       walker.turnBy(Math.PI, 0);
@@ -198,6 +201,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     mounted = null;
     arts?.clear();
     clearStaff();
+    erlang.clear(true);
     staffCooldown = 0;
     clearSky();
     red.clear();
@@ -323,6 +327,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     mode = 'loss';
     mounted?.clear();
     clearStaff();
+    erlang.clear();
     clearSky();
     ack = 1;
     gear.releaseMouse();
@@ -413,7 +418,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
   }
   function cast(index,fromPicker=false) {
     if(mounted)return fromPicker?mountedBlade(index):undefined;
-    if (!walker.active || walker.flying || walker.portrait || mode || gear.open || !delay[index - 1]) return;
+    if (!walker.active || walker.flying || walker.portrait || mode || gear.open || erlang.casting || !delay[index - 1]) return;
     const j = index - 1;
     if (!bladeSkills.ready(j)) return;
     if (gear.kind !== 'sword' && !gear.equip('sword')) return;
@@ -501,7 +506,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     return hits;
   }
   function castStaff(finish) {
-    if (!active || mode || mounted || intermission || staff) return false;
+    if (!active || mode || mounted || intermission || staff || erlang.casting) return false;
     if (staffCooldown > 0) {
       announce('擎天镇山 · 冷却 ' + Math.ceil(staffCooldown) + ' 秒', .9);
       return false;
@@ -518,6 +523,10 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     staff = { effect, model, finish, first, age:0, flightProgress:0, landedFor:null, hits:0 };
     announce('擎天镇山 · 腾空蓄力', 3.25);
     return true;
+  }
+  function castErlang(finish) {
+    if (!active || mode || mounted || intermission || staff || gear.selection !== erlangSpear.id) return false;
+    return erlang.start(gear.travellingGear.model, finish);
   }
   function clearStaff() {
     if (!staff) return;
@@ -568,7 +577,10 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     if (arts && delta > 0) arts.update(delta);
     if (sky && !mode && delta > 0) sky.update(delta);
     if (active && !paused) {
-      if (!mode) updateStaff(dt);
+      if (!mode) {
+        updateStaff(dt);
+        erlang.update(dt);
+      }
       flash = max(0, flash - dt * 2.3);
       // Do not let the opposing team start firing while a direct desktop
       // visit is still waiting for its first eligible browser gesture.
@@ -673,6 +685,9 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     strike,
     strikeForm,
     castStaff,
+    castErlang,
+    get erlangCasting(){return erlang.casting},
+    get erlangCooldown(){return erlang.cooldown},
     get staffCasting(){return !!staff},
     get staffCooldown(){return staffCooldown},
     update,
@@ -718,6 +733,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
         staff: { cooldown:staffCooldown, phase:staff ? staff.landedFor === null ? 'airborne' : 'impact' : 'ready',
           ...(staff && { radius:staff.effect.radius, length:staff.effect.length, hits:staff.hits,
             progress:staff.flightProgress, impactTime:staff.landedFor }) },
+        erlang: erlang.status,
         ...(sky?.status ? { sky: { ...sky.status } } : {}),
         cooldown: [...cooldown],
         targets: red.people.map((a) => ({

@@ -142,7 +142,22 @@ const thunderHammer = form('mjolnir', '雷神之锤', '雷霆重击', .88, .56, 
   [.72,11,58,8,-5,-39,34,24], [.84,-8,28,17,-18,-34,27,10],
 ]);
 
-export const divineWeapons = [goldenStaff, thunderHammer];
+const spearReady = [18,-23,-13,-10,-24,30,7];
+export const erlangSpear = form('erlang', '三尖两刃刀', '四段突刺', 1.56, .16, 3.45, 1.94, .43, 0x9ceaff, [
+  spearReady,
+  [.08,6,-6,3,-10,-17,18,-16], [.16,0,0,0,-6,-14,63,17],
+  [.25,5,-7,-5,-12,-19,21,-14], [.34,0,-3,6,-5,-7,67,18],
+  [.44,8,2,8,-12,-25,20,-19], [.55,0,5,-7,-6,-23,70,21],
+  [.66,10,-8,-10,-14,-15,13,-22], [.78,0,1,-22,-5,-13,76,23],
+  [.87,0,2,-24,-5,-14,65,16],
+]);
+export const erlangWaveMotion = form(erlangSpear.id, erlangSpear.name, '法天象地', .5, .46,
+  erlangSpear.reach, erlangSpear.tip, erlangSpear.grip, erlangSpear.color, [
+    spearReady, [.22,48,-69,-28,6,11,22,26], [.46,-8,19,-60,-13,-8,58,-19],
+    [.72,-43,27,-53,-27,-24,39,-28],
+  ]);
+
+export const divineWeapons = [goldenStaff, thunderHammer, erlangSpear];
 export const formById = new Map([...forms, ...divineWeapons].map(x => [x.id, x]));
 const rad = Math.PI / 180;
 export function sampleForm(form, phase, out) {

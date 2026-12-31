@@ -332,6 +332,8 @@ export function fieldSelector(scene,terrain){
     y=Math.ceil(y+1.6);
     const start=scene.children.length,grid=new Map();
     buildPlaza(X,y,Z,next);
+    origin();flush();
+    for(const mesh of scene.children.slice(start))mesh.userData.arenaGround=true;
     const walls=next.blocks.map(({kind,u,v,w,d,h},i)=>{
       const p=wall(next.id+'-'+i,u,v,w,d,h,kind);
       p.y=y;

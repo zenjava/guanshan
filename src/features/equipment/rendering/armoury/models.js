@@ -19,10 +19,11 @@ import guai from './guai.js';
 import liuxing from './liuxing.js';
 import jingubang from './jingubang.js';
 import mjolnir from './mjolnir.js';
+import erlang from './erlang.js';
 
 // Keep only models actually handled by this visitor. The stand borrows the
 // same geometry and materials as the grip, never a baked screenshot.
-const makers = { dao, qiang, jian, ji, fu, yue, gou, cha, bian, mace, chui, zhua, tang, gun, shuo, bang, guai, liuxing, jingubang, mjolnir };
+const makers = { dao, qiang, jian, ji, fu, yue, gou, cha, bian, mace, chui, zhua, tang, gun, shuo, bang, guai, liuxing, jingubang, mjolnir, erlang };
 export function racks() {
   const mounted = new Map();
   return {

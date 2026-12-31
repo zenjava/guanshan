@@ -269,6 +269,7 @@ function meadow(parent, source, mask) {
   };
   const mesh = new T.Mesh(geo, mat);
   mesh.name = '山田 · 草皮与足径';
+  mesh.userData.arenaGround = true;
   mesh.raycast = () => {};
   mesh.receiveShadow = true;
   mesh.renderOrder = -16;
