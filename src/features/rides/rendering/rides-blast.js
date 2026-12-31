@@ -23,6 +23,10 @@ export function rideBlastDuration(kind) {
   return profiles[kind].duration;
 }
 
+export function rideBlastRadius(kind, scale) {
+  return (kind === 'qi' ? 2.68 : profiles[kind].radius) * scale;
+}
+
 export function createRideBlastPainter(vapor, light) {
   const origin = vec3(), impulse = vec3(), axis = vec3(), head = vec3(), tail = vec3();
   const tint = [0, 0, 0];
@@ -41,8 +45,9 @@ export function createRideBlastPainter(vapor, light) {
   }
 
   return function paint(s, age) {
-    const { radius, duration, jets, clouds, sparks, bias } = profiles[s.burst ? 'crash' : s.kind];
-    const size = radius * s.scale;
+    const kind = s.burst ? 'crash' : s.kind;
+    const { duration, jets, clouds, sparks, bias } = profiles[kind];
+    const size = rideBlastRadius(kind,s.scale);
     const grounded = s.groundImpact;
     const slow = s.burst ? 1.22 : 1;
     impulse.copy(s.dir);

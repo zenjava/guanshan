@@ -110,6 +110,7 @@ export function createRideHunt({ wildlife, birds, terrain, camera, walker }) {
 
   return {
     enter, aim, hit,
+    get visit() { return visit },
     nearest: state => state && wildlife.nearestLoot(null, state),
     take: state => state ? wildlife.collect(null, state) : { ok: false, total: wildlife.meat },
     get score() { return wildlife.score },

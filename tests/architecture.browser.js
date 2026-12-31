@@ -5,6 +5,7 @@ import {spatialChecks} from './spatial.browser.js';
 import {framePathChecks} from './frame-path.browser.js';
 import {portChecks} from './ports.browser.js';
 import {technicalChecks} from './technical-layers.browser.js';
+import {peopleDamageChecks} from './people-damage.browser.js';
 import {vegetationChecks} from './vegetation.browser.js';
 import {worldChecks} from './world-modes.browser.js';
 import {createActivityHost} from '../src/engine/runtime/activity-host.js';
@@ -68,6 +69,7 @@ const cases = {
   ...visibilityChecks(equal),
   ...worldChecks(equal),
   ...vegetationChecks(equal),
+  ...peopleDamageChecks(equal),
   '未注册和受限入口不改动现场'({host,village,log}) {
     equal(host.enter('missing'),false);
     village.blocked=()=>true;

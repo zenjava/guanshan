@@ -22,6 +22,7 @@ export function worldChecks(equal) {
     Object.assign(duel, {
       lobby:{visible:false}, frozen:false, paused:false,
       start(n,origin,token,map) {this.active=true;log.push([n,token,map])},
+      key:()=>false,
       changeView:key=>log.push(key), pilot:()=>log.push('pilot'),
       pause(on) { this.paused=on;log.push(['pause',on]) },
       refreshSkill:()=>log.push('refresh'), update:()=>log.push('combat'),

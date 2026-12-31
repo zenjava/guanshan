@@ -1,3 +1,4 @@
+import {createVillagePeople} from './features/people/application/village-people.js';
 import {buildingDamage} from './world/village/application/building-damage.js';
 import {vegetationDamage} from './world/flora/application/vegetation-damage.js';
 import {villageVisibility} from './world/graphics/village-visibility.js';
@@ -970,7 +971,8 @@ async function startVillage(loading,boot,jobs){
     anchored=false;loop.reset();canvas.focus({preventScroll:true});
     notice(walker.onRoof?'已降落在屋顶 · '+keyHint('jump')+' 跳跃 · '+keyHint('flight')+' 起飞':delta<.6?'已落地 · 按住 '+keyHint('sprint')+' 跑步':'已落在附近可站立的地面 · 偏移 '+delta.toFixed(1)+' 米');
   }});
-  flight=swordFlight({scene,walker,camera,terrain,notice,canvas,flightKey,movementTip,keyHint,onAscend:()=>world.enter('sky'),onLand:()=>handoff.cancel()});
+  people=createVillagePeople({scene,camera,walker,terrain});
+  flight=swordFlight({scene,walker,camera,terrain,people,notice,canvas,flightKey,movementTip,keyHint,onAscend:()=>world.enter('sky'),onLand:()=>handoff.cancel()});
   audioWorld=soundWorld({camera,walker,flight,terrain,creek});
   performance.mark('guanshan:flight');
   basketball=createBasketball({scene,camera,audio:audioWorld,enter:enterCourt,night:()=>air.uNight.value});
@@ -990,7 +992,7 @@ async function startVillage(loading,boot,jobs){
     skills:dt=>battleSkills.update(dt),advance:timeline.advance,
   };
   ({world,duel,equipment,rides,journey,people}=createWorldSystems({
-    scene,camera,canvas,renderer,render,terrain,air,walker,flight,wildlife,birds,basketball,
+    scene,camera,canvas,renderer,render,terrain,air,walker,flight,wildlife,birds,basketball,people,
   },{
     ...sessionPorts,audio:audioWorld,pacing,pauseWorld,goHunt,drawCourt,walkKey,
     goBirds:()=>guide.visit('sky-hunt',true),water:id=>activities.enter(id),
@@ -1018,7 +1020,7 @@ async function startVillage(loading,boot,jobs){
   $('#ride-open').onclick=()=>world.enter('rides');
   $('#ascend').onclick=()=>world.enter('sky');
   activities=createActivities({
-    canvas,renderer,render,scene,camera,audio:audioWorld,air,
+    canvas,renderer,render,scene,camera,audio:audioWorld,air,people,
     surface(p,dt,t){
       changeSky(t,dt,false,true);stableShadows(t,p);
       peopleAt(t,p,'waterfront');
@@ -1061,7 +1063,7 @@ async function startVillage(loading,boot,jobs){
       return mode===5&&walker.active?(flight.active?'fly':'hunt'):'scenic';
     },
   });
-  battleSkills=createBattleSkills({scene,camera,canvas,walker,terrain,wildlife,birds,equipment,notice,session});
+  battleSkills=createBattleSkills({scene,camera,canvas,walker,terrain,wildlife,birds,people,equipment,notice,session});
   hosts=createHeritageHosts({scene,camera,walker,terrain,canvas,guide,duel,equipment,flight,enterWalk});
   loot=lootUi({camera,walker,canvas,wildlife,equipment,notice});
   for(const key of ['crouch','prone'])$('#'+key).onclick=()=>{

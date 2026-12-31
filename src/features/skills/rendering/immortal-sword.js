@@ -425,7 +425,7 @@ export function createSwordArts({ scene, camera }) {
       current.t += step;
       if (!current.fired && current.t + 1e-8 >= current.hit) {
         current.fired = true;
-        if (typeof current.impact === 'function') callbacks.push(current.impact);
+        if (typeof current.impact === 'function') callbacks.push(current);
       }
       if (current.t >= current.end) {
         casts.splice(i, 1);
@@ -450,7 +450,7 @@ export function createSwordArts({ scene, camera }) {
     }
     root.visible = blades.visible || aura.mesh.visible;
     // A hit may remove an opponent, clear the effects, or enqueue a new cast.
-    for (const effect of callbacks) effect();
+    for (const cast of callbacks) cast.impact(cast.origin,cast.target);
   }
   function clear() {
     casts.length = 0;

@@ -11,16 +11,15 @@ const rideRoute = id => id === 'rides' || id === 'dragon-hunt' || id === 'dragon
 // Assemble mutually dependent systems once. Constructors receive callbacks
 // for later transfers, never the mutable application or its DOM panels.
 export function createWorldSystems({scene, camera, canvas, renderer, render, terrain, air,
-  walker, flight, wildlife, birds, basketball}, village) {
+  walker, flight, wildlife, birds, basketball, people=createVillagePeople({scene,camera,walker,terrain})}, village) {
   const {walk, snapshot, notice, pauseWorld, audio, hash, replace} = village;
   const shared = {scene, camera, canvas, terrain, walker, notice};
-  const people = createVillagePeople(shared);
-  const duel = createArena({...shared, flight, enterWalk:walk, rememberView:snapshot, pauseWorld,
+  const duel = createArena({...shared, villagePeople:people, flight, enterWalk:walk, rememberView:snapshot, pauseWorld,
     borrowMount:temporary => rides.suspend(temporary)});
   const equipment = createEquipment({...shared, renderer, render, flight, wildlife, birds, duel, people,
     enterWalk:walk, goHunt:village.goHunt, goBirds:village.goBirds,
     blocked:() => village.gearBlocked() || journey.active || rides.active || duel.mounted});
-  const rides = createRides({...shared, air, audioWorld:audio, wildlife, birds,
+  const rides = createRides({...shared, people, air, audioWorld:audio, wildlife, birds,
     boost:() => world.enter('sky', {dragon:true}),
     water:village.water,
     arena() {
@@ -33,7 +32,7 @@ export function createWorldSystems({scene, camera, canvas, renderer, render, ter
       if (rideRoute(hash().slice(1))) replace('#person');
     },
   });
-  const journey = createSkyJourney({...shared, renderer, render, flight, rides,
+  const journey = createSkyJourney({...shared, people, renderer, render, flight, rides,
     gear:equipment.travellingGear, drawLow:village.drawLow,
     onFinish(cs, dragon, transfer) {
       village.resetFlight();

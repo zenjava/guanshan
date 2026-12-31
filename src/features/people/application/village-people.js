@@ -1,6 +1,8 @@
+import { buildingDamage } from '../../../world/village/application/building-damage.js';
 import { vec3 } from '../../../engine/spatial/coordinates.js';
 import { sceneLayer } from '../../../engine/rendering/scene-queries.js';
 import { inRange, openGlade, waterDistance } from '../../hunting/domain/wildlife-range.js';
+import { formZoneContains } from '../../equipment/domain/form-skills.js';
 import { makePersonTrace, makeVillagePerson } from '../rendering/village-person.js';
 
 const kinds = { masked: '蒙面黑衣人', civilian: '普通人' };
@@ -8,13 +10,13 @@ const disappearAfter = 30;
 const refreshInterval = 0.75;
 const keepWithin = 125;
 
-export function createMapPeople({ scene, camera, landingAt, clear, preferred, id = 'village', perKind = 4 }) {
+export function createMapPeople({ scene, camera, landingAt, clear, damageClear = clear, preferred, playerPosition, id = 'village', perKind = 4 }) {
   const group = sceneLayer('地图人物');
   scene.add(group);
   const people = new Map();
   const intersect = makePersonTrace();
   const anchor = vec3();
-  const target = vec3(), ray = vec3(), screen = vec3();
+  const target = vec3(), ray = vec3(), screen = vec3(), directionOfHit = vec3();
   let serial = 0, time = 0, nextSpawn = 0, activeMap, arrival, pendingArrival = false;
 
   function inView(position) {
@@ -46,7 +48,9 @@ export function createMapPeople({ scene, camera, landingAt, clear, preferred, id
       model.root.name = kinds[kind];
       group.add(model.root);
       model.pose(time);
-      people.set(key, { id: key, kind, model, position: spot, map: activeMap, downAt: null, settled: false });
+      const point = spot.clone();
+      point.y += .93;
+      people.set(key, { id: key, kind, name:kinds[kind], model, position:spot, point, map:activeMap, downAt:null, settled:false });
       return true;
     }
     return false;
@@ -104,27 +108,72 @@ export function createMapPeople({ scene, camera, landingAt, clear, preferred, id
     }
   }
 
-  function trace({ kind, origin, direction, distance }) {
-    if (kind !== 'sniper' || !group.visible || distance <= 0) return null;
+  function trace({ kind, origin, direction, distance, reach = 1.81 }) {
+    if (!group.visible || !(distance > 0)) return null;
+    const player = kind === 'knife' ? playerPosition?.() : null;
     let first = null;
     for (const person of people.values()) {
-      if (person.map !== activeMap || person.downAt !== null) continue;
+      if (person.map !== activeMap || person.downAt !== null || (person.kind !== 'masked' && kind !== 'sniper')) continue;
       const hit = intersect(person.model, origin, direction, first ? first.distance : distance);
-      if (hit) first = { id: person.id, point: hit.point, distance: hit.distance };
+      if (!hit) continue;
+      if (player && Math.hypot(hit.point.x-player.x,hit.point.y-player.y-.79,hit.point.z-player.z) > reach) continue;
+      first = { id: person.id, name:person.name, point:hit.point, distance:hit.distance };
     }
     return first;
   }
 
   function hit({ kind, id, point, direction }) {
     const person = people.get(id);
-    if (kind !== 'sniper' || !group.visible || !person || person.map !== activeMap || person.downAt !== null) return null;
+    if (!group.visible || !person || person.map !== activeMap || person.downAt !== null ||
+        (person.kind !== 'masked' && kind !== 'sniper')) return null;
     person.downAt = time;
     person.model.fell(direction);
     return { id, point, hit: true, name: kinds[person.kind], fallen: true };
   }
 
+  function forEachMasked(visit) {
+    if (!group.visible) return;
+    for (const person of people.values()) {
+      if (person.map === activeMap && person.kind === 'masked' && person.downAt === null) visit(person);
+    }
+  }
+
+  const exposed = (from, point) => !damageClear || damageClear(from,point,ray);
+
+  function blast(kind, from, radius) {
+    let count = 0;
+    forEachMasked(({id,point}) => {
+      if (point.distanceToSquared(from) > radius ** 2 || !exposed(from,point)) return;
+      if (hit({kind,id,point,direction:directionOfHit.subVectors(point,from)})) count++;
+    });
+    return count;
+  }
+
+  function strikeForm(cast,pulse) {
+    const from=cast.origin.clone(), hits=[];
+    from.y+=.95;
+    forEachMasked(({id,point,position}) => {
+      if (Math.abs(position.y-cast.origin.y)>1.65 ||
+          !pulse.zones.some(zone=>formZoneContains(cast,zone,position)) || !exposed(from,point)) return;
+      const result=hit({kind:'knife',id,point,direction:directionOfHit.subVectors(point,from)});
+      if (result) hits.push(result);
+    });
+    return hits;
+  }
+
+  function blade(index, start, facing, centre) {
+    const from = start.clone();
+    from.y += .93;
+    forEachMasked(({id,point,position}) => {
+      directionOfHit.subVectors(position,start);
+      const within = index === 1 ? directionOfHit.lengthSq() < 4.05 ** 2 && directionOfHit.dot(facing) > -.15 :
+        position.distanceToSquared(centre) < (index === 2 ? 2.06 : 3.85) ** 2;
+      if (within && exposed(from,point)) hit({kind:'sword',id,point,direction:facing});
+    });
+  }
+
   return {
-    update, trace, hit,
+    update, trace, hit, forEachMasked, exposed, blast, blade, strikeForm,
     arrive() { pendingArrival = true; },
     dispose() { group.removeFromParent(); people.clear(); },
     get status() {
@@ -135,8 +184,20 @@ export function createMapPeople({ scene, camera, landingAt, clear, preferred, id
 }
 
 export function createVillagePeople({ scene, camera, walker, terrain }) {
+  const buildings=buildingDamage(scene);
   return createMapPeople({
-    scene, camera,
+    scene, camera, playerPosition:() => walker.position,
+    damageClear(from,to,ray) {
+      const length=ray.subVectors(to,from).length();
+      if (length < .04) return true;
+      ray.divideScalar(length);
+      if (walker.clearance(from,ray,length) < length-.04 || buildings.trace(from,to,1-.04/length)) return false;
+      for (let d=.35; d<length-.04; d+=.5) {
+        const x=from.x+d*ray.x,z=from.z+d*ray.z,y=from.y+d*ray.y;
+        if (terrain.ground(x,z)>y || terrain.roofAt(x,z)?.y>y) return false;
+      }
+      return true;
+    },
     landingAt(x, z, from) {
       if (inRange(from.x, from.z) && (!inRange(x, z, 1) || waterDistance(x, z) < 1.08)) return null;
       return walker.landingAt(x, z);

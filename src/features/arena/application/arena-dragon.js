@@ -1,3 +1,4 @@
+import {createVehicleContact} from '../../people/application/vehicle-contact.js';
 import {projectileImpact} from '../../../world/village/application/projectile-impact.js';
 import {groundContact} from '../../../world/flora/application/vegetation-damage.js';
 import { clamp, smoothstep } from '../../../engine/core/scalars.js';
@@ -17,7 +18,8 @@ const vector = () => vec3();
 
 // The dragon is borrowed from the village. Its position in the driving
 // controller is never overwritten by the arena simulation.
-export function createArenaDragon({ scene, terrain, camera, walker, canvas, red, enabled, grass }) {
+export function createArenaDragon({ scene, terrain, camera, walker, canvas, red, people, enabled, grass }) {
+  const bodyContact=people && createVehicleContact(people);
   const fx = createRideProjectiles(scene), impacts=projectileImpact(scene);
   const segment=vector();
   const held = new Set(), touch = new Map(), look = new Map();
@@ -304,13 +306,19 @@ export function createArenaDragon({ scene, terrain, camera, walker, canvas, red,
     const length=segment.length();
     const wall=red.clearance(a,segment.multiplyScalar(1/length),length);
     const t=Math.min(wall<length-.002?wall/length:Infinity,groundContact(a,b,terrain.ground));
-    return impacts.trace(a,b,t);
+    const cover=impacts.trace(a,b,t);
+    const person=people?.trace({kind:'qi',origin:a,direction:segment,distance:length*(cover?.t??1)});
+    if(person && (!cover || person.distance<cover.t*length))
+      return {t:person.distance/length,person:person.id,direction:segment.clone()};
+    return cover;
   }
-  function impact(point,contact){
+  function impact(point,contact,radius){
     if(!enabled())return;
     token.audio?.('qi','impact');
-    impacts.hit(point,contact,grass?.(point.x,point.z));
     explosion.copy(point);
+    if(contact?.person)people.hit({kind:'qi',id:contact.person,point,direction:contact.direction});
+    else impacts.hit(point,contact,grass?.(point.x,point.z));
+    people?.blast('qi',explosion,radius);
     for(const enemy of red.people){
       if(!enemy.hp)continue;
       centre(chest,enemy);
@@ -321,8 +329,11 @@ export function createArenaDragon({ scene, terrain, camera, walker, canvas, red,
     }
   }
   function step(dt,time,canFire){
+    const body=token.group;
+    if(dt>0)bodyContact?.before(body.position,body.rotation.y,-body.rotation.x,body.rotation.z);
     move(dt);
     view(dt,time);
+    if(dt>0)bodyContact?.after('dragon',body.position,body.rotation.y,-body.rotation.x,body.rotation.z);
     mouth();
     cooldown=max(0,cooldown-dt);flash=max(0,flash-dt);
     fx.update(dt);

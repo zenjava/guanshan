@@ -8,7 +8,7 @@ import { createOutdoorSkills } from './outdoor-skills.js';
 const canCast=mode=>!!mode&&mode!=='arena'&&mode!=='fight';
 const mounted=new Set(['ride','dragon','dragon-hunt','range']);
 const separateClock=new Set(['lake','deep','ski','lookout','court','cave','raft','race','drift']);
-export function createBattleSkills({scene,camera,canvas,walker,terrain,wildlife,birds,
+export function createBattleSkills({scene,camera,canvas,walker,terrain,wildlife,birds,people,
   equipment,notice,session}){
   const {getMode,getStage,timers}=session;
   const picker=makeSkillPicker(restore,castBlade);
@@ -40,6 +40,7 @@ export function createBattleSkills({scene,camera,canvas,walker,terrain,wildlife,
     switchStage(mode);
     const stage=getStage(mode),provider=mounted.has(mode)?session.provider:undefined;
     outdoor??=createOutdoorSkills({scene:stage?.scene||scene,camera:stage?.camera||camera,walker,terrain,wildlife,birds,
+      people:stage?.people ?? (!stage?.scene || stage.scene===scene ? people : null),
       notice:announce});
     if(index)outdoor.blade(mode,provider,stage,index,timers);
     else outdoor.cast(mode,provider,stage);

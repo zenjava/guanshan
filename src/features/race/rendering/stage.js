@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {releaseScene} from '../../../engine/rendering/scene-state.js';
 import {point,R,STRAIGHT,WIDTH} from '../domain/meet.js';
+import {createVehicleContact} from '../../people/application/vehicle-contact.js';
 import {createMapPeople} from '../../people/application/village-people.js';
 import {stadium} from './stadium.js';
 import {makeRunners} from './runners.js';
@@ -28,12 +29,19 @@ export function createStage({environment,render,renderer},inspect,viewport){
         return new T.Vector3(x,1.1*(1-x/radius),z);
     },
   });
-  let viewKey='';
+  const bodyContact=createVehicleContact(people), hull={width:.39,length:1.06,nose:1.51,height:2.15};
+  let viewKey='', previousHeat, previousHeading;
   function paint(state){
     const {heat,rider,distance,phase,count}=state;
     const preview=phase==='lobby',h=heat.player;
     const p=preview?show:h.p;
+    const racing=!preview && count<=0;
+    if (racing && previousHeat===heat) bodyContact.before(pos,previousHeading);
     pos.set(p.x,p.y,p.z);direction.set(-p.nz,0,p.nx);
+    const heading=Math.atan2(direction.x,direction.z);
+    if (racing && previousHeat===heat) bodyContact.after('horse',pos,heading,0,0,hull);
+    previousHeat=racing?heat:null;
+    previousHeading=heading;
     const w=viewport.width,H=viewport.height;
     const portrait=w<=560||w<=690&&w<=H;
     const firstPerson=state.view&&!preview&&count<=0;
@@ -96,5 +104,5 @@ export function createStage({environment,render,renderer},inspect,viewport){
     people.dispose();
     releaseScene(scene);
   }
-  return {paint,dispose,metrics,get people(){return people.status},context:{scene,camera,origin:pos,lift:1.96,direction}};
+  return {paint,dispose,metrics,get people(){return people.status},context:{scene,camera,people,origin:pos,lift:1.96,direction}};
 }

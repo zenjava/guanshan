@@ -1,4 +1,5 @@
 import {vegetationDamage} from '../../../world/flora/application/vegetation-damage.js';
+import {createVehicleContact} from '../../people/application/vehicle-contact.js';
 import {bindKeyboard,watchFocus} from '../../../engine/platform/browser/input.js';
 import {createRideModel as motorcycle} from '../rendering/ride-motorcycle.js';
 import {createRideModel as horse} from '../rendering/ride-horse.js';
@@ -26,8 +27,9 @@ const makers={motorcycle,horse,dragon,tank,car,jet};
 export const rideIds=Object.keys(makers);
 const clamp=x=>Math.max(-1,Math.min(1,x));
 
-export function createRides({scene,camera,walker,terrain,canvas,air,notice,boost,onExit,audioWorld,wildlife,birds,arena,water}){
+export function createRides({scene,camera,walker,terrain,canvas,air,notice,boost,onExit,audioWorld,wildlife,birds,people,arena,water}){
   const plants=vegetationDamage(scene);
+  const bodyContact=people && createVehicleContact(people);
   const ground=rideGround(terrain,walker,plants,scene),cache=new Map();
   let previousTank;
   const keys=new Set(),touch=new Set();
@@ -52,7 +54,7 @@ export function createRides({scene,camera,walker,terrain,canvas,air,notice,boost
       stick(x,y){stickX=x;stickY=y},
     });
     hunt??=createRideHunt({wildlife,birds,terrain,camera,walker});
-    arms??=createArmament({scene,ground,camera,hunt,sound,lens,ui});
+    arms??=createArmament({scene,ground,camera,hunt,sound,lens,ui,people});
   }
   function model(id){
     if(!cache.has(id)){
@@ -373,7 +375,8 @@ export function createRides({scene,camera,walker,terrain,canvas,air,notice,boost
       current.wreck=wrecks.add(state);
       current.crashTime=0;
       blast??=createRideProjectiles(scene);
-      blast.burst(state.crash,state.velocity);
+      const radius=blast.burst(state.crash,state.velocity);
+      people?.blast('crash',state.crash,radius);
       sound.shot('ground','impact');
     }
     current.crashTime+=dt;
@@ -446,7 +449,9 @@ export function createRides({scene,camera,walker,terrain,canvas,air,notice,boost
         previousTank.copy(state.position);
       }
       const headingBefore=state.heading;
+      bodyContact?.before(state.position,state.heading,state.pitch,state.roll);
       advance(dt,input,Math.max(air?.uWet?.value||0,air?.uRain?.value||0));
+      bodyContact?.after(selected,state.position,state.heading,state.pitch,state.roll,spec);
       if(state.crash){updateCrash(dt,state,model,spec);return}
       if(tank&&state.grounded)plants.crush(previousTank,state.position,headingBefore,state.heading,spec);
       if(!stopping&&selected==='dragon'&&input.lift<0&&state.position.y<lake.y+1.92&&

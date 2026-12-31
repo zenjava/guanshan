@@ -3,7 +3,7 @@ import { vec3 } from '../../../engine/spatial/coordinates.js';
 import { sceneLayer } from '../../../engine/rendering/scene-queries.js';
 import {projectileLayers} from '../rendering/rides-projectile-batch.js';
 import {projectileRig} from '../rendering/rides-projectile-rig.js';
-import {createRideBlastPainter, rideBlastDuration} from '../rendering/rides-blast.js';
+import {createRideBlastPainter, rideBlastDuration, rideBlastRadius} from '../rendering/rides-blast.js';
 
 const {sin,cos,PI,min,max,abs,sqrt}=Math;
 const V = vec3;
@@ -224,7 +224,7 @@ function painter(parent){
   function impact(s){
     const age=s.age-s.duration,f=age/s.linger;
     if(s.kind!=='qi'){blast(s,age);return}
-    const size=s.scale*2.68;
+    const size=rideBlastRadius(s.kind,s.scale);
     const center=s.end;
     const spread=1-(1-f)**3,alpha=(1-f)**1.8;
     const core=1-smoothstep(f,.03,.39);
@@ -292,6 +292,7 @@ export function createRideProjectiles(scene){
     s.scale=2.2;s.spin=(++serial*2.399963)%TAU;
     basis(s,s.dir.copy(direction));
     add(s);
+    return rideBlastRadius('crash',s.scale);
   }
   function fire(kind,from,to,done,trackingPoint,chargePoint,rail,sweep){
     if(!valid(from)||!valid(to))return false;
@@ -303,7 +304,6 @@ export function createRideProjectiles(scene){
     s.jet=kind==='air'||kind==='ground';
     s.delay=kind==='qi'?.16:0;
     s.linger=kind==='qi' ? .66 : rideBlastDuration(kind);
-    s.groundImpact=kind==='ground'||kind==='tank';
     s.origin.copy(from);s.start.copy(from);s.end.copy(to);
     if(s.jet){
       if(valid(rail))s.release.copy(rail);
@@ -361,8 +361,9 @@ export function createRideProjectiles(scene){
       if(!s.hit&&s.age>=s.duration){
         const done=s.done;
         s.done=s.tracking=s.charge=s.sweep=null;
+        s.groundImpact=s.kind==='ground'||s.kind==='tank'||!!(contact&&!contact.plant&&!contact.person);
         s.hit=true;count--;
-        done?.(s.end.clone(),contact);
+        done?.(s.end.clone(),contact,rideBlastRadius(s.kind,s.scale));
         if(frameEpoch!==epoch)return;
       }
     }

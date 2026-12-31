@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {pass,shoulder} from './pass.js';
+import {createVehicleContact} from '../../people/application/vehicle-contact.js';
 import {createMapPeople} from '../../people/application/village-people.js';
 import {vehicle} from './cars.js';
 import {rearViews} from './rear-views.js';
@@ -92,7 +93,6 @@ export function stage({track,renderer,environment,render}){
   scene.add(shadow);
   shadow.geometry.name=shadow.name='黄旗尖·轮下接触阴影';
   const direction=new T.Vector3(),origin=new T.Vector3();
-  const skillStage={scene,camera,origin,direction,lift:1.5};
   const facing=new T.Vector3(), road={};
   let driver;
   const people=createMapPeople({scene,camera,id:'drift',perKind:1,
@@ -106,7 +106,9 @@ export function stage({track,renderer,environment,render}){
         return new T.Vector3(x,road.y+shoulder(road,Math.sign(side),d),z);
     },
   });
-  let car,model,angle=0;
+  const skillStage={scene,camera,people,origin,direction,lift:1.5};
+  const bodyContact=createVehicleContact(people);
+  let car,model,hull,previousRun,angle=0;
   const field=[];
   function grid(rivals){
     // Retain the four exteriors on a restart. They have no cockpit, mirror
@@ -136,6 +138,8 @@ export function stage({track,renderer,environment,render}){
     if(model!==spec){
       mirrors.reset();car?.dispose();
       model=spec;car=vehicle(model,scene);
+      hull={width:spec.width*.5,length:spec.length*.5,height:spec.height};
+      previousRun=null;
     }
     effects.reset();angle=0;
   }
@@ -149,7 +153,11 @@ export function stage({track,renderer,environment,render}){
     const p=r.pose,root=car.root;
     // Align the chassis to the grade before applying yaw. Local rotation
     // preserves the road's tangent plane under all four tyres during a slide.
+    const moving=!garage && previousRun===r && dt>0;
+    if (moving) bodyContact.before(root.position,root.rotation.y,-root.rotation.x,root.rotation.z);
     place(r,car,shadow,!garage&&first);
+    if (moving) bodyContact.after('car',root.position,root.rotation.y,-root.rotation.x,root.rotation.z,hull);
+    previousRun=garage?null:r;
     const {x,z}=root.position;
     let traffic=false;
     for(const item of field){
@@ -217,5 +225,5 @@ export function stage({track,renderer,environment,render}){
     people.dispose();
     scene.clear();
   }
-  return {draw,select,grid,dispose,skillStage,get people(){return people.status},get mirrors(){return mirrors.status()},reset(){effects.reset();mirrors.reset();angle=0},get chunks(){return route.chunks}};
+  return {draw,select,grid,dispose,skillStage,get people(){return people.status},get mirrors(){return mirrors.status()},reset(){effects.reset();mirrors.reset();angle=0;previousRun=null},get chunks(){return route.chunks}};
 }

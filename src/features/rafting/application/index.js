@@ -1,4 +1,5 @@
 import { vec3 } from '../../../engine/spatial/coordinates.js';
+import {createVehicleContact} from '../../people/application/vehicle-contact.js';
 import { sceneLayer } from '../../../engine/rendering/scene-queries.js';
 import {watchFocus} from '../../../engine/platform/browser/input.js';
 import {borrowProjection} from '../../../engine/rendering/scene-state.js';
@@ -17,7 +18,8 @@ const keys={KeyW:'power',ArrowUp:'power',KeyA:'left',ArrowLeft:'left',
 const round=x=>Math.round(x*1000)/1000;
 const setRoute=route=>history.replaceState(null,'',location.pathname+location.search+'#'+route);
 
-export function createRaft({scene,canvas,camera,air,audio,surface}){
+export function createRaft({scene,canvas,camera,air,audio,people,surface}){
+  const contact=people && createVehicleContact(people);
   let releaseSurface,stopFocus;
   const controls={},sources=new Map(),velocity=vec3(),shadow=vec3();
   let root,hud,boat,follow,flags,foam,run,restore,saved,profile,mode='',snap=false;
@@ -116,7 +118,9 @@ export function createRaft({scene,canvas,camera,air,audio,surface}){
     const paused=mode==='paused',step=paused?0:dt;
     advance(step);
     const {r}=run,waiting=mode==='ready'||mode==='done';
+    contact?.before(boat.group.position,boat.group.rotation.y);
     boat.pose(r,t,waiting);follow(r,step,snap,waiting);
+    if(!waiting&&!paused&&step>0)contact?.after('raft',boat.group.position,boat.group.rotation.y);
     const p=boat.group.position,lake=!paused&&r.x>mouth.x+1;
     // changeSky skips its own water tick in this mode. A single wake grid
     // is shared by the lake activities and the final glide of this boat.

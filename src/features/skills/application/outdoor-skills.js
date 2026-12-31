@@ -15,7 +15,7 @@ function sound(skill, name) {
 
 // Animals have one authoritative alive/down transition, not a second copy of
 // their health. Only the hunting systems may create a carcass or credit food.
-export function createOutdoorSkills({ scene, camera, walker, wildlife, birds, terrain, notice }) {
+export function createOutdoorSkills({ scene, camera, walker, wildlife, birds, people, terrain, notice }) {
   const art = outdoorEffects(scene, camera);
   const active = [], direction = vec3(), offset = vec3();
   let mode = '', hunt, blades, bladeStage, last = null, casts = 0, hits = 0, lastHit = '', shield = 0, shieldTime = 0;
@@ -99,21 +99,24 @@ export function createOutdoorSkills({ scene, camera, walker, wildlife, birds, te
     return {name:'自由演练',practice:true,point};
   }
 
-  function prey(visit) {
+  function candidates(visit, includePrey) {
     const list = [];
     function add(id, name, point, bird) { list.push({ id, name, point, bird, visit }); }
-    for (const a of wildlife.animals) {
-      if (a.huntable && a.alive && a.root.visible) add(a.id, a.name, a.point, false);
+    if (includePrey) {
+      for (const a of wildlife.animals) {
+        if (a.huntable && a.alive && a.root.visible) add(a.id, a.name, a.point, false);
+      }
+      birds.forEachPrey(add);
     }
-    birds.forEachPrey(add);
+    people?.forEachMasked(({id,name,point}) => list.push({id,name,point,masked:true}));
     return list;
   }
-  function chain(first) {
-    const list = [first], candidates = prey(first.visit);
+  function chain(first, includePrey) {
+    const list = [first], nearby = candidates(first.visit,includePrey);
     while (list.length < 3) {
       const previous = list[list.length-1].point;
       let best = 9.5, next = null;
-      for (const p of candidates) {
+      for (const p of nearby) {
         if (list.some(a => a.id === p.id)) continue;
         const d = direction.subVectors(p.point, previous).length();
         if (d >= best || d < .001 || reach(previous, direction.normalize(), d) < d - .03) continue;
@@ -143,6 +146,14 @@ export function createOutdoorSkills({ scene, camera, walker, wildlife, birds, te
     const origin = source(kind, provider, !!skill.shield, stage);
     if (!valid(origin)) return false;
     let target = skill.shield ? { name:'护身', point:origin } : !stage && pick(kind, provider, origin);
+    if (skill.damage && people) {
+      const dir = provider ? vec3(0,.2,.5).unproject(camera).sub(camera.position).normalize() : camera.getWorldDirection(direction);
+      const range = stage?.range ?? (kind === 'dragon' ? 30 : 126);
+      const aimed = people.trace({kind:'spell',origin:camera.position,direction:dir,distance:range+camera.position.distanceTo(origin)});
+      if (aimed && origin.distanceTo(aimed.point)<=range && people.exposed(origin,aimed.point) && people.exposed(camera.position,aimed.point)) {
+        target = { ...aimed, masked:true, visit:hunt?.visit };
+      }
+    }
     if (!valid(target?.point)) target=practice(origin,stage);
     // Free practice never generates a synthetic victim. A seated visitor
     // can cast in a new world without touching the village hunting state.
@@ -172,9 +183,9 @@ export function createOutdoorSkills({ scene, camera, walker, wildlife, birds, te
       if(valid(anchor)&&(stage?.follow??(kind!=='hunt'))){
         shot.anchor=anchor;shot.startAnchor=anchor.clone();
       }
-    } else if (hunting(kind)) {
+    } else if (hunting(kind) || target.masked) {
       shot.foot = Math.min(.78, Math.max(0, initial.y - terrain.ground(initial.x, initial.z) - .04));
-      if (skill.id === 'lei') shot.links = chain(target);
+      if (skill.id === 'lei') shot.links = chain(target,hunting(kind));
       if (pulses[0].linear && !skill.splash) {
         const d = direction.subVectors(initial, origin).length();
         direction.normalize();
@@ -216,7 +227,10 @@ export function createOutdoorSkills({ scene, camera, walker, wildlife, birds, te
     blades??=createSwordArts({scene,camera});
     const cue=name=>duelCue.emit({name,index});
     cue('art');
-    return blades.cast(index,origin,forward,target,()=>cue('land'),valid(anchor)?anchor:null);
+    return blades.cast(index,origin,forward,target,(start,centre)=>{
+      cue('land');
+      people?.blade(index,start,forward,centre);
+    },valid(anchor)?anchor:null);
   }
   function inside(shot, pulse, point) {
     const { centre, origin } = shot;
@@ -251,34 +265,34 @@ export function createOutdoorSkills({ scene, camera, walker, wildlife, birds, te
   function impact(shot, pulse) {
     const { target, centre, origin, links } = shot;
     if (!pulse.index || shot.skill.innate) sound(shot.skill, 'land');
-    if (target.practice) {
-      art.impact(shot, centre, 1.36);
-      return;
-    }
-    if (mode === 'range') {
+    if (target.practice) art.impact(shot, centre, 1.36);
+    if (mode === 'range' && target.hit) {
       // A training prop is a single life. The provider validates its original
       // generation and owns the reset. Later pulses must not hit its respawn.
       if (!pulse.index && target.hit(centre.clone())) landed(shot, pulse, target.name, centre);
-    } else {
-      let previous = origin;
-      for (const candidate of links || prey(target.visit)) {
-        const at = candidate.point;
-        if (links) {
-          if (previous !== origin && previous.distanceToSquared(at) > 9.5 ** 2) break;
-        } else if (!inside(shot, pulse, at)) continue;
-        const point = at.clone();
-        const result = hunt.hit(candidate, previous, point);
-        if (!result.hit) {
-          if (links) break;
-          continue;
-        }
-        landed(shot, pulse, candidate.name, point);
-        if (links) previous = point;
-      }
     }
-    if (shot.next === shot.pulses.length && mode !== 'dragon') {
-      const result = !shot.hits ? '未命中' : shot.hits === 1 ? '命中' + shot.lastHit : '命中 ' + shot.hits + ' 只猎物';
-      notice(shot.skill.name + ' · ' + result + (shot.hits && hunting(mode) ? ' · 靠近后拾取' : ''));
+    const shift = shot.anchor && vec3().subVectors(shot.anchor,shot.startAnchor);
+    let previous = shift ? origin.clone().add(shift) : origin;
+    for (const candidate of links || candidates(target.visit,!target.practice && hunting(mode))) {
+      const at = candidate.point;
+      const local = shift ? at.clone().sub(shift) : at;
+      if (links) {
+        if (previous !== origin && previous.distanceToSquared(at) > 9.5 ** 2) break;
+      } else if (!inside(shot, pulse, local)) continue;
+      const result = candidate.masked
+        ? people.exposed(previous,at) && people.hit({kind:'spell',id:candidate.id,point:at,direction:direction.subVectors(at,previous)})
+        : hunt.hit(candidate, previous, at.clone());
+      if (!result?.hit) {
+        if (links) break;
+        continue;
+      }
+      landed(shot, pulse, candidate.name, local);
+      if (!candidate.masked && hunting(mode)) shot.loot = true;
+      if (links) previous = at;
+    }
+    if (shot.next === shot.pulses.length && (!target.practice || shot.hits) && (mode !== 'dragon' || shot.hits)) {
+      const result = !shot.hits ? '未命中' : shot.hits === 1 ? '命中' + shot.lastHit : '命中 ' + shot.hits + ' 个目标';
+      notice(shot.skill.name + ' · ' + result + (shot.loot ? ' · 靠近后拾取' : ''));
     }
   }
 

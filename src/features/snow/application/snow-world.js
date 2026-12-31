@@ -397,7 +397,7 @@ export function createSnowWorld({canvas,renderer,render,environment,audio,notice
      get skillContext(){return run.panel?'':run.lookout?'lookout':'ski'},
      get skillStage(){
        // The rig shares the interpolated render pose, including lift seats.
-       return {scene,camera,origin:run.lookout?null:rig.group.position,lift:1.23,range:15,floorAt:route.height,
+       return {scene,camera,people,origin:run.lookout?null:rig.group.position,lift:1.23,range:15,floorAt:route.height,
          follow:true,freePitch:true,wake:()=>{dirty=true}};
      },
      navigate(target){

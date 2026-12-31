@@ -11,7 +11,7 @@ const {sin,cos,atan2,hypot}=Math;
 
 // Each session owns its targets and in-flight effects. No shot can finish
 // in a different activity, and training targets never enter the village AI.
-export function createArmament({scene,ground,camera,hunt,sound,lens,ui}){
+export function createArmament({scene,ground,camera,hunt,sound,lens,ui,people}){
   const primary=practiceRange(scene,ground),plates=practiceRange(scene,ground,true),fx=createRideProjectiles(scene);
   const impacts=projectileImpact(scene);
   let range=primary;
@@ -82,7 +82,10 @@ export function createArmament({scene,ground,camera,hunt,sound,lens,ui}){
     return aim.copy(camera.position).addScaledVector(direction,distance);
   }
   function endPoint(from){
-    freeAim(kind==='tank'?128:kind==='qi'?160:420);
+    const range=kind==='tank'?128:kind==='qi'?160:420;
+    freeAim(range);
+    const sight=people?.trace({kind,origin:camera.position,direction,distance:range});
+    if(sight)aim.copy(sight.point);
     direction.subVectors(aim,from).normalize();
     const distance=from.distanceTo(aim);
     for(let d=1;d<distance;d+=1.25){
@@ -128,21 +131,35 @@ export function createArmament({scene,ground,camera,hunt,sound,lens,ui}){
     const to=target?target.point:endPoint(from);
     const follow=prey?prey.trackingPoint:target?.point;
     function sweep(a,b){
-      return impacts.trace(a,b,groundContact(a,b,ground.shotHeight));
+      const cover=impacts.trace(a,b,groundContact(a,b,ground.shotHeight));
+      const length=direction.subVectors(b,a).length();
+      const person=people?.trace({kind:round,origin:a,direction:direction.normalize(),distance:length*(cover?.t??1)});
+      if(person && (!cover || person.distance < cover.t*length))
+        return {t:person.distance/length,person:person.id,direction:direction.clone()};
+      if(cover)cover.direction=direction.clone();
+      return cover;
     }
-    if(!fx.fire(round,from,to,(impact,contact)=>{
+    if(!fx.fire(round,from,to,(impact,contact,radius)=>{
       sound.shot(round,'impact');
       if(jet&&target)target.pending=false;
-      if(contact||!target||round==='ground')impacts.hit(impact,contact);
+      const direct=contact?.person && people.hit({kind:round,id:contact.person,point:impact,direction:contact.direction});
+      // Start the blast on the approaching side of the contact face.
+      const centre=contact ? impact.clone().addScaledVector(contact.direction,-.04) : impact;
+      const nearby=people?.blast(round,centre,radius)??0;
+      if(direct || nearby){
+        hits++;
+        ui.hint('击中蒙面黑衣人 · '+(Number(!!direct)+nearby)+' 人倒地',1.35);
+      }
+      if(!contact?.person && (contact||!target||round==='ground'))impacts.hit(impact,contact);
       if(contact||!target)return;
       if(prey){
         const result=hunt.hit(prey,from,impact);
         mark=null;nextScan=0;
         if(!result.hit)return;
-        hits++;
+        if(!nearby)hits++;
         ui.hint('命中'+prey.name+' · 靠近后按 F 拾取',1.8);
       }else if(targets.hit(target,version,impact)){
-        hits++;
+        if(!nearby)hits++;
         if(pinned===target)pinned=null;
         ui.hint(target.name+' · 命中',1.15);
       }

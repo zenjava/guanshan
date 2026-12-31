@@ -8,6 +8,7 @@ import {skyHud} from '../ui/sky-hud.js';
 import {skyCity} from './sky-city.js';
 import {skyPilot} from './sky-pilot.js';
 import {createVisitor} from '../../player/rendering/walker-visitor.js';
+import {createVehicleContact} from '../../people/application/vehicle-contact.js';
 import {CLOUD_LINE} from '../domain/sky-boundaries.js';
 
 const {PI,hypot,sin,cos,atan2,min,max,abs}=Math;
@@ -23,7 +24,8 @@ function progress(t){
   if(t<=approach-ramp)return (t-.5*ramp)/(approach-ramp);
   return 1-rise(max(0,(approach-t)/ramp))/(approach-ramp);
 }
-export function createSkyJourney({canvas,camera,renderer,scene,render,flight,rides,walker,terrain,gear,drawLow,onFinish}){
+export function createSkyJourney({canvas,camera,renderer,scene,render,flight,rides,walker,terrain,people,gear,drawLow,onFinish}){
+  const contact=people && createVehicleContact(people);
   let releaseSurface;
   const startAt=V(),originEye=V(),originQuat=unitRotation(),local=V(),world=V(),aim=V(),wind=V(1.9,0,.57);
   const held=new Set(),touch=new Set(),taps=new Set(),contacts=new Map();
@@ -356,6 +358,8 @@ export function createSkyJourney({canvas,camera,renderer,scene,render,flight,rid
     return peak-13*smoothstep(s,end,span);
   }
   function travel(t,dt){
+    const inVillage=mount.parent===scene;
+    if(inVillage)contact?.before(world,mount.rotation.y,-mount.rotation.x,mount.rotation.z);
     const up=leg==='ascent',free=leg==='hover',s=seconds;
     let angle=0,finish=0,swing=0,speed=0,bank=0,slope=0;
     const end=span-duration+approach;
@@ -408,6 +412,7 @@ export function createSkyJourney({canvas,camera,renderer,scene,render,flight,rid
     local.copy(world);
     if(high)local.y-=SKY_HEIGHT;
     const source=high?sky.scene:scene;
+    if(inVillage&&!high)contact?.after(dragon?'dragon':walker.unaidedFlight?'flyer':'sword',world,angle,slope,bank);
     if(mount.parent!==source)source.add(mount);
     mount.position.copy(local);mount.rotation.set(-slope,angle,bank,'YXZ');
     walker.position.copy(world);
@@ -491,7 +496,7 @@ export function createSkyJourney({canvas,camera,renderer,scene,render,flight,rid
       return active()&&mount?.parent?(mount.parent===scene?'ascent':'highflight'):'';
     },
     get skillStage(){
-      if(leg==='city')return {scene:sky.scene,camera,
+      if(leg==='city')return {scene:sky.scene,camera,people:city.people,
         origin:city.phase==='walk'?city.position:null,lift:1.15,range:13,castPalm:city.castPalm};
       return {scene:mount.parent,camera,origin:local,lift:dragon?2.16:1.15,range:17,follow:true,freePitch:true,
         castPalm:mount.parent===scene?walker.castPalm:cloudHero?.castPalm};

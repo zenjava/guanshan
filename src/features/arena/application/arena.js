@@ -27,10 +27,10 @@ const staffDelay = 14;
 const staffLeapSpeed = 12.8;
 const sound = (name, info) =>
   duelCue.emit({ name, ...info });
-export function createArena({ scene, terrain, camera, walker, enterWalk, rememberView, flight, notice, canvas, pauseWorld,borrowMount }) {
+export function createArena({ scene, terrain, camera, walker, enterWalk, rememberView, flight, villagePeople, notice, canvas, pauseWorld,borrowMount }) {
   const { x: X, z: Z } = arenaSite;
   const people = createMapPeople({
-    scene, camera, id:'arena', perKind:2,
+    scene, camera, id:'arena', perKind:2, playerPosition:()=>walker.position,
     landingAt(x,z) {
       if (atField(x,z,-1) && !inCover(x,z,0.65) && (!arenaSite.whole || !terrain.isBlocked(x,z) && !isBrook(x,z)))
         return V(x,terrain.ground(x,z),z);
@@ -289,7 +289,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
       gear.cancel();
       gear.equip('none');
       dragon ??= createArenaDragon({
-        scene, camera, canvas, walker, terrain, red, grass:surrounding.hasGrass,
+        scene, camera, canvas, walker, terrain, red, people, grass:surrounding.hasGrass,
         enabled: () => active && !!mounted && !mode && !isHidden(),
       });
       mounted = dragon;
@@ -433,6 +433,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     (arts??=createSwordArts({scene,camera})).cast(index,base,sight,centre,()=>{
       if(!active||mode||!mounted)return;
       sound('land',{index});
+      people.blade(index,base,sight,centre);
       for(const a of red.people){
         if(!a.hp||!visible(a))continue;
         if(index===1){
@@ -457,23 +458,27 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     dir.set(sin(yaw), 0, cos(yaw));
     const reach = [3.65, 39, 32][j];
     const options = [];
-    const inspect = (a) => {
-      const dx = a.p.x - origin.x,
-        dz = a.p.z - origin.z,
+    const residents = active ? people : villagePeople;
+    const inspect = (position, exposed, opponent) => {
+      const dx = position.x - origin.x,
+        dz = position.z - origin.z,
         d = hypot(dx, dz);
-      if (!a.hp || d > reach) return;
+      if (d > reach) return;
       const dot = (dx * dir.x + dz * dir.z) / max(0.01, d);
       if (dot < (index === 1 ? 0.025 : 0.62)) return;
-      if (index !== 3 && !red.exposed(a)) return;
-      options.push({ a, d, rank: d * 0.5 + (1 - dot) * 32 });
+      if ((index !== 3 || !opponent) && !exposed()) return;
+      options.push({ opponent, position, rank: d * 0.5 + (1 - dot) * 32 });
     };
-    if (active) for (const a of red.people) inspect(a);
+    if (active) for (const a of red.people) if (a.hp) inspect(a.p,() => red.exposed(a),a);
+    const source=origin.clone();
+    source.y+=.93;
+    residents?.forEachMasked(({position,point}) => inspect(position,() => residents.exposed(source,point)));
     options.sort((a, b) => a.rank - b.rank);
-    const first = options[0]?.a;
+    const first = options[0]?.opponent;
     const target =
-      first?.p.clone() || origin.clone().addScaledVector(dir, index === 1 ? 3.5 : index === 2 ? 17 : 12);
-    target.y = terrain.ground(target.x, target.z);
-    if (first) dir.subVectors(target, origin).setY(0).normalize();
+      options[0]?.position.clone() || origin.clone().addScaledVector(dir, index === 1 ? 3.5 : index === 2 ? 17 : 12);
+    if (first || !options.length) target.y = terrain.ground(target.x, target.z);
+    if (options.length) dir.subVectors(target, origin).setY(0).normalize();
     if (index === 1) target.copy(origin).addScaledVector(dir, 3.6);
     walker.faceView(atan2(dir.x, dir.z), walker.viewPitch);
     const start = origin.clone(),
@@ -484,7 +489,9 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     sound('art', { index });
     power.cast(index, origin, dir, target, () => {
       sound('land', { index });
-      if (!active || mode) return;
+      if (mode || residents !== (active ? people : villagePeople)) return;
+      residents?.blade(index,start,facing,centre);
+      if (!active) return;
       if (index === 1) {
         for (const a of red.people) {
           offset.subVectors(a.p, start);
@@ -506,7 +513,6 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
   function trace(query) {
     if (!active || mode) return null;
     const rival=red.trace(query);
-    if (query.kind!=='sniper') return rival;
     const distance=red.clearance(query.origin,query.direction,rival?.distance ?? query.distance);
     return people.trace({...query,distance}) || rival;
   }
@@ -532,6 +538,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
       if (distance > .01 && red.clearance(start, ray.multiplyScalar(1/distance), distance) < distance - .055) continue;
       hits.push({ ...red.hurt(a, pulse.damage), point:chest.clone() });
     }
+    hits.push(...people.strikeForm(cast,pulse));
     return hits;
   }
   function castStaff(finish) {
@@ -583,6 +590,10 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
       for (const a of red.people) {
         if (a.hp) hits.push({ ...red.hurt(a, 160), point:a.p.clone() });
       }
+      people.forEachMasked(({id,point}) => {
+        const result=people.hit({kind:'staff',id,point,direction:look.subVectors(point,walker.position)});
+        if(result)hits.push(result);
+      });
       staff.hits = hits.length;
       const { finish, age } = staff;
       staff.finish = null;

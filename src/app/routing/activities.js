@@ -8,10 +8,10 @@ import {createRaft, isRaftRoute} from '../../features/rafting/application/index.
 
 import {venues, waterways} from './activity-adapters.js';
 
-export function createActivities({canvas, renderer, render, scene, camera, audio, air, surface}, village) {
+export function createActivities({canvas, renderer, render, scene, camera, audio, air, people, surface}, village) {
   const {notice, rides} = village;
   const venue = {canvas, renderer, render, environment:scene.environment, audio, notice};
-  const river = {scene, canvas, camera, render, audio, air, surface};
+  const river = {scene, canvas, camera, render, audio, air, people, surface};
   const items = [
     ...venues({
       snow:createSnowWorld(venue), drift:createDrift(venue), race:createRaceWorld(venue), snowTarget,

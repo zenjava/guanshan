@@ -288,7 +288,7 @@ export function createEquipment({
     const point = render.pick(.5,.5);
     const distance = point ? origin.distanceTo(point) : Infinity;
     const query = { kind, origin, direction, point, distance, reach };
-    const result = (duel?.active ? duel.strike(query) : wildlife.strike(query)) || { hit: false };
+    const result = (duel?.active ? duel.strike(query) : wildlife.strike(query,people)) || { hit: false };
     settle({kind,id,origin,position:result.point || point,distance:0,elapsed},result);
   }
   function huntArea(cast, pulse) {
@@ -315,6 +315,7 @@ export function createEquipment({
       if (animal.huntable && animal.alive && animal.root.visible) strike(wildlife, animal.id, animal.point);
     }
     birds?.forEachPrey((id, name, point) => strike(birds, id, point));
+    if (people) hits.push(...people.strikeForm(cast,pulse));
     return hits;
   }
   function finishForm(cast, elapsed, strikes = [...cast.hits.values()]) {

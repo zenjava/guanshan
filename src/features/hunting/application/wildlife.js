@@ -603,7 +603,7 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
     return { id, name, hit: true, protected: false, point: point.clone(), score: ++score };
   }
   // 旧的即时调用仍用于近战与页面调试。只在屏幕深度样本上补偿量化误差。
-  function strike(ray) {
+  function strike(ray, people) {
     const { origin, point, distance = Infinity } = ray;
     let cast = ray;
     if (origin && point) {
@@ -611,7 +611,9 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
       cast = { ...ray, point: null, distance: wall + 0.004 + min(0.035, 0.000012 * wall * wall) };
     }
     const target = trace(cast);
+    const person = people?.trace(cast);
     alarm(ray);
+    if (person && (!target || person.distance < target.distance)) return people.hit({ ...ray, ...person });
     return target ? hit({ ...ray, ...target }) : { hit: false, score };
   }
   const bearing={angle:0,metres:0},forward=V();

@@ -1,5 +1,6 @@
 import { clamp, lerp, smoothstep } from '../../../engine/core/scalars.js';
 import { vec3 } from '../../../engine/spatial/coordinates.js';
+import {createVehicleContact} from '../../people/application/vehicle-contact.js';
 import {flightInput} from '../input/flight-input.js';
 import {flightPanel} from '../ui/flight-panel.js';
 import {forge} from '../rendering/jian.js';
@@ -41,8 +42,9 @@ function heightMap(terrain){
   return top;
  };
 }
-export function swordFlight({scene,walker,camera,terrain,notice,canvas,flightKey,movementTip,keyHint,onAscend,onLand}){
+export function swordFlight({scene,walker,camera,terrain,people,notice,canvas,flightKey,movementTip,keyHint,onAscend,onLand}){
  const pos=V(),vel=V(),camAnchor=V(),camDir=V(),localWind={};
+ const contact=people && createVehicleContact(people);
  const motor=propulsion(),forceInput={},reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
  let residual=0,simTime=0,dash=0,cameraLag=0,lookYaw=0,lookPitch=.28,rangeRate=0;
  const landingSurface=(x,z)=>{
@@ -298,10 +300,15 @@ export function swordFlight({scene,walker,camera,terrain,notice,canvas,flightKey
      automatic?100*automatic.elapsed/automatic.route.duration:Math.min(100,hypot(horizontal,vel.y)/flightSpec.boost*100),dash>.5);
  }
  function update(dt,t){
-   if(automatic&&navigate(dt,t))return;
+   contact?.before(pos,heading,attitude,bank);
+   if(automatic&&navigate(dt,t)){
+     contact?.after(walker.unaidedFlight?'flyer':'sword',pos,heading,attitude,bank);
+     return;
+   }
    residual+=dt;
    const h=1/120;
    while(active&&residual+1e-9>=h){residual-=h;simTime+=h;integrate(h,simTime);}
+   contact?.after(walker.unaidedFlight?'flyer':'sword',pos,heading,attitude,bank);
    if(active)visual(dt,t);
  }
  function toggle(){if(active)touchDown();else start()}

@@ -448,7 +448,7 @@ export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear,p
     warm,stand,done,update,action,hotkey,drag,magnify,clearSkillInput,
     staffTrigger(source,down,cancelled){return weapons.staffTrigger(source,down,cancelled||!interactive())},
     cancelStaffInput:weapons.cancelStaffInput,
-    castPalm:hero.castPalm,
+    castPalm:hero.castPalm, people,
     backdrop(dt,t,near){palace.update(dt,t);if(near)for(const m of masters.values())m.update(dt,t,m.body,camera.position.distanceToSquared(m.group.position))},
     get interactive(){return interactive()},
     get skillContext(){

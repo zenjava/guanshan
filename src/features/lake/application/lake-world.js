@@ -1,5 +1,6 @@
 import { clamp, smoothstep } from '../../../engine/core/scalars.js';
 import { vec3 } from '../../../engine/spatial/coordinates.js';
+import {createVehicleContact} from '../../people/application/vehicle-contact.js';
 import {bindPointers,focusCanvas,watchPageExit} from '../../../engine/platform/browser/input.js';
 import {borrowProjection} from '../../../engine/rendering/scene-state.js';
 import {claimSurface} from '../../../engine/presentation/scene-surface.js';
@@ -22,7 +23,8 @@ const V = vec3;
 export const isLakeRoute=id=>id===kingRoute||id===palaceRoute||Object.hasOwn(lakeModes,id);
 const focusYaw=atan2(lake.x-pier.x,lake.z-pier.z);
 
-export function lakeWorld({scene,canvas,camera,render,audio,surface}){
+export function lakeWorld({scene,canvas,camera,render,audio,people,surface}){
+  const contact=people && createVehicleContact(people);
   let releaseSurface;
   let ui,actors,schools,book,deep,angler,restore,mode='',under=false,clock=0,automatic=false,edge=false,ready=0;
   let depth=0,heading=focusYaw,yaw=focusYaw,pitch=.27,range=1,side=0,forward=0,lastAngle=0,rising=false;
@@ -379,7 +381,9 @@ export function lakeWorld({scene,canvas,camera,render,audio,surface}){
     clock+=dt;
     if(mode==='fishing')angler.step(dt);
     const n=observation||audience?0:Math.ceil(dt*60);
+    if(isMachine())contact?.before(p,heading);
     for(let i=0;i<n;i++)travel(dt/n);
+    if(isMachine() && depth<2)contact?.after(mode==='dragon-dive'?'dragon':'submarine',p,heading);
     if(rising&&depth===0&&mode==='dragon-dive'&&!ui.visible){
       const position=p.clone();position.y=lake.y+4.6;
       return leave({position,heading,yaw,pitch:max(.14,pitch),zoom:range});

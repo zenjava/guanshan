@@ -121,6 +121,7 @@ export function skyWeapons({scene,camera,gear,player,opponent,combat,palace,grip
     effect('art',index);say(skillNames[j],.65);
     (arts??=createSwordArts({scene,camera})).cast(index,origin,direction,target,()=>{
       effect('land',index);
+      people.blade(index,origin,direction,target);
       if(!fighting||combat.status.phase!=='fight')return;
       const d=delta.subVectors(foe,origin);
       const lands=index===1?d.length()<4.05&&d.dot(direction)>-.15:foe.distanceTo(target)<(index===2?2.45:3.85);
@@ -217,6 +218,7 @@ export function skyWeapons({scene,camera,gear,player,opponent,combat,palace,grip
     trail.update(dt,gear.model,form,formPhase);
     advanceFormSkill(formCast,formPhase,pulse=>{
       areas.show(formCast,pulse,gear.model);
+      if (people.strikeForm(formCast,pulse).length) say('击中蒙面黑衣人 · 已倒地');
       duelCue.emit({name:'weapon-impact',form:form.id,formSound:form.skill.sound});
       if(!fighting||combat.status.phase!=='fight')return;
       if(pulse.zones.some(zone=>formZoneContains(formCast,zone,foe))){
