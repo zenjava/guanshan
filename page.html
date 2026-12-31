@@ -298,7 +298,7 @@
       #stargaze-mode{font:inherit;font-size:14px;color:#ddf0ff;background:transparent;border:0;border-left:1px solid #fff2cc40;cursor:pointer;pointer-events:auto;padding:3px 6px}
       #firework-mode option,#stargaze-mode option{background:#112729;color:#fff3dc}
       main.night-show :is(#side,#auto,.tip,nav,#compare,#info),
-      main.night-show #tour-ui:not(:has(#tour-open[aria-expanded=true])){display:none!important}
+      main.night-show #tour-here{display:none!important}
       main.night-show #star-buttons{bottom:max(4vh,env(safe-area-inset-bottom),16px)}
       @media(max-width:600px){
         #star-buttons{gap:1px;width:max-content;max-width:96vw}
@@ -966,12 +966,60 @@
       .night-show #audio{position:static}
       #tour-ui{--tour-top:clamp(118px,17.2vh,180px);position:absolute;top:var(--tour-top);left:var(--gap);width:max-content;pointer-events:none;z-index:8}
       #tour-ui button,#tour-ui a,#tour-ui aside,#tour-here{pointer-events:auto}
-      #tour-open{gap:7px;border-radius:26px;padding:9px 15px;background:#12241ed1;font-size:13px;letter-spacing:.08em}
-      #atlas-open,#atlas-near{gap:6px;border-radius:25px;font-size:13px;padding:9px 14px;align-items:center;color:#fff3ce;background:#132e28df}
+      #scene-open,#atlas-near{gap:7px;border-radius:26px;padding:9px 15px;background:#12241ed1;font-size:13px;letter-spacing:.04em}
+      #scene-open svg{width:17px;height:17px;color:#edd198}
+      #scene-open:hover{background:#376356}
+      #scene-open:focus-visible,#scene-menu :is(a,button):focus-visible{outline:2px solid #f5d093;outline-offset:2px}
       #atlas-near{color:#19332c;background:#ecdfb8}
-      #atlas-open svg{width:17px;height:17px;color:#e9c475}
-      #atlas-open:hover{background:#376356}
-      #tour-ui:has(#tour-open[aria-expanded=true]) :is(#atlas-open,#atlas-near){display:none}
+      .tour-row{display:flex;gap:6px;flex-wrap:wrap;max-width:calc(100vw - 2 * var(--gap))}
+      #tour-ui:has(#tour-guide:not([hidden])) #atlas-near{display:none}
+      #scene-menu{
+        box-sizing:border-box;width:min(740px,calc(100vw - 28px));max-height:min(84dvh,760px);
+        padding:0;color:#fbefda;background:#132822;border:1px solid #78908768;
+        border-radius:20px;box-shadow:0 22px 80px #061612a6;line-height:1.45;overflow:auto;color-scheme:dark
+      }
+      #scene-menu::backdrop{background:#09181399;backdrop-filter:blur(5px)}
+      #scene-menu .scene-header{
+        position:sticky;top:0;z-index:1;display:grid;grid-template-columns:1fr auto;align-items:center;
+        gap:12px;padding:17px 22px 12px;background:#132822;border-bottom:1px solid #b1c3b22b
+      }
+      #scene-menu h2{font:600 22px/1.25 system-ui,sans-serif;margin:0;letter-spacing:.05em}
+      #scene-menu h3{font:600 13px/1.4 system-ui,sans-serif;color:#dfc48b;margin:0 0 8px;letter-spacing:.08em}
+      #scene-menu section+section{margin-top:18px}
+      #scene-menu button,#scene-menu a{min-width:0;max-width:100%;font:inherit}
+      #scene-close{display:grid;place-items:center;width:36px;height:36px;background:#ffffff0d;border-radius:50%;color:#fbefda}
+      #scene-close svg{width:18px;height:18px}
+      .scene-tabs{display:flex;gap:8px;grid-column:1/-1}
+      .scene-tabs button,#shortcut-reset{padding:6px 13px;min-height:34px;background:#ffffff0d;color:#fbefda}
+      .scene-tabs button[aria-pressed=true]{background:#f1d69f;color:#26382c}
+      #scene-list,#shortcut-list{padding:16px 22px 21px}
+      .scene-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+      #scene-menu .scene-card{
+        display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;gap:3px 6px;
+        min-height:56px;padding:8px 10px;white-space:normal;text-align:left;text-decoration:none;color:#fbefda;
+        background:#ffffff09;border:1px solid #e7f0e21a;border-radius:11px
+      }
+      #scene-menu .scene-card:hover,#scene-close:hover,#shortcut-reset:hover,.shortcut-row button:hover{background:#ffffff18}
+      .scene-card strong{font-size:14px}
+      .scene-card small{grid-column:1/-1;color:#b9c8be;font-size:11px}
+      .scene-card .scene-save{grid-column:1/-1;color:#f1d69f;font-size:11px}
+      .scene-key{align-self:center;font-size:11px;color:#f5d093;white-space:nowrap}
+      .shortcut-toolbar{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:14px}
+      .shortcut-toolbar p{margin:0;color:#b9c8be;font-size:12px}
+      #shortcut-reset{flex:none}
+      #shortcut-status{grid-column:1/-1;min-height:18px;color:#ffda9b;margin:0;font-size:12px}
+      .shortcut-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:7px;min-height:40px;border-bottom:1px solid #e7f0e217;font-size:13px}
+      .shortcut-row button{padding:4px 10px;min-height:31px;background:#ffffff0d;color:#fbefda}
+      #scene-menu .shortcut-record{min-width:96px;justify-content:center}
+      .shortcut-row button[aria-pressed=true]{background:#f1d69f;color:#26382c}
+      .shortcut-row .shortcut-clear{color:#c7d3cb}
+      @media(max-width:660px){.scene-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+      @media(max-width:520px){
+       #scene-menu .scene-header{padding:12px 13px 9px;gap:7px}
+       #scene-list,#shortcut-list{padding:12px 13px 15px}
+       .scene-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+       #scene-open,#atlas-near{padding:7px 10px;font-size:12px}
+      }
       #tour-actions:has(#tour-special:not([hidden])) button{padding-inline:7px;letter-spacing:0}
       #tour-here #tour-actions:has(#tour-stone:not([hidden])){flex-wrap:wrap;gap:4px}
       #tour-here #tour-actions:has(#tour-stone:not([hidden])) button{padding-inline:7px}
@@ -979,64 +1027,17 @@
       #tour-actions #tour-raft{color:#172e29;background:#ffcf78}
       #tour-actions:has(#tour-raft:not([hidden])){flex-wrap:wrap}
       #tour-here:has(#tour-special:not([hidden])){max-width:min(331px,calc(100vw - 54px))}
-      @media(max-width:760px){
-       #atlas-open,#atlas-near{gap:4px;padding:7px 9px;font-size:11px}#atlas-open svg{width:14px;height:14px}
-      }
       @media(max-width:470px){
-       .tour-row #chick-open{font-size:0;gap:0;padding:4px 7px}
-       .tour-row #chick-open span{display:none}
        #tour-here:has(#tour-special:not([hidden])){max-width:min(298px,calc(100vw - 62px))}
        #tour-here:has(#tour-special:not([hidden])) #tour-actions button{font-size:11px;padding-inline:5px}
-       #tour-here #tour-name{font-size:13px}
+       #tour-here:has(#tour-special:not([hidden])) #tour-name{font-size:13px}
       }
-      #tour-open svg{width:17px;height:17px;color:#edd198}
-      #tour-open[aria-expanded=true]{background:#f6e8c9;color:#283730}
-      #tour-open[aria-expanded=true] svg{color:#523525}
-      #ride-open,#snow-open,#lake-open,#ascend{gap:6px;border-radius:25px;font-size:13px;padding:9px 14px;align-items:center;background:#12241ed1}
-      #ride-open svg,#snow-open svg,#lake-open svg{width:17px;height:17px;color:#edd198}
-      .tour-row{display:flex;gap:6px;flex-wrap:wrap;max-width:calc(100vw - 2 * var(--gap))}
-       :is(#drift-open,#race-open,#raft-open){gap:6px;border-radius:25px;font-size:13px;padding:9px 14px;align-items:center;color:#fff9ee;background:#142d2adc}
-      :is(#drift-open,#race-open,#raft-open) svg{width:17px;height:17px;color:#edd198}
-      :is(#drift-open,#race-open,#raft-open):hover{background:#345b4b}
-      .flying :is(#drift-open,#race-open,#raft-open),.touring-hills :is(#drift-open,#race-open,#raft-open),#tour-ui:has(#tour-open[aria-expanded=true])  :is(#drift-open,#race-open,#raft-open){display:none}
-      @media(max-width:760px){ :is(#drift-open,#race-open,#raft-open){font-size:11px;gap:4px;padding:7px 9px}:is(#drift-open,#race-open,#raft-open) svg{width:14px;height:14px}}
-      @media(max-width:365px){:is(#drift-open,#race-open,#raft-open) svg{display:none}}
-      #chick-open{
-        display:inline-flex;align-items:center;gap:7px;border-radius:25px;
-        font-size:13px;line-height:1.3;white-space:nowrap;padding:7px 13px 7px 10px;
-        background:#12241ed1;color:#fff9e9;text-decoration:none;
-        transition:background .2s,transform .2s;touch-action:manipulation;
-      }
-      #chick-open svg{width:22px;height:22px;stroke:none}
-      #chick-open span{
-        color:#ffdfa1;background:#f9c6631f;border-radius:14px;font-size:.86em;
-        padding:2px 7px;line-height:1.4;font-variant-numeric:tabular-nums
-      }
-      #chick-open:has(span:not([hidden])){padding-right:7px}
-      #chick-open:hover{background:#30452ef2}
-      #chick-open:focus-visible{outline:2px solid #ffce68;outline-offset:3px}
-      #chick-open:active{transform:scale(.96)}
-      .flying #chick-open,#tour-ui:has(#tour-open[aria-expanded=true]) #chick-open{display:none}
-      @media(max-width:760px){
-        .tour-row{max-width:calc(100vw - 2 * var(--gap));flex-wrap:wrap}
-        #chick-open{font-size:11px;gap:5px;padding:5px 10px 5px 7px}
-        #chick-open svg{width:18px;height:18px}
-        #chick-open span{font-size:10px;padding:2px 6px}
-      }
-      #ascend{background:#ffedc8;color:#403022}
-      #tour-ui:has(#tour-open[aria-expanded=true]) #ride-open,.flying #ride-open,body:not(.flying) #ascend{display:none}
       .skyward #rides{display:none!important}
-      #tour-ui:has(#tour-open[aria-expanded=true]) #snow-open,.flying #snow-open,.flying #lake-open,#tour-ui:has(#tour-open[aria-expanded=true]) #lake-open{display:none}
-      @media(max-width:445px){.tour-row{gap:4px}.tour-row button:is(#tour-open,#ride-open,#snow-open,#lake-open){padding-inline:7px;gap:4px}}
-      @media(max-width:365px){.tour-row button:is(#ride-open,#snow-open,#lake-open) svg{display:none}}
-      @media(max-width:760px){#ride-open,#snow-open,#lake-open,#ascend{padding:7px 10px;font-size:11px}#ride-open svg,#snow-open svg,#lake-open svg{width:14px;height:14px}}
       #tour-guide,#tour-here{background:linear-gradient(140deg,#182f27f5,#111f1de8);border-color:#ffefcd54;box-shadow:0 11px 29px #17201c40;border-radius:20px}
-      #tour-guide{position:absolute;top:0;left:0;width:min(320px,calc(100vw - 2 * var(--gap)));padding:15px 15px 13px;display:flex;flex-direction:column;max-height:calc(100dvh - var(--tour-top) - 74px);gap:11px}
+      #tour-guide{position:absolute;top:44px;left:0;width:min(320px,calc(100vw - 2 * var(--gap)));padding:15px 15px 13px;display:flex;flex-direction:column;max-height:calc(100dvh - var(--tour-top) - 100px);gap:11px}
       #tour-guide>.row,#tour-here .row{justify-content:space-between}
       #tour-shut,#tour-close{width:28px;height:28px;justify-content:center;border-radius:50%;font-size:21px;background:#f5e6c412}
       #tour-guide strong{font-size:23px;font-family:brush;font-weight:400;letter-spacing:.11em}
-      #tour-guide #flora-open{border:1px solid #dce9b74d;background:#a1c57e1c;gap:5px;color:#e4f6c5;margin-left:auto;padding:4px 10px;font-size:13px;border-radius:19px}
-      #tour-guide #flora-open:hover{background:#dce9b739}
       #tour-tabs{padding:3px;background:#0002;border-radius:23px}
       #tour-tabs button{width:50%;height:30px;border-radius:22px;justify-content:center;font-size:13px}
       #tour-tabs [aria-pressed=true],#tour-actions [aria-pressed=true]{background:#f9efd6;color:#3b281c}
@@ -1090,8 +1091,6 @@
      
       @media(max-width:760px){
        #tour-ui{--tour-top:clamp(107px,13.6vh,122px)}
-       #tour-open{font-size:11px;padding:7px 10px}
-       #tour-open svg{width:14px;height:14px}
        #stance-keys button{width:32px;height:31px}
        #tour-here{padding:8px 11px;border-radius:17px;margin-top:6px;background:#14201edb}
        #tour-name{font-size:14px;gap:7px}
@@ -1192,8 +1191,7 @@
     </style>
     <style>
       /* Touring a mountain, keep the controls out of the subject's silhouette. */
-      .touring-hills :is(#compare,#info,#lower,#auto,#chick-open,#snow-open,#lake-open,#ride-open,#pins,#home),
-      .touring-hills:not(.exploring) #tour-open{display:none!important}
+      .touring-hills :is(#compare,#info,#lower,#auto,#pins,#home){display:none!important}
       .touring-hills header{justify-content:flex-end}
       .touring-hills .brand{display:none}
       .touring-hills #tour-ui{top:max(4.5vh,env(safe-area-inset-top),14px)}
@@ -1205,7 +1203,6 @@
       .touring-hills #tour-here #tour-actions{margin-top:11px;gap:8px}
       .touring-hills #tour-here #tour-actions button{padding:7px 13px;letter-spacing:.03em}
       .touring-hills #tour-story{max-width:min(335px,68vw)}
-      .touring-hills #atlas-open{font-size:15px;padding:10px 18px}
       .touring-hills #side{bottom:max(4.5vh,20px)}
       @media(max-width:760px){
         .touring-hills #tour-ui{top:max(18px,env(safe-area-inset-top))}
@@ -1214,7 +1211,6 @@
         .touring-hills #tour-here #tour-name small{font-size:10px;letter-spacing:0}
         .touring-hills #tour-here #tour-actions{gap:4px;margin-top:8px}
         .touring-hills #tour-here #tour-actions button{padding:7px;font-size:11px}
-        .touring-hills #atlas-open{font-size:13px;padding:8px 13px}
         .touring-hills #side{bottom:max(125px,18vh)}
         .touring-hills #audio{position:static}
         .touring-hills #weather{position:static}
@@ -1387,28 +1383,11 @@
       </div>
       <div id="tour-ui">
        <div class="tour-row">
-       <button id="tour-open" class="glass" aria-expanded="false" aria-controls="tour-guide" title="村落导览 (B)"><svg viewBox="0 0 24 24"><path d="M2 5l6-2 8 2 6-2v16l-6 2-8-2-6 2zM8 3v16m8-14v16"/></svg>村落导览</button>
-       <button id="atlas-open" class="glass" title="山河图 · 名山、瀑布与岩洞" aria-controls="shanhe-map" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 16 7-12 4.7 8 2.5-4 5.8 8M6 9l2 2 2-2 2 1M2 19c4-3 5 3 10 0s6 2 10 0"/></svg>山河图</button>
-       <button id="ride-open" class="glass" title="选择载具 (I)"><svg viewBox="0 0 24 24"><path d="M3 12l2-5h11l4 5m-16 5H2v-5h20v5h-2M8 17h8"/><circle cx="6" cy="17" r="2.1"/><circle cx="18" cy="17" r="2.1"/></svg>载具</button>
-       <button id="snow-open" class="glass" title="前往霁雪岭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 19 9 5l4 7 3-5 7 12H1ZM6 11l3 1 2-2m2 2 2 4"/></svg>滑雪</button>
-       <button id="lake-open" class="glass" title="青潭 · 钓鱼、游泳与潜水"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12c5-7 12-7 16-1l4-4v10l-4-4c-4 6-11 6-16-1ZM7 11h1M2 21q3-2 6 0t6 0 8 0"/></svg>青潭</button>
-       <button id="raft-open" class="glass" title="皮筏漂流 · 从五叠溪穿越石桥到青潭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11h18l-3.2 5H6.3L3 11Zm5.4 0L15 3l2 .2-.1 2-2.6 2.3-.9-.7M1 20q2.5-2.7 5.5 0 2.5 2.2 5.5 0 2.5-2.6 5.5 0 2.5 2.2 5.5 0"/></svg>漂流</button>
-       <button id="race-open" class="glass" title="进入赛马场 · 骑师比赛与虚拟马票"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21c.6-4 4-6.3 6.4-9.2L6 14l-3-3 5-5 1-4 3 2c6 .3 9 7 8 17H5Zm6-13h.1M14 5c2 3 3.2 6.8 2.5 11"/></svg>赛马</button>
-       <button id="atlas-near" class="glass" hidden></button>
-       <button id="drift-open" class="glass" aria-label="黄旗尖漂移赛车" title="黄旗尖 · 上山与下山漂移赛车"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17v-5l2-2 2.2-5h9.6l2.2 5 2 2v5H3Zm2-7h14M5 17v2h2v-2m10 0v2h2v-2M6 13l2 1m8 0 2-1"/></svg>漂移赛车</button>
-       <a id="chick-open" class="glass" href="chick/index.html" data-version="__CHICK_VERSION__" title="气鼓鼓小鸡">
-        <svg aria-hidden="true" viewBox="0 0 32 32">
-          <path d="M14 9Q6 5 9 3Q11 2 14 6Q12 0 16 1Q18 1 17 6Q21 1 23 4Q24 6 19 9" fill="#ffbd3e"/>
-          <path d="M2.5 19C2.5 10 8 6 16 6S29.5 10 29.5 19C29.5 26 24 29 16 29S2.5 26 2.5 19Z" fill="#ffe079" stroke="#fff0b5" stroke-width="1.2"/>
-          <ellipse cx="16" cy="25" rx="7" ry="3" fill="#fff2b6"/>
-          <path d="M8 13L13 15M19 15L24 13" stroke="#693324" stroke-width="2.15"/>
-          <g fill="#45251d"><circle cx="11" cy="17.8" r="1.95"/><circle cx="21" cy="17.8" r="1.95"/></g>
-          <g fill="#fff"><circle cx="10.4" cy="17.2" r=".74"/><circle cx="20.4" cy="17.2" r=".74"/></g>
-          <g fill="#ff9873"><ellipse cx="6.7" cy="20.7" rx="2.45" ry="1.6"/><ellipse cx="25.3" cy="20.7" rx="2.45" ry="1.6"/></g>
-          <path d="M12.7 20Q16 16.8 19.3 20Q16 24 12.7 20Z" fill="#ee751e"/>
-        </svg>气鼓鼓小鸡<span hidden></span>
-       </a>
-       <button id="ascend" class="glass" title="Shift + 空格">登临空岛 · 20 秒</button>
+        <button id="scene-open" class="glass" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="scene-menu">
+         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM3 15l5-5 5 5 3-3 5 5"/><circle cx="16.5" cy="8.5" r="1.5"/></svg>
+         场景与玩法
+        </button>
+        <button id="atlas-near" class="glass" hidden></button>
        </div>
        <div id="tour-here" hidden class="glass">
          <div class="row"><button id="tour-name" aria-expanded="false"></button><button id="tour-close" aria-label="退出导览视角" title="退出导览视角">×</button></div>
@@ -1428,7 +1407,7 @@
          <div class="row" id="tour-actions"><button id="tour-study">近看</button><button id="tour-walk">门前步行</button><button id="tour-special" hidden></button><button id="tour-stone" hidden>看石雕</button><button id="tour-raft" hidden>皮筏漂流</button><button id="tour-ball" hidden>打篮球</button><button id="tour-info">实拍</button></div>
        </div>
        <aside id="tour-guide" class="glass" hidden aria-label="村落导览">
-         <div class="row"><strong>走读观山</strong><button id="flora-open"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 20 15 9M6 17C1 6 14 7 20 3c1 12-6 18-14 14Z"/></svg>植物资源展</button><button id="tour-shut" aria-label="关闭导览">×</button></div>
+         <div class="row"><strong>走读观山</strong><button id="tour-shut" aria-label="关闭导览">×</button></div>
          <div id="tour-tabs" class="row"><button aria-pressed="true">古厝</button><button aria-pressed="false">风物与漫游</button></div>
          <div id="tour-options"></div>
          <small id="tour-note"></small>
@@ -1574,7 +1553,7 @@
       <section id="play-guide" hidden aria-label="玩法与按键">
         <details>
           <summary>山河图与四山造像</summary>
-          <p>山河图默认御剑直达。点地名、引线或圈内空地即可飞过去，抵达后自动落地。也可切换到「空降」或「观景」。点到青潭水面时会在岸边落脚。原来的 J 键空投地图仍可用。</p>
+          <p>山河图默认御剑直达。点地名、引线或圈内空地即可飞过去，抵达后自动落地。也可切换到「空降」或「观景」。点到青潭水面时会在岸边落脚。人物侧栏也可打开空投地图。</p>
           <p>到石庙后点「面容」可近看金身。<a href="?portraits=1#compare" style="color:#ffe1a1">四像对照</a>可切换实景造型和百米立像。点一尊可环看，再点「到山中看」将所选造型带入场景。</p>
         </details>
         <details>
@@ -1586,14 +1565,14 @@
         </details>
         <details>
           <summary>载具与越野</summary>
-          <p>按 I 或点「载具」，用 1 至 6 选择摩托车、马、神龙、99B 坦克、跑车或六代概念机，回车出发。WASD 或摇杆行进，Shift 加速，X 制动，R 换乘，E 或 Esc 离开。战机会先返航。</p>
+          <p>在「场景与玩法」中点「载具」，用 1 至 6 选择摩托车、马、神龙、99B 坦克、跑车或六代概念机，回车出发。WASD 或摇杆行进，Shift 加速，X 制动，R 换乘，E 或 Esc 离开。战机会先返航。</p>
           <p>骑龙和驾机时空格上升，Q 下降。按住 Z 快升、B 快降。骑龙时按 Shift 加空格登云，H 进入猎场，F 拾取，C 进入真人 CS。</p>
           <p>点左键或按 J 发射元气炮、坦克主炮或导弹。T 换靶。战机默认指挥地面发射架拦截空中靶机，K 切换机载导弹。</p>
         </details>
         <details>
           <summary>步行、空投与御剑</summary>
-          <p>WASD 或摇杆行走，按住空格跑，方向键转向，K 跳跃，C 蹲下，Z 趴下，L 锁定朝向，J 打开空投地图。</p>
-          <p>V 御剑，空格上升，Shift 加速，Q 下降触地收剑。按住 Z 快升、B 快降。再按 V 或点「落地」立即收剑，正下方有屋顶时落在屋顶。Shift 加空格快速登云。</p>
+          <p>在「场景与玩法」的「快捷键」中查看和修改步行、空投、御剑及直达场景的按键。</p>
+          <p>御剑时同时按住加速和上升可登云。点「落地」立即收剑，正下方有屋顶时落在屋顶。</p>
         </details>
         <details>
           <summary>云城与八卦擂台</summary>
@@ -1610,7 +1589,7 @@
         </details>
         <details>
           <summary>气鼓鼓小鸡</summary>
-          <p>点「青潭」旁的小鸡继续上次的关卡。拖动小鸡经过道具可收入背包，点击道具栏即可组合使用。点「回村」保存进度，返回番仔楼。</p>
+          <p>在「场景与玩法」中点「气鼓鼓小鸡」，继续上次的关卡。拖动小鸡经过道具可收入背包，点击道具栏即可组合使用。点「回村」保存进度，返回番仔楼。</p>
         </details>
         <details>
           <summary>青潭 · 钓鱼和潜水</summary>
@@ -1629,6 +1608,24 @@
       <a href="https://ssrb.fjdaily.com/pc/con/202311/10/content_318959.html" target="_blank" rel="noopener"
         >《石狮日报》建筑资料 ↗</a
       ><button id="visit"></button>
+    </dialog>
+    <dialog id="scene-menu" aria-labelledby="scene-menu-title" data-chick-version="__CHICK_VERSION__">
+      <div class="scene-header">
+        <h2 id="scene-menu-title">场景与玩法</h2>
+        <button type="button" id="scene-close" aria-label="关闭场景与玩法"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+        <div class="scene-tabs" role="group" aria-label="面板内容">
+          <button type="button" id="scene-tab" aria-pressed="true" aria-controls="scene-list">场景</button>
+          <button type="button" id="shortcut-tab" aria-pressed="false" aria-controls="shortcut-list">快捷键</button>
+        </div>
+        <p id="shortcut-status" role="status" hidden></p>
+      </div>
+      <div id="scene-list"></div>
+      <div id="shortcut-list" hidden>
+        <div class="shortcut-toolbar">
+          <p>点击按键进行修改。设置保存在当前浏览器。</p>
+          <button type="button" id="shortcut-reset">恢复默认</button>
+        </div>
+      </div>
     </dialog>
     <script>
       /*SCRIPT*/

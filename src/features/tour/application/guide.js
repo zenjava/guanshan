@@ -1,10 +1,10 @@
 import {sites,scenery,findSite,framing} from './tour-places.js';
 import {guidePanel} from '../ui/guide-panel.js';
 
-export function tourGuide({focus,walk,close,activity,blocked,rememberAim}){
+export function tourGuide({focus,walk,close,activity,listedScenes,guideKey,blocked,rememberAim}){
  let current=null,figure=-1,detail=false,meetHost,beforeMenu;
  const view=guidePanel({
-   sites,scenery,visit,menu,pose:sculpture,walk,activity,
+   sites,scenery:scenery.filter(site=>!listedScenes?.has(site.id)),guideKey,visit,menu,pose:sculpture,walk,activity,
    study(){
      if(figure>=0)history.replaceState(null,'','#'+current.id);
      visit(current.id,false,!detail);

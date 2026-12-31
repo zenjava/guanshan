@@ -1,5 +1,8 @@
 import {villageVisibility} from './world/graphics/village-visibility.js';
 import {bindVillageKeys,bindVillagePointer} from './app/input/village-input.js';
+import {createVillageShortcuts} from './app/input/village-shortcuts.js';
+import {bindSceneMenu} from './app/routing/scene-menu.js';
+import {listedScenes} from './app/routing/scene-catalog.js';
 import {createGestures} from './engine/runtime/gestures.js';
 import {createTimeline} from './engine/core/timeline.js';
 import {createFrameLoop} from './engine/runtime/frame-loop.js';
@@ -53,6 +56,10 @@ const $ = (s) => document.querySelector(s),
   canvas = $('canvas'),
   dialog = $('dialog'),
   modes = [...document.querySelectorAll('nav button')];
+const shortcuts = createVillageShortcuts();
+const walkKey = e => shortcuts.control(e,'walk');
+const flightKey = e => shortcuts.control(e,'flight');
+const keyHint = id => shortcuts.label(id);
 const camera = new T.PerspectiveCamera(39, 1, 0.055, 7200),
   clamp = T.MathUtils.clamp;
 const handoff=cameraHandoff(camera);
@@ -236,7 +243,7 @@ function setMode(id, detail = false) {
   mode = id;
   if(mode!==5&&byLake){
     byLake=false;
-    $('#lake-open').lastChild.textContent='青潭';
+    $('#lake-open .scene-name').textContent='青潭';
   }
   lens.clear();
   camera.near=.055;
@@ -254,7 +261,7 @@ function setMode(id, detail = false) {
   modes.forEach((m, i) => m.setAttribute('aria-pressed', String(i === mode)));
   if(mode===5){
     $('#auto').hidden=$('#stops').hidden=$('#walk').hidden=true;
-    $('.tip span').textContent=innerWidth<760?'摇杆行走 · 拖动转向':'WASD 移动 · 空格跑步 · K 跳跃';
+    $('.tip span').textContent=movementTip();
     return;
   }
   azimuth = inside() ? (detail ? pi / 2 : 0.105) : mode === 0 ? -.417 : -.55;
@@ -644,7 +651,7 @@ function stepWorld(now,hidden){
   battleSkills.update(hidden||picker?.active||equipment.open?0:dt);
   if(owner?.frame)return owner.frame(now,dt,hidden);
   if(picker?.active){audioWorld?.step(dt,true);picker.redraw();return;}
-  if (!dialog.open && $('#light').hidden && !hidden) {
+  if (!dialog.open && !$('#scene-menu').open && $('#light').hidden && !hidden) {
     timeline.advance(dt);
     if(danger.active){
       danger.update(dt);
@@ -756,7 +763,7 @@ function updateStance(){
  const near=!flight.active&&!duel.active&&isLake(walker.position.x,walker.position.z,5);
  if(near!==byLake){
    byLake=near;
-   $('#lake-open').lastChild.textContent=near?'下水游泳':'青潭';
+   $('#lake-open .scene-name').textContent=near?'下水游泳':'青潭';
  }
  if(previousStance===walker.stance)return;
  previousStance=walker.stance;
@@ -771,7 +778,7 @@ function focusSite(eye,target,fov,intermediate=false){
  zoom=Math.tan(fov*pi/360)/Math.tan(39.2*pi/360);
  if(intermediate)return;
  renderer.shadowMap.needsUpdate=true;
- $('.tip span').textContent='拖动环视 · 滚轮聚焦 · B 村落导览';
+ $('.tip span').textContent='拖动环视 · 滚轮聚焦 · '+keyHint('scene:guide')+' 村落导览';
  pose();
 }
 function enterWalk(){
@@ -949,13 +956,13 @@ async function startVillage(loading,boot,jobs){
   const vehicleShadows=rideShadow(scene,renderer,sun,camera);
   drawRide=(group,t,local,radius)=>vehicleShadows(drawField,group,t,local,radius);
   drawArena=()=>ridge(camera,drawField);
-  walker=createWalker({scene,camera,canvas,ground:terrain.ground,roofAt:terrain.roofAt,isBlocked:terrain.isBlocked,stairPoint,walkLane,walkingPose,stages});
+  walker=createWalker({scene,camera,canvas,ground:terrain.ground,roofAt:terrain.roofAt,isBlocked:terrain.isBlocked,stairPoint,walkLane,walkingPose,stages,walkKey});
   await step('walker',.928);
-  picker=dropMap({scene,walker,renderer,render,terrain,onHunt:huntPost,onWater:entry=>activities.enter('swim',{entry}),onVisit:id=>guide.visit(id,true),onOpen:()=>{keys.clear();manual=0},onDrop:delta=>{
+  picker=dropMap({scene,walker,renderer,render,terrain,mapKey:e=>shortcuts.action(e,'walk')==='map',onHunt:huntPost,onWater:entry=>activities.enter('swim',{entry}),onVisit:id=>guide.visit(id,true),onOpen:()=>{keys.clear();manual=0},onDrop:delta=>{
     anchored=false;loop.reset();canvas.focus({preventScroll:true});
-    notice(walker.onRoof?'已降落在屋顶 · K 跳跃 · V 起飞':delta<.6?'已落地 · 按住空格跑步':'已落在附近可站立的地面 · 偏移 '+delta.toFixed(1)+' 米');
+    notice(walker.onRoof?'已降落在屋顶 · '+keyHint('jump')+' 跳跃 · '+keyHint('flight')+' 起飞':delta<.6?'已落地 · 按住 '+keyHint('sprint')+' 跑步':'已落在附近可站立的地面 · 偏移 '+delta.toFixed(1)+' 米');
   }});
-  flight=swordFlight({scene,walker,camera,terrain,notice,canvas,onAscend:()=>world.enter('sky'),onLand:()=>handoff.cancel()});
+  flight=swordFlight({scene,walker,camera,terrain,notice,canvas,flightKey,movementTip,keyHint,onAscend:()=>world.enter('sky'),onLand:()=>handoff.cancel()});
   audioWorld=soundWorld({camera,walker,flight,terrain,creek});
   performance.mark('guanshan:flight');
   basketball=createBasketball({scene,camera,audio:audioWorld,enter:enterCourt,night:()=>air.uNight.value});
@@ -963,7 +970,7 @@ async function startVillage(loading,boot,jobs){
   court=createCourtPresence(on=>{playHere.hidden=!on},basketball,walker,flight,()=>equipment.open||equipment.aiming||
     guide.open||dialog.open||!$('#climate').hidden||!$('#sound-panel').hidden);
   playHere.onclick=()=>activity('basketball');
-  guide=tourGuide({focus:focusSite,walk:arrive,close:()=>setMode(0),activity,blocked:()=>!!activities?.current?.blocksGuide||!!world?.current,
+  guide=tourGuide({focus:focusSite,walk:arrive,close:()=>setMode(0),activity,listedScenes,guideKey:()=>keyHint('scene:guide'),blocked:()=>!!activities?.current?.blocksGuide||!!world?.current,
     rememberAim:()=>equipment?.aiming?rememberView():null});
   performance.mark('guanshan:guide');
   wildlife=createWildlife({scene,terrain,walker,camera,notice});
@@ -977,7 +984,7 @@ async function startVillage(loading,boot,jobs){
   ({world,duel,equipment,rides,journey,people}=createWorldSystems({
     scene,camera,canvas,renderer,render,terrain,air,walker,flight,wildlife,birds,basketball,
   },{
-    ...sessionPorts,audio:audioWorld,pacing,pauseWorld,goHunt,drawCourt,
+    ...sessionPorts,audio:audioWorld,pacing,pauseWorld,goHunt,drawCourt,walkKey,
     goBirds:()=>guide.visit('sky-hunt',true),water:id=>activities.enter(id),
     gearBlocked:()=>mode!==5||flight.active||activities?.current?.blocksEquipment||danger?.active||
       picker.active||dialog.open||guide.open||!$('#light').hidden||!$('#climate').hidden||!$('#sound-panel').hidden,
@@ -1132,6 +1139,7 @@ async function startVillage(loading,boot,jobs){
     guide.menu(false);
     openGallery();
   };
+  sceneMenu.refresh();
   const viewsByKey=new Map(views.map(([key],i)=>[key,i]));
   const actions={
     clouds:observeClouds,terrain:terrainTour,drop:openMap,
@@ -1232,6 +1240,45 @@ for (let [selector, direction] of [
     }
   };
 }
+function movementTip(flying = false) {
+  if (innerWidth < 760) return flying ? '点落地立即收剑 · 按住快降可控下降' : '摇杆行走 · 拖动转向';
+  const primary = id => keyHint(id).split(' / ')[0];
+  if (flying) return `${primary('lift')} 升 · ${primary('sink')} 降 · ${primary('liftFast')} 快升 · ${primary('sinkFast')} 快降 · ${primary('boost')} 加速 · ${primary('flight')} 落地`;
+  const arrows = ['forward','left','back','right'].map(primary).join(' ');
+  return `${arrows} 移动 · ${primary('sprint')} 跑步 · ${primary('jump')} 跳跃`;
+}
+const sceneMenu = bindSceneMenu({
+  shortcuts,
+  allowed:() => !$('main').hidden && !$('main').inert && !gated() && !world?.current && !duel?.lobby.visible && !equipment?.open,
+  prepare() {
+    resetInput();walker.clearInput();flight.clear();
+    guide.menu(false);
+  },
+  launch(id) {
+    if (id === 'person') setMode(5);
+    else activity(id);
+  },
+  refresh() {
+    const hints = [
+      ['#home','reset','重置视角'], ['#jump-open','map','在地图上选择人物落点'], ['#hunt-guide','map','查看动物分布与空投位置'],
+      ['#heading-lock','lock','镜头跟随人物面向'], ['#hide','hide','隐藏界面'], ['#full','fullscreen','全屏'],
+      ['#fly','flight',flight?.active?'立即落到正下方':'御剑飞行'],
+      ['#walker-jump','jump','跳跃'], ['#crouch','crouch','蹲下或起身'], ['#prone','prone','趴下或起身'],
+      ['#flight-control [data-code="Space"]','lift','上升'], ['#flight-control [data-code="KeyQ"]','sink','按住下降'],
+      ['#flight-control [data-code="KeyZ"]','liftFast','按住快速上升'], ['#flight-control [data-code="KeyB"]','sinkFast','按住快速下降'],
+      ['#flight-control [data-code="ShiftLeft"]','boost','持续加速'],
+    ];
+    for (const [selector,id,text] of hints) {
+      const button = $(selector);
+      if (!button) continue;
+      button.title = `${text} (${keyHint(id)})`;
+      const aria = shortcuts.keys(id).map(code=>code.startsWith('Shift')?'Shift':code.replace(/^(Key|Digit)/,'').replace(/^Numpad/,'NumPad'));
+      button.setAttribute('aria-keyshortcuts',[...new Set(aria)].join(' '));
+    }
+    $('#hunt-guide kbd').textContent=keyHint('map');
+    if (mode===5) $('.tip span').textContent=movementTip(flight?.active);
+  },
+});
 bindVillageKeys({
   get audioWorld(){return audioWorld}, get battleSkills(){return battleSkills},
   get journeys(){return journeys}, get activities(){return activities},
@@ -1239,7 +1286,7 @@ bindVillageKeys({
   get match(){return match}, get mode(){return mode}, get picker(){return picker},
   get flight(){return flight}, get equipment(){return equipment},
   get loot(){return loot}, get auto(){return auto},
-},{$,dialog,keys,run,reset,flightToggle,toggleLock,openMap,terrainTour,hide,fullscreen,setMode,resetInput});
+},{$,dialog,keys,run,reset,flightToggle,toggleLock,openMap,terrainTour,hide,fullscreen,setMode,resetInput,shortcuts,sceneMenu});
 bindVillagePointer(canvas,[canvas,...spots.map(s=>s.el)],gestures,{
   blocked:()=>journeys?.active,frozen:()=>duel?.frozen,aiming:()=>equipment?.aiming,
   armed:()=>duel?.active || (mode===5 && equipment?.armed),

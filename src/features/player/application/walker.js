@@ -31,7 +31,7 @@ const places = {
   lane: ['田边村道', -14, -8.52, 31.77, 1.54, 0.091],
   bridge: ['溪上石桥', -31.4, -8, 51, PI - 0.114, 0.09],
 };
-export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt }) {
+export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt, walkKey }) {
   const position = vec3(),
     velocity = vec3(),
     support = vec3();
@@ -56,7 +56,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt 
   weaponSocket.visible = false;
   let combat = false;
   const switchBody=createBodyView();
-  const ui = controls({places,WALK,BRISK,RUN},teleport, togglePortrait, halt, jump,
+  const ui = controls({places,WALK,BRISK,RUN,walkKey},teleport, togglePortrait, halt, jump,
     (s) => setStance(stance === s ? 'stand' : s),
     () => { if(combat) aiming = false; },
   );

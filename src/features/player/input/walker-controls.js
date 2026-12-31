@@ -18,7 +18,7 @@ const keysAllowed = new Set([
   'KeyC',
   'KeyZ',
 ]);
-export function controls({places,WALK,BRISK,RUN}, teleport, togglePortrait, halt, jump, toggleStance, onSprint) {
+export function controls({places,WALK,BRISK,RUN,walkKey = e => e.code}, teleport, togglePortrait, halt, jump, toggleStance, onSprint) {
   const {panel,stick,knob,jumpButton,portrait,selector}=createWalkerPanel(places);
   portrait.onclick = () => togglePortrait();
   jumpButton.onclick = () => {
@@ -88,26 +88,28 @@ export function controls({places,WALK,BRISK,RUN}, teleport, togglePortrait, halt
   window.addEventListener(
     'keydown',
     (e) => {
-      if (flying || !keysAllowed.has(e.code) || blocked(e)) return;
-      if(e.code.startsWith('Shift')&&document.querySelector('#gear-scope:not([hidden])'))return;
+      const code = walkKey(e);
+      if (flying || !keysAllowed.has(code) || blocked(e) || e.isComposing) return;
+      if(code.startsWith('Shift')&&document.querySelector('#gear-scope:not([hidden])'))return;
       if (!e.code.startsWith('Shift')) e.preventDefault();
       e.stopImmediatePropagation();
-      if (e.repeat && !buttons.has(e.code)) return;
-      if (!buttons.has(e.code) && !e.repeat) {
-        if (e.code === 'Space') onSprint();
-        if (e.code === 'KeyK') jump();
-        if (e.code === 'KeyC') toggleStance('crouch');
-        if (e.code === 'KeyZ') toggleStance('prone');
+      if (e.repeat && !buttons.has(code)) return;
+      if (!buttons.has(code) && !e.repeat) {
+        if (code === 'Space') onSprint();
+        if (code === 'KeyK') jump();
+        if (code === 'KeyC') toggleStance('crouch');
+        if (code === 'KeyZ') toggleStance('prone');
       }
-      buttons.add(e.code);
+      buttons.add(code);
     },
     true,
   );
   window.addEventListener(
     'keyup',
     (e) => {
-      const wasHeld = buttons.delete(e.code);
-      if (wasHeld && e.code === 'Space') {
+      const code = walkKey(e);
+      const wasHeld = buttons.delete(code);
+      if (wasHeld && code === 'Space') {
         e.preventDefault();
         e.stopImmediatePropagation();
       }

@@ -1,7 +1,7 @@
 import {images,inspectCourt} from './photos.js';
 import {statueLinks} from '../../../world/atlas/rendering/statues/photo-links.js';
 
-export function guidePanel({sites,scenery,visit,menu,pose,study,walk,activity,leave}){
+export function guidePanel({sites,scenery,guideKey = () => 'B',visit,menu,pose,study,walk,activity,leave}){
  const $=s=>document.getElementById(s),root=$('tour-ui'),panel=$('tour-guide'),openBtn=$('tour-open'),here=$('tour-here');
  const opts=$('tour-options'),tabs=[...$('tour-tabs').children],story=$('tour-story'),picture=$('tour-print'),source=$('tour-source');
  const angles=$('figure-angles'),steps=Array.from(angles.children);
@@ -29,7 +29,7 @@ export function guidePanel({sites,scenery,visit,menu,pose,study,walk,activity,le
     b.onclick=()=>visit(h.id,true);
     opts.append(b);
   }
-  $('tour-note').textContent=group?'选择一处直接前往。按 B 随时打开导览。':'按报道、保护名录和影像整理。'+sites.filter(s=>s.named).length+' 座有厝名或候选名称，另有 '+sites.filter(s=>!s.named).length+' 处按方位标注。屋址为估测。';
+  $('tour-note').textContent=group?'选择一处直接前往。按 '+guideKey()+' 随时打开导览。':'按报道、保护名录和影像整理。'+sites.filter(s=>s.named).length+' 座有厝名或候选名称，另有 '+sites.filter(s=>!s.named).length+' 处按方位标注。屋址为估测。';
   opts.scrollTop=0;
  }
  function toggle(on,site){
@@ -152,7 +152,7 @@ export function guidePanel({sites,scenery,visit,menu,pose,study,walk,activity,le
  document.addEventListener('pointerdown',e=>{if(!panel.hidden&&!root.contains(e.target))menu(false)},true);
  document.addEventListener('keydown',e=>{
   if(e.repeat||e.metaKey||e.altKey||e.ctrlKey||e.target.tagName==='INPUT'||document.querySelector('main').inert||document.querySelector('dialog[open]'))return;
-  if(e.code==='KeyB'||e.key==='Escape'&&!panel.hidden){e.preventDefault();e.stopImmediatePropagation();menu(panel.hidden)}
+  if(e.key==='Escape'&&!panel.hidden){e.preventDefault();e.stopImmediatePropagation();menu(false)}
  },true);
  return {
    reset,toggle,show,showAngle,poses,

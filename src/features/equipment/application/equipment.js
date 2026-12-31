@@ -530,7 +530,7 @@ export function createEquipment({
       } else if (c === 'KeyT' && !e.repeat) {
         consume(e);
         replenish();
-      } else if (c === 'KeyV' || c === 'KeyJ' || c === 'KeyM' || c === 'KeyR' || c === 'KeyH') cancel();
+      }
     },
     { capture: true },
   );

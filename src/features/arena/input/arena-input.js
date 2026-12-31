@@ -3,7 +3,7 @@ const movement = /^(Key[WASDVCZRKQEX]|Digit[0-5]|Arrow(Up|Down|Left|Right)|Space
 
 // Capture only shortcuts owned by the arena. The first movement may request
 // pointer lock but must still reach the player without replaying the event.
-export function arenaKey(e, duel, equipment, notice) {
+export function arenaKey(e, duel, equipment, notice, walkKey = () => '') {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.code === 'Escape' || e.key === 'Escape') {
     e.preventDefault();
@@ -17,8 +17,8 @@ export function arenaKey(e, duel, equipment, notice) {
     return;
   }
   if (duel.mounted && duel.key(e)) return;
-  if (e.isTrusted && !e.repeat && movement.test(e.code)) equipment.engageMouse();
-  if (!shortcuts.has(e.code)) return;
+  if (e.isTrusted && !e.repeat && (movement.test(e.code) || walkKey(e))) equipment.engageMouse();
+  if (!shortcuts.has(e.code) || walkKey(e)) return;
   e.preventDefault();
   e.stopImmediatePropagation();
   if (e.code === 'KeyV' || e.code === 'KeyR') {

@@ -14,6 +14,8 @@ exports.acceptance=function(){
     }
  };
  const click=q=>{
+    const scene=w.document.querySelector(q)?.closest('[data-scene]');
+    if(scene&&!w.document.querySelector('#scene-menu').open)w.document.querySelector('#scene-open').click();
     const el=[...w.document.querySelectorAll(q)].find(n=>!n.disabled&&n.getClientRects().length&&!n.closest('[inert]'));
     if(!el)throw Error('按钮不可用 '+q);
     el.click();
@@ -44,7 +46,7 @@ exports.acceptance=function(){
    await frames(18);
    check(!snow(),'请从村庄进入');
    record={before:describe()};
-   if(record.before.active||record.before.site||w.location.hash==='#guide'){
+   if(!w.document.querySelector('#scene-menu')&&(record.before.active||record.before.site||w.location.hash==='#guide')){
      if(w.document.querySelector('#tour-guide').hidden)click('#tour-open');
      click('#tour-tabs button:last-child');click('#tour-options [data-id=snow]');
    }else click('#snow-open');
@@ -69,7 +71,7 @@ exports.acceptance=function(){
    for(let n=0;n<10&&!cancel;n++){
      report('进出雪场 '+(n+1)+' / 10');
      const t=performance.now();
-     if(n%2&&!base.active)click('#snow-open');
+     if(w.document.querySelector('#scene-menu')||n%2&&!base.active)click('#snow-open');
      else{
        click('#tour-open');click('#tour-tabs button:last-child');click('#tour-options [data-id=snow]');
      }

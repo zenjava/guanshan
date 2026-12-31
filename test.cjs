@@ -46,6 +46,7 @@ checkWalk();
     await page.goto(pathToFileURL(process.cwd() + (process.argv.includes('baseline')?'/checks/171befe5c4a2.html':'/index.html')).href+'?inspect=1');
     const el = (s) => page.locator(s),
       click = async (s) => {
+        if (s === '#tour-open' && await el('#scene-open').count()) await el('#scene-open').click();
         await el(s).click({ timeout: 12000 });
         if (s === '#arena-ready' || s === '#arena-resume') {
           await page.waitForFunction(()=>villageStatus().gear.mouseLook);
@@ -94,6 +95,50 @@ checkWalk();
       await wait();await wait();
       if (/^arena(?:-12|-16)?$/.test(id) && !process.argv.includes('control') && !process.argv.includes('baseline'))
         await require('./tools/arena-free-pointer.cjs')(page);
+    }
+    if(process.argv.includes('shortcuts')){
+      const press=key=>page.keyboard.press(key);
+      const settings=async()=>{
+        await click('#scene-open');
+        await click('#shortcut-tab');
+      };
+      const mapKey=page.getByRole('button',{name:/^空投地图，当前/});
+      const atlasKey=page.getByRole('button',{name:/^山河图，当前/});
+      await press('Backquote');
+      await el('#scene-menu').waitFor();
+      assert.equal(await el('#scene-list [data-scene="arena"]').isVisible(),true);
+      await press('Escape');
+      await el('#scene-menu').waitFor({state:'hidden'});
+      await settings();
+      await mapKey.click();
+      await press('KeyW');
+      assert.match(await el('#shortcut-status').textContent(),/已绑定.*前进/);
+      await press('Comma');
+      assert.equal(await mapKey.textContent(),',');
+      await atlasKey.click();
+      await press('Digit7');
+      await click('#scene-close');
+      await press('KeyJ');
+      assert.equal(await el('#jump-map').isVisible(),false);
+      await press('Comma');
+      await el('#jump-map').waitFor();
+      await press('Comma');
+      await el('#jump-map').waitFor({state:'hidden'});
+      await press('Digit7');
+      await el('#shanhe-map').waitFor();
+      await press('Escape');
+      await el('#shanhe-map').waitFor({state:'hidden'});
+      await page.reload();
+      await el('main').waitFor({timeout:55000});
+      await settings();
+      assert.equal(await mapKey.textContent(),',');
+      assert.equal(await atlasKey.textContent(),'7');
+      await click('#shortcut-reset');
+      assert.equal(await mapKey.textContent(),'J');
+      assert.equal(await atlasKey.textContent(),'未设置');
+      assert.deepEqual(errors,[]);
+      console.log('场景入口、改键、冲突、持久化和恢复默认通过');
+      return;
     }
     if(process.argv.includes('control')){
       await require('./tools/combat-control.cjs')({page,go,state,click,shot,advance});
