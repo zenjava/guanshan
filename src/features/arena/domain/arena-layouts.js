@@ -1,6 +1,11 @@
 // Local metres relative to the same hillside as the village recreation field.
 // A single plan drives the selection thumbnails, meshes, AI and ballistics.
 export const MATCH_SIZES=[8,12,16,31,63,99];
+export const MATCH_RULES = {
+  standard: { name: '标准' },
+  'infinite-health': { name: '无限血', infiniteHealth: true },
+  'infinite-health-ammo': { name: '无限血、无限子弹', infiniteHealth: true, infiniteAmmo: true },
+};
 export const CLASSIC='meadow';
 export const arenas=[
   {id:CLASSIC,name:'山田演武场',tag:'经典',hint:'田埂、石垛与木障，适合近距离交锋。',wide:19,deep:22,max:16,ink:'#a7c785',paper:'#223e33',spawn:17.85},

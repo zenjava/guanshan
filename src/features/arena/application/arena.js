@@ -4,7 +4,7 @@ import {duelCue} from '../../../engine/resources/audio-events.js';
 import {bindKeyboard,focusCanvas,isHidden} from '../../../engine/platform/browser/input.js';
 import {arenaSurface} from '../ui/arena-surface.js';
 import { atField, arenaSite, coverDepth, fieldSelector } from './arena-field.js';
-import { matchOptions, matchHash, CLASSIC } from '../domain/arena-layouts.js';
+import { matchOptions, matchHash, MATCH_RULES, CLASSIC } from '../domain/arena-layouts.js';
 import { createMatchLobby } from '../ui/arena-lobby.js';
 import { opponents } from './arena-opponents.js';
 import { arenaGarden } from '../rendering/arena-garden.js';
@@ -54,6 +54,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
   const surrounding = arenaGarden({ scene, terrain });
   const selectField=fieldSelector(scene,terrain);
   let homeRide=null,lastMap=CLASSIC,lastDragon=false,selection;
+  let matchRule = 'standard';
   const announce = (message, t = 1.25) => {
     summary = message;
     timeout = t;
@@ -79,7 +80,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
       if (!active || mode || pre > 0 || !hp) return;
       if (sky) loss = sky.absorb(loss);
       if (!loss) return;
-      hp = max(0, hp - loss);
+      if (!MATCH_RULES[matchRule].infiniteHealth) hp = max(0, hp - loss);
       recovery = 3.2;
       flash = 1;
       angle = walker.viewYaw - atan2(a.p.x - walker.position.x, a.p.z - walker.position.z);
@@ -104,14 +105,14 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
   }
   const hud = duelUi({ camera, restart: start, choose, leave, pause, cast, castSky, changeView });
   const lobby=createMatchLobby({
-    start({map,n,dragon}){
+    start({map,n,dragon,rule}){
       const {origin,arrivedOnDragon,stopped}=selection;
       selection=null;
       if(stopped)pauseWorld(false);
       if(arrivedOnDragon&&!homeRide)homeRide=borrowMount(false);
       if(dragon&&!homeRide)homeRide=borrowMount(true);
       if(homeRide)homeRide.group.visible=dragon;
-      start(n,origin,dragon?homeRide:null,map);
+      start(n,origin,dragon?homeRide:null,map,rule);
     },
     cancel(){
       const {stopped,restoreOnCancel,origin}=selection;
@@ -129,7 +130,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
       if(flight.active)flight.clear();
       pauseWorld(true);
     }
-    lobby.show({map:lastMap,n:total,dragon:arrivedOnDragon||lastDragon});
+    lobby.show({map:lastMap,n:total,dragon:arrivedOnDragon||lastDragon,rule:matchRule});
   }
   function refreshSkill() {
     if (!active || !sky) return null;
@@ -177,6 +178,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     red.clear();
     walker.setCombat(false);
     active = false;
+    matchRule = 'standard';
     mode = '';
     silentPause = relock = false;
     freeze = timeout = flash = ack = pre = age = intermission = 0;
@@ -215,7 +217,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     const hash = matchHash(lastMap,total,!!mounted);
     if (location.hash !== hash) history.replaceState(null, '', hash);
   }
-  function start(n = total, origin, ride = mounted?.token,field=active?lastMap:CLASSIC) {
+  function start(n = total, origin, ride = mounted?.token, field = active ? lastMap : CLASSIC, rule = matchRule) {
     const opts=matchOptions(field,n);
     n=opts.n;
     if(ride)homeRide=ride;
@@ -236,13 +238,14 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
       });
       mounted = dragon;
     } else {
-      gear.prepareRound();
       walker.setStance('stand');
       const z=Z+arenaSite.spawn;
       if (!walker.dropAt(X, z, terrain.ground(X,z), false, true)) {
         if (!atField(walker.position.x, walker.position.z)) return notice('演武场出生点不可用');
       }
     }
+    matchRule = rule;
+    if (!mounted) gear.prepareRound();
     walker.setCombat(true);
     if (!mounted) walker.setCombatView(true);
     total = n;
@@ -521,6 +524,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
       n: total,
       wave,
       hp,
+      infiniteHealth: MATCH_RULES[matchRule].infiniteHealth,
       remaining: red.remaining,
       lockId: mounted?.lockId,
       roster: red.people,
@@ -542,6 +546,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     refreshSkill,
     bladeSkills,
     get mounted() { return !!mounted; },
+    get infiniteAmmo() { return !!MATCH_RULES[matchRule].infiniteAmmo; },
     pilot(dt,t) {
       if (!mounted || mode || isHidden()) return;
       gear.beforeCamera(dt);
@@ -578,6 +583,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     get status() {
       return {
         active,
+        rule: matchRule,
         lobby:lobby.visible,map:arenaSite.plan.id,arenaName:arenaSite.plan.name,
         participants:active?total+1:0,cover:arenaSite.plan.blocks.length,
         navigation:active?red.navigation:null,

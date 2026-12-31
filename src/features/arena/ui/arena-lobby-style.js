@@ -52,6 +52,7 @@ export const lobbyStyle=`
  #match-lobby .match-start{width:100%;min-height:45px}
  #match-lobby .match-line [aria-label=同场人数]{grid-template-columns:repeat(3,1fr);grid-auto-flow:row}
  #match-lobby .match-line button{height:37px}
+ #match-lobby .match-rules button{height:auto;min-height:37px;padding:4px 5px;white-space:normal}
  #match-lobby .match-bottom small{font-size:11px}
 }
 @media(max-height:540px) and (min-width:651px){

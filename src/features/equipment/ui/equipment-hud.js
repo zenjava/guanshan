@@ -295,7 +295,7 @@ export function makeHud() {
     feedback: $('#gear-feedback'),
     impact: $('#gear-impact'),
   };
-  function display(kind, ammo, score, form = null) {
+  function display(kind, ammo, score, form = null, infiniteAmmo = false) {
     const x = form || arsenal[kind],
       label = x?.name ?? '装备';
     const entry = ui.traditional;
@@ -311,14 +311,14 @@ export function makeHud() {
     $('#gear-tools').hidden = !x || kind==='sword';
     const rest = $('#gear-toggle small');
     rest.hidden = !x?.capacity;
-    rest.textContent = x?.capacity ? ammo[kind] + ' / ' + x.capacity : '';
+    rest.textContent = x?.capacity ? (infiniteAmmo ? '∞' : ammo[kind] + ' / ' + x.capacity) : '';
     ui.toggle.setAttribute('aria-label', (x ? x.name + ' ' + rest.textContent + '，' : '') + '选择装备');
     $('#gear-total strong').textContent = String(score);
     for (const el of ui.cards) {
       const k = el.dataset.gear,
         a = arsenal[k];
       el.setAttribute('aria-pressed', String(kind === k && !form));
-      el.querySelector('small').textContent = a.capacity ? ammo[k] + ' ' + a.unit : k==='sword'?'剑法三式':'近身';
+      el.querySelector('small').textContent = a.capacity ? (infiniteAmmo ? '∞' : ammo[k]) + ' ' + a.unit : k==='sword'?'剑法三式':'近身';
     }
     ui.stow.disabled = !x;
     ui.stow.title = !x ? '当前未装备' : '收起装备 (0)';
@@ -326,9 +326,9 @@ export function makeHud() {
       const k = el.dataset.gear;
       return !arsenal[k].capacity || ammo[k] >= arsenal[k].capacity;
     });
-    ui.refill.disabled = full;
-    ui.refill.title = full ? '箭矢和弹药已满' : '补满箭矢和弹药 (T)';
-    $('#gear-stock span').textContent = full ? '已满' : '补给';
+    ui.refill.disabled = infiniteAmmo || full;
+    ui.refill.title = infiniteAmmo ? '箭矢和弹药无限' : full ? '箭矢和弹药已满' : '补满箭矢和弹药 (T)';
+    $('#gear-stock span').textContent = infiniteAmmo ? '无限' : full ? '已满' : '补给';
     const help = $('#gear-help');
     help.hidden = !x;
     if (x) help.textContent = form ? '左键 '+form.action+' · G 换装' : kind==='sword'?'横斩 Q · 七剑 E · 天剑 X':x.capacity && !ammo[kind] ? '按 T 补给' : kind==='sniper'?($('#gear-scope').hidden?'右键开镜 · 拖动瞄准':'拖动瞄准 · 滚轮变倍 · 单击开火'):'右键瞄准 · 左键' + x.action;
