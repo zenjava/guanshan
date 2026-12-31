@@ -27,7 +27,7 @@ export function wukongCloneMeshes(scene) {
   }
   const weapon = joint('staff', joints['hand-1'], 0, -.058, .036);
   const tint = new T.Color();
-  const meshes = Object.entries(characterParts('wukong')).map(([part, geometry]) => {
+  const meshes = Object.entries(characterParts('wukong', true)).map(([part, geometry]) => {
     const mesh = new T.InstancedMesh(geometry, characterMaterial, cloneCount);
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     mesh.frustumCulled = false;

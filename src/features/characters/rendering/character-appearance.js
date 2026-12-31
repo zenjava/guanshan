@@ -1,12 +1,15 @@
 import * as T from 'three';
 import { makeAnimal } from '../../hunting/rendering/wildlife-mesh.js';
-import { attachCharacter, characterMaterial, sculpt } from './character-models.js';
+import { attachCharacter } from './character-models.js';
+import { sculpt } from './character-sculpt.js';
 import { attachYangJian } from './yang-jian.js';
+
+const primateMaterial = new T.MeshStandardMaterial({ vertexColors: true, roughness: .68, metalness: .16 });
 
 function primate(strong) {
   const root = new T.Group(), body = new T.Group();
   root.add(body);
-  const author = sculpt();
+  const author = sculpt({primate: true});
   const { egg, plate, tube } = author;
   const fur = strong ? 0x333132 : 0x87452c;
   const back = strong ? 0x777474 : 0xa66240;
@@ -40,7 +43,7 @@ function primate(strong) {
     [.10, .19, -.54], [.06, .34, -.60], [-.01, .39, -.55]], .037);
   const pieces = author.finish(), meshes = {};
   for (const [part, geometry] of Object.entries(pieces)) {
-    const mesh = new T.Mesh(geometry, characterMaterial);
+    const mesh = new T.Mesh(geometry, primateMaterial);
     mesh.castShadow = mesh.receiveShadow = true;
     body.add(mesh);
     meshes[part] = mesh;
@@ -78,10 +81,10 @@ function animalModel(id) {
 export function characterAppearance(rig) {
   const suits = new Map(), animals = new Map();
   const bodyLayer = rig.mesh.layers.mask;
-  let selected = 'default', shape = '', first = false, unarmed = true, casting = false, current, distance = 0, time = 0;
+  let selected = 'default', shape = '', first = false, unarmed = true, swordDrawn = false, casting = false, current, distance = 0, time = 0;
   function refresh() {
     rig.mesh.layers.mask = selected === 'default' ? bodyLayer : 0;
-    for (const [id, setVisible] of suits) setVisible(id === selected && !shape, first, unarmed, casting);
+    for (const [id, setVisible] of suits) setVisible(id === selected && !shape, first, unarmed, casting, swordDrawn);
     if (current) current.root.visible = !first;
   }
   return {
@@ -114,9 +117,11 @@ export function characterAppearance(rig) {
       casting = on;
       refresh();
     },
-    pose(dt, speed, kind) {
+    pose(dt, speed, kind, formId) {
       const empty = !kind || kind === 'none';
-      if (empty !== unarmed) {
+      const drawn = formId === 'jian';
+      if (empty !== unarmed || drawn !== swordDrawn) {
+        swordDrawn = drawn;
         unarmed = empty;
         refresh();
       }

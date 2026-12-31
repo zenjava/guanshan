@@ -1399,7 +1399,7 @@ export function createVisitor(world, weaponSocket = new T.Group()) {
     }
     upperBody(pose, phase, weight, tilt);
     palmPose(dt,pose);
-    appearance.pose(dt, speed, pose.kind);
+    appearance.pose(dt, speed, pose.kind, pose.form?.id);
   }
   function leap(dt, p, heading, vy, speed, time, pose = {}) {
     clock += dt;

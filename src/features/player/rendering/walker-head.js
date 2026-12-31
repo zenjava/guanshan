@@ -272,3 +272,6 @@ export function sculptHead({ head, point, connect, positions, seamPairs, hasSkin
 
 // Reuse the skull surface when fitting the independent guide hairstyles.
 export {surface as skullPoint};
+
+// Sample the same anatomical landmarks for vertex-painted character portraits.
+export { surface as skullSurface, section as skullSection, eyelids };
