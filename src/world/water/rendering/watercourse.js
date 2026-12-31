@@ -6,6 +6,7 @@ import {tiles} from '../../graphics/surfaces.js';
 import {pool} from './lake.js';
 import {streamSurface} from './stream.js';
 import {lake,lakeRadius,TAU,shore,waterway,falls,mouth,inlet,dock,pier,dockAngle,spring,springStart,springLip} from '../domain/watershed.js';
+import {jettyY,jettyLength,jettyYaw,firstPlank,plankSpacing,plankWidth,plankCount,plankDepth} from '../domain/jetty.js';
 import {buildFalls} from './waterfall.js';
 import {animateMargin,pads,blossoms,reeds as reedShape} from '../../../features/lake/rendering/lake-margin.js';
 import {upperJoin,lowerJoin} from '../domain/creek-course.js';
@@ -41,13 +42,12 @@ function river(a,b,sample=waterway,rocks=[]){
   return streamSurface(p,uv,ix,fading,sample===spring,rocks);
 }
 
-export const jettyY=lake.y+.92;
 function jetty(){
-  const dx=pier.x-dock.x,dz=pier.z-dock.z,length=hypot(dx,dz);
-  origin(dock.x,jettyY,dock.z,Math.atan2(-dz,dx));
-  for(let x=-1.34;x<=length+1.37;x+=.296){
-    const d=x>length-2?8.4:2.57;
-    box(x,-.069,0,.283,.138,d,tint(0x97603d,.91+.105*sin(x*45)),'timber');
+  const length=jettyLength;
+  origin(dock.x,jettyY,dock.z,jettyYaw);
+  for(let i=0;i<plankCount;i++){
+    const x=firstPlank+i*plankSpacing;
+    box(x,-.069,0,plankWidth,.138,plankDepth(x),tint(0x97603d,.91+.105*sin(x*45)),'timber');
   }
   for(const s of [-1,1]){
     box(length*.5,-.241,s*.97,length+2.81,.26,.19,0x6d4025,'timber');

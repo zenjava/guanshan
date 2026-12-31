@@ -2,6 +2,7 @@ import {readWalkSurfaces} from '../rendering/walk-surfaces.js';
 import { clamp } from '../../../engine/core/scalars.js';
 import { vec3, spatialRay } from '../../../engine/spatial/coordinates.js';
 import {waterHeight} from '../../../world/water/domain/watershed.js';
+import {jettyFloor} from '../../../world/water/domain/jetty.js';
 
 // Y-up, in metres. The static surface mesh also supplies the visible treads, bridge,
 // guard rails and archways. Index it once, before the visitor is added to the scene.
@@ -27,7 +28,7 @@ const localTrees = [
   [16.495, 8.11, 0.11],
 ];
 const STRIDE = 16;
-export function createWalkerWorld(scene, ground, isBrook = () => false, isBlocked = () => false, region=limit) {
+export function createWalkerWorld(scene, ground, isWet = () => false, isBlocked = () => false, region=limit) {
   const grid = new Array((limit.right-limit.left+1)*depth),
     trunks = [];
   let data = new Float32Array(STRIDE * 8192),
@@ -98,17 +99,21 @@ export function createWalkerWorld(scene, ground, isBrook = () => false, isBlocke
     }
     return v;
   }
-  function remoteFloor(x, z) {
+  function remoteFloor(x, z, deck = jettyFloor(x, z)) {
     const terrace=fieldFloor(x,z);
     if(terrace!==null)return terrace;
     const i = Math.floor(x * 4),
       j = Math.floor(z * 4),
       u = x * 4 - i,
       v = z * 4 - j;
-    return (
+    const terrain =
       (1 - v) * ((1 - u) * remoteSample(i, j) + u * remoteSample(i + 1, j)) +
-      v * ((1 - u) * remoteSample(i, j + 1) + u * remoteSample(i + 1, j + 1))
-    );
+      v * ((1 - u) * remoteSample(i, j + 1) + u * remoteSample(i + 1, j + 1));
+    // The shore overlaps the first planks and can rise above the deck.
+    return Math.max(deck, terrain);
+  }
+  function isBrook(x, z) {
+    return isWet(x, z) && !Number.isFinite(jettyFloor(x, z));
   }
   function forbidden(x, z) {
     return (
@@ -369,9 +374,11 @@ export function createWalkerWorld(scene, ground, isBrook = () => false, isBlocke
   function landing(x, z, hint) {
     if (forbidden(x, z)) return null;
     if (!nearby(x, z)) {
-      const y = remoteFloor(x, z);
+      const deck = jettyFloor(x, z);
+      const y = remoteFloor(x, z, deck);
       if (!Number.isFinite(y)) return null;
-      return vec3(x, Number.isFinite(hint) && Math.abs(hint - y) < 0.18 ? hint : y, z);
+      const useHint = !Number.isFinite(deck) && Number.isFinite(hint) && Math.abs(hint - y) < 0.18;
+      return vec3(x, useHint ? hint : y, z);
     }
     // A map pick comes from above. In particular a bridge deck must win
     // over the creek bed below. Preserve explicit gallery/landing heights.
@@ -403,9 +410,9 @@ export function createWalkerWorld(scene, ground, isBrook = () => false, isBlocke
   }
   function supportAt(x, z) {
     if (!Number.isFinite(x + z)) return NaN;
-    // Same longitudinal water-level profile as valley.js. isBrook excludes
-    // both bridge decks. A straight descent can stop in shallows but does
-    // not turn the water into a path for normal walking.
+    const deck = jettyFloor(x, z);
+    if (Number.isFinite(deck)) return remoteFloor(x, z, deck);
+    // A straight descent can stop in shallows where walking cannot continue.
     if (isBrook(x, z)) return waterHeight(x,z);
     if (nearby(x, z)) {
       const top = floorAt(x, z, 0, 14, 16, true);

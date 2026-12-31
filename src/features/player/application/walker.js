@@ -6,6 +6,7 @@ import {controls} from '../input/walker-controls.js';
 import { createStepper } from '../../../engine/core/fixed-step.js';
 import { climate } from '../../../world/weather/application/weather.js';
 import { isBrook } from '../../../world/terrain/application/valley.js';
+import { jettyFloor } from '../../../world/water/domain/jetty.js';
 import { createWalkerWorld, withRoofSupport, radius, height } from './walker-world.js';
 import { createVisitor } from '../rendering/walker-visitor.js';
 import { combatSpeed, combatStep } from '../../arena/domain/arena-motion.js';
@@ -646,7 +647,9 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt 
       // Scan inside the current braking distance. Near stairs shorten the
       // stride before the leading shoe meets a riser. At walls leave only
       // the last centimetres to the capsule solver.
-      if (allOut && target > 1.5 && world.nearby(position.x, position.z)) {
+      if (allOut && target > 1.5 && (
+        world.nearby(position.x, position.z) || Number.isFinite(jettyFloor(position.x, position.z))
+      )) {
         const horizon = Math.min(14, 0.93 + (speed + 0.55) ** 2 / (2 * brake));
         const clear = world.clearance(
           origin.set(position.x, position.y + 1.05, position.z),

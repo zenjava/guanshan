@@ -5,6 +5,7 @@ import {heritageLot} from '../../../world/village/rendering/heritage-ground.js';
 import {eastX,eastZ,northX,northZ} from '../../../world/village/domain/site.js';
 import {air} from '../../../world/weather/application/weather.js';
 import {lake,isLake,falls} from '../../../world/water/domain/watershed.js';
+import {jettyFloor} from '../../../world/water/domain/jetty.js';
 import {updateUnderstory} from '../../../world/flora/rendering/understory.js';
 import {huntMap} from '../../hunting/ui/hunt-map.js';
 import {meadow,inRange,huntMu} from '../../hunting/domain/wildlife-range.js';
@@ -162,7 +163,8 @@ export function dropMap({scene,walker,renderer,render,terrain,onDrop,onOpen,onVi
      const name=['北','东北','东','东南','南','西南','西','西北'][Math.round(bearing/45)%8];
      message=d<4?'番仔楼附近':'番仔楼'+name+'约 '+d+' 米';
      if(selected)message=selected.title+(selected.estimated?' · 推定':'');
-     if(isLake(p.x,p.y))message+=' · 青潭游泳';
+     if(Number.isFinite(jettyFloor(p.x,p.y)))message+=' · 青潭栈桥';
+     else if(isLake(p.x,p.y))message+=' · 青潭游泳';
      else if(terrain.roofAt(p.x,p.y))message+=' · 屋顶';
    }
    go.disabled=outside;
@@ -213,7 +215,7 @@ export function dropMap({scene,walker,renderer,render,terrain,onDrop,onOpen,onVi
      close(true);onHunt(kind);return;
    }
    const {x,y:z}=pin;
-   if(isLake(x,z)&&onWater){close(true);onWater({x,z});return}
+   if(onWater&&isLake(x,z)&&!Number.isFinite(jettyFloor(x,z))){close(true);onWater({x,z});return}
    const roof=terrain.roofAt(x,z);
    const ok=walker.dropAt(x,z,roof?.y,!!roof,true);
    if(!ok){$('#jump-readout').textContent='这里没有可站立的地面，请在附近再点一下。';return}

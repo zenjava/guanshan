@@ -1129,7 +1129,7 @@ export function createVisitor(world, weaponSocket = new T.Group()) {
     run = approach(
       run,
       sprint ? smoothstep(speed, 1.72 - grade * 0.62, 3.13 - grade * 0.95) : 0,
-      sprint ? 14 : 28,
+      sprint ? 11 : 12,
     );
     // Shorten the stride when successive landings are at different elevations.
     const S = sin(heading),
@@ -1143,8 +1143,9 @@ export function createVisitor(world, weaponSocket = new T.Group()) {
     // in body space at exactly the forward speed throughout its stance.
     const walkRate = 1.52 + 0.49 * smoothstep(speed, 0.17, 1.57) + 0.48 * smoothstep(speed, 1.57, 2.18);
     const effort = smoothstep(speed, 3.46, 12.28);
+    const jog = run * (1 - effort);
     const runRate = 2.52 + 0.37 * smoothstep(speed, 1.64, 3.46) + 1.63 * smoothstep(speed, 3.46, 11.95);
-    const cadence = lerp(walkRate, runRate, run) + grade * 0.095 - 0.18 * low - 0.14 * prone;
+    const cadence = lerp(walkRate, runRate, run) + 0.28 * jog + grade * 0.095 - 0.18 * low - 0.14 * prone;
     const stair = world.onRoof ? 0 : grade;
     const stride = lerp(clamp((2 * speed) / cadence, 0.53, lerp(1.51, 5.68, run)), 0.69 + 0.47 * run, stair);
     phase = (phase + (speed / stride) * dt) % 1;
@@ -1152,7 +1153,7 @@ export function createVisitor(world, weaponSocket = new T.Group()) {
       step = cos(cyc),
       bounce = cos(2 * cyc);
     const breathe = sin(clock * 2.42);
-    let hipsTarget = hipY - weight * (0.018 + 0.026 * bounce) + 0.039 * run * sin(cyc * 2 - 1.9);
+    let hipsTarget = hipY - weight * (0.018 + 0.026 * bounce) + (0.039 * run - 0.016 * jog) * sin(cyc * 2 - 1.9);
     const sway = weight * 0.023 * sin(cyc) + 0.005 * sin(clock * 1.14) * (1 - weight);
     const stance = Math.min(0.52 - 0.171 * run + 0.062 * stair, (0.828 + 0.127 * effort) / stride);
     const roof = world.onRoof;
@@ -1172,7 +1173,8 @@ export function createVisitor(world, weaponSocket = new T.Group()) {
       const lift =
         weight *
         swingAngle *
-        (0.1 + 0.14 * run + 0.105 * effort + 0.03 * grade - 0.04 * low) *
+        (0.1 + 0.14 * run + 0.025 * jog + 0.105 * effort + 0.03 * grade - 0.04 * low) *
+        (1 - 0.28 * jog * (1 - swingAngle)) *
         (0.96 + 0.29 * cos(PI * swing));
       const heel = 0.092 * smoothstep(f, stance - 0.22, stance) * (1 - smoothstep(swing, 0, 0.65)) * weight;
       let roll = heel * 5.73 + lift * 2.63 - 0.17 * weight * (1 - smoothstep(f, 0, 0.145));
@@ -1341,9 +1343,9 @@ export function createVisitor(world, weaponSocket = new T.Group()) {
         lerp(limb.bank - leg.rotation.z - hips.rotation.z, -0.22 * s, prone),
         'XYZ',
       );
-      const pump = (weight + 0.28 * launch) * (0.34 + 0.37 * run + 0.315 * effort) * cos(cyc - 0.19) * along;
+      const pump = (weight + 0.28 * launch) * (0.34 + 0.37 * run - 0.19 * jog + 0.315 * effort) * cos(cyc - 0.19) * along;
       arm.rotation.set(
-        0.085 + s * pump + run * 0.225 - 0.32 * low,
+        0.085 + s * pump + run * 0.225 - 0.085 * jog - 0.32 * low,
         s * 0.09,
         s * (0.023 + 0.039 * weight + 0.16 * low),
       );

@@ -9,6 +9,7 @@ import {directFlight} from '../domain/direct-flight.js';
 import {houseRegister} from '../../../world/village/domain/house-register.js';
 import {isBrook} from '../../../world/terrain/application/valley.js';
 import {isLake,inCreek,waterHeight} from '../../../world/water/domain/watershed.js';
+import {jettyFloor} from '../../../world/water/domain/jetty.js';
 import {datum} from '../../../world/terrain/application/relief.js';
 import {LOCAL_CEILING} from '../../sky/domain/sky-boundaries.js';
 const {sin,cos,hypot,PI}=Math;
@@ -27,7 +28,7 @@ function heightMap(terrain){
  }
  const trees=[[14.2,-5.09,3.2,11.36],[3.764,-13.06,2.57,10.19],[16.85,5.11,3.67,9.06],[-19.6,8.68,3.51,7.22],[20,-6.4,2.88,9.26],[-21.68,-3.4,3.48,13.15],[-7.9,-26.68,3.8,17.14],[10.5,-24.32,3.41,16.52],[-13.1,-20.9,3.98,17.43],[24.1,21.42,.58,-1.09],[-4.5,20.89,2.04,3.36],[-14.25,19.5,2.38,3.82]];
  return (x,z,buffer=0)=>{
-  let top=terrain.ground(x,z);
+  let top=Math.max(terrain.ground(x,z),jettyFloor(x,z));
   if(isLake(x,z)||inCreek(x,z))return Math.max(top,waterHeight(x,z)+.19);
   if(Math.abs(x)>135||Math.abs(z)>152)return top+(terrain.isBlocked(x,z)?12.85:0);
   if(x>=-17&&x<=12.9&&z>=-11&&z<=13)top=Math.max(top,0);

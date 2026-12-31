@@ -1,5 +1,6 @@
 import {findSite} from '../../tour/application/tour-places.js';
 import {lake,shore,lakePoint,isLake,dockAngle,falls,waterway,spring,mouth} from '../../../world/water/domain/watershed.js';
+import {jettyFloor} from '../../../world/water/domain/jetty.js';
 import {flights} from '../../../world/water/domain/highland.js';
 import {cavern,hydroSites} from '../../../world/atlas/application/sites.js';
 
@@ -10,7 +11,7 @@ const aimed=(spot,look,name,pitch=.14)=>({...spot,look,name,pitch});
 // its walkable approach in village coordinates, never the camera's target.
 export function approach(site){
   const {id,x,z,name}=site;
-  if(id==='lake'||!id&&isLake(x,z,1.5)){
+  if(id==='lake'||!id&&isLake(x,z,1.5)&&!Number.isFinite(jettyFloor(x,z))){
     const a=id?dockAngle+.045:lakePoint(x,z).a;
     return aimed(shore(a,1.023),lake,id?'青潭码头岸边':'青潭岸边');
   }
@@ -50,7 +51,7 @@ export function findLanding(site,terrain,walker){
   if(!Number.isFinite(site.x+site.z)||terrain.outside(site.x,site.z))return null;
   const target=approach(site);
   const at=(x,z)=>{
-    if(terrain.outside(x,z)||isLake(x,z,1.1))return null;
+    if(terrain.outside(x,z)||isLake(x,z,1.1)&&!Number.isFinite(jettyFloor(x,z)))return null;
     const roof=!!terrain.roofAt(x,z);
     if(roof&&site.id)return null;
     const spot=walker.landingAt(x,z,roof);

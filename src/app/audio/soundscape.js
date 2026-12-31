@@ -8,6 +8,7 @@ import {saves} from '../../engine/resources/saves.js';
 import {binary} from '../../engine/resources/pack-reader.js';
 import {climate} from '../../world/weather/application/weather.js';
 import {isBrook} from '../../world/terrain/application/valley.js';
+import {jettyFloor} from '../../world/water/domain/jetty.js';
 import {falls,inlet,waterway,spring,springStart,springLip} from '../../world/water/domain/watershed.js';
 import {upperJoin,lowerJoin} from '../../world/water/domain/creek-course.js';
 import {createCourtSound} from '../../features/basketball/audio/basketball-sound.js';
@@ -158,7 +159,7 @@ export function soundWorld({camera,walker,flight,terrain,creek}){
    const landed=wasAir&&!jumping&&actor;
    const landedSword=wasFlying&&!flight.active&&actor;
    if(actor&&!jumping&&(count!==lastStep||landed||landedSword)){
-     const foot=walker.position,wetFoot=isBrook(foot.x,foot.z);
+     const foot=walker.position,wetFoot=isBrook(foot.x,foot.z)&&!Number.isFinite(jettyFloor(foot.x,foot.z));
      const roof=walker.onRoof;
      const i=stepIndex++%4;
      const strike=[0,1.037,2.033,3.136][i],gain=[6.6,1.59,9.3,10.5][i];

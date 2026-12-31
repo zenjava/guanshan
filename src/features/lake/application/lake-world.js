@@ -6,7 +6,7 @@ import {claimSurface} from '../../../engine/presentation/scene-surface.js';
 import {lakeCamera} from '../rendering/lake-camera.js';
 import {createLakeCues} from '../audio/lake-sound.js';
 import {lake,shore,dockAngle,pier,lakeDepth,lakePoint,isLake,depthAtRadius} from '../../../world/water/domain/watershed.js';
-import {jettyY} from '../../../world/water/rendering/watercourse.js';
+import {jettyY} from '../../../world/water/domain/jetty.js';
 import {air} from '../../../world/weather/application/weather.js';
 import {advanceWater,releaseBody,trackBody,waveAt,currentAt} from '../../../world/water/application/basin.js';
 import {lakeUI,lakeModes} from '../ui/lake-ui.js';
