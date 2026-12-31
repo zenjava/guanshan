@@ -1,3 +1,4 @@
+import {createMapPeople} from '../../people/application/village-people.js';
 import { clamp, lerp } from '../../../engine/core/scalars.js';
 import { vec3 } from '../../../engine/spatial/coordinates.js';
 import {bindCaveInput} from '../ui/cave-input.js';
@@ -26,7 +27,7 @@ const winds={x:0,z:0};
 export function createGrotto({exit}){
   const p=V(),velocity=V(),test=V();
   const f=field(),held=new Set();
-  let scene,cam,avatar,cables,deck,ambient,hud,controls,stage,level=0;
+  let scene,cam,avatar,cables,deck,ambient,hud,controls,stage,people,level=0;
   let t=0,ride=null,depth=0,bag,angle=PI,yaw=PI,pitch=.09,zoom=5.4;
   let first=false,lamp=true,sprint=false,reset=true,toast='',until=0,distance=0;
   let side=0,ahead=0,court=null,juror='';
@@ -293,7 +294,7 @@ export function createGrotto({exit}){
       ride=null;
       if(cables)cables.visible=false;
       // Return the large survey lattices, formations and their GPU buffers.
-      discard();court=null;
+      discard();court=null;people?.dispose();people=null;
     },
     frame(dt,elapsed,render){
       if(!hud)return;
@@ -304,14 +305,31 @@ export function createGrotto({exit}){
       reset=false;
       if(court)stage.animate(t);
       else{stage.halo.rotation.y=t*1.16;stage.halo.position.y=stage.goal.y-.56+.16*sin(t*1.39)}
-      camera();update();render(cam,scene);
+      camera();update();
+      people??=createMapPeople({scene,camera:cam,id:'cave',perKind:2,
+        landingAt(x,z) {
+          const y=walking.floorAt(x,z);
+          if (!stage.blocked(x,y+depth+0.65,z) && !stage.blocked(x,y+depth+1.7,z)) return V(x,y,z);
+        },
+        clear(from,to,ray) {
+          ray.subVectors(to,from);
+          const n=Math.ceil(ray.length()/.66);
+          for(let i=1;i<n;i++){
+            const u=i/n;
+            if(stage.blocked(from.x+ray.x*u,from.y+depth+ray.y*u,from.z+ray.z*u))return false;
+          }
+          return true;
+        },
+      });
+      people.update(t,ride ? null : court ? 'court-'+court.index : 'hall-'+level,ride ? null : p,yaw);
+      render(cam,scene);
     },
     status(){
       return {active:!!hud,area,mu:area*3/2000,maximumDepth:halls.at(-1).depth,
         depths:halls.map(h=>h.depth),level,room:court?.name??halls[level].name,court:court?.index,warden:court?.index===0?occupant(p.x,p.z)?.name:null,
         verdict:court?juror:'',depth:max(0,-p.y),platformDepth:depth,
         riding:ride?halls[ride.to].depth:null,collection:bag?[...bag]:[],distance,lamp,first,
-        position:p.toArray(),target:stage?goalDistance():null,visible:avatar?.group.visible};
+        people:people?.status,position:p.toArray(),target:stage?goalDistance():null,visible:avatar?.group.visible};
     }
   };
 }

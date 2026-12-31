@@ -7,6 +7,7 @@ import {createSkyCombat} from './sky-combat.js';
 import {readSkySkills,learnSkySkill,equipSkySkill} from '../../skills/storage/sky-skills.js';
 import {createVisitor} from '../../player/rendering/walker-visitor.js';
 import {skyWeapons} from './sky-weapons.js';
+import {createMapPeople} from '../../people/application/village-people.js';
 import {forge} from '../../player/rendering/jian.js';
 import {SKY_HEIGHT} from '../rendering/sky-aether.js';
 import {eastX,eastZ,northX,northZ} from '../../../world/village/domain/site.js';
@@ -27,8 +28,13 @@ const ringFloor=(x,z)=>hypot(x,z-2)<12?.018:0;
 
 // Keep all high-altitude animation and shadows in metres relative to the court.
 // World-space travel is converted at the boundary, never on skinned vertices.
-export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear}){
+export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear,pick}){
   const palace=createSkyPalace({scene,renderer});
+  const people=createMapPeople({scene,camera,id:'sky',perKind:2,
+    landingAt(x,z) {
+      if (palace.walkable(x,z) && hypot(x,z-2)>12) return V(x,palace.floorAt(x,z),z);
+    },
+  });
   const masters=new Map(),player=actor(),opponent=actor();
   const grip=sceneLayer(),hero=createVisitor({
     floorAt:(x,z,y)=>ringFloor(x,z)||(palace.floorAt(x,z)??y),onRoof:true,
@@ -42,7 +48,7 @@ export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear})
   const distant=V(),above=V(0,6.2,115);
   let vx=0,vz=0,needsReset=true;
   const combat=createSkyCombat({scene,camera,player,opponent,onEnd:finish,castPalm:hero.castPalm});
-  const weapons=skyWeapons({scene,camera,gear,player,opponent,combat,palace,grip,sword});
+  const weapons=skyWeapons({scene,camera,gear,player,opponent,combat,palace,grip,sword,people,pick});
   const interactive=()=>!overlay&&(phase==='fight'||phase==='walk');
   let scope=0;
   const from=V(),rot=unitRotation(),goal=V(),focus=V(),temp=V(),flightPose=V();
@@ -407,6 +413,7 @@ export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear})
     }
     if(overlay&&(phase==='fight'||phase==='walk'))return;
     visitor(dt,t);lens(dt,t);plaques();
+    people.update(t,phase==='walk' ? 'sky' : null,phase==='walk' ? player.position : null,yaw);
     if(interactive()){
       if(phase==='fight'){temp.copy(opponent.position);temp.y+=1.06;temp.project(camera)}
       hud.loadout(weapons.status,phase==='fight',temp);
@@ -424,6 +431,6 @@ export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear})
     get position(){return player.position},get phase(){return phase},get overlay(){return overlay},
     get footsteps(){return hero.stepCount},
     get status(){return {phase,overlay,selected,near,landscape:phase==='overlook'?landscape:null,position:player.position,opponent:opponent.position,
-        battle:combat.status,gear:weapons.status,skills:readSkySkills()};},
+        battle:combat.status,gear:weapons.status,skills:readSkySkills(),people:people.status};},
   };
 }

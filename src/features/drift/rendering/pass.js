@@ -58,7 +58,7 @@ function ridges(scene){
   batch.add(group,new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true,fog:false}),'黄旗尖·远山');
   return group;
 }
-function shoulder(p,sign,d){
+export function shoulder(p,sign,d){
   const slope=clamp(-p.rz*sign*1.85,-1,1),u=Math.max(0,d-HALF-.29);
   const rise=u*u/(u+.84);
   return -.013+rise*slope*(.81+.18*Math.sin(p.y*.49)+.115*Math.cos(p.x*.207+p.z*.225))+

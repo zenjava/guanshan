@@ -13,7 +13,7 @@ const effect=(name,index)=>duelCue.emit({name,index});
 
 // Inventory and cooldowns belong to the traveller. Only collision, active
 // projectiles and the hand socket are tied to the palace's local coordinates.
-export function skyWeapons({scene,camera,gear,player,opponent,combat,palace,grip,sword}){
+export function skyWeapons({scene,camera,gear,player,opponent,combat,palace,grip,sword,people,pick}){
   const hero=player.position,foe=opponent.position;
   const delta=V(),forward=V(),sight=V();
   let arts,fx,aiming=false,fighting=false,aim=0,draw=0,kick=0,swipe=0;
@@ -74,11 +74,18 @@ export function skyWeapons({scene,camera,gear,player,opponent,combat,palace,grip
     }else{
       camera.getWorldDirection(forward);
       sight.copy(camera.position).addScaledVector(forward,58);
-      forward.subVectors(sight,origin).normalize();
+      if (gear.kind==='sniper') {
+        origin.copy(camera.position);
+        const cover=pick?.(.5,.5);
+        if (cover) sight.copy(cover);
+      } else forward.subVectors(sight,origin).normalize();
     }
-    fx??=makeProjectiles({scene,camera,duel:layer,terrain:{
+    fx??=makeProjectiles({scene,camera,duel:layer,people,terrain:{
       ground(x,z){return palace.floorAt(x,z)??-60},
-    },settle(){impacts++}});
+    },settle(_shot,result){
+      impacts++;
+      if (result.fallen) say('击中'+result.name+' · 已倒地');
+    }});
     fx.launch({kind:gear.kind,id,origin,direction:forward,model:gear.model,point:sight,draw:1});
     shots++;kick=1;draw=0;pending=0;delay=.27;
   }

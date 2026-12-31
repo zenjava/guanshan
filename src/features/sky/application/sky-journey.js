@@ -128,7 +128,7 @@ export function createSkyJourney({canvas,camera,renderer,scene,render,flight,rid
       cloudHero.group.visible=false;
       sky.scene.add(cloudHero.group);
     }else if(!city&&t>=3.9){
-      city=skyCity({scene:sky.scene,camera,renderer,hud,input,reset,returnHome,gear});
+      city=skyCity({scene:sky.scene,camera,renderer,hud,input,reset,returnHome,gear,pick:render.pick});
     }else if(city&&t>4.1)city.warm();
   }
   function captureView(){

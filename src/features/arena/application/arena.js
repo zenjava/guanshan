@@ -3,7 +3,8 @@ import { vec3 } from '../../../engine/spatial/coordinates.js';
 import {duelCue} from '../../../engine/resources/audio-events.js';
 import {bindKeyboard,focusCanvas,isHidden} from '../../../engine/platform/browser/input.js';
 import {arenaSurface} from '../ui/arena-surface.js';
-import { atField, arenaSite, fieldSelector } from './arena-field.js';
+import { atField, arenaSite, fieldSelector, inCover } from './arena-field.js';
+import { isBrook } from '../../../world/terrain/application/valley.js';
 import { matchOptions, matchHash, MATCH_RULES, CLASSIC } from '../domain/arena-layouts.js';
 import { createMatchLobby } from '../ui/arena-lobby.js';
 import { opponents } from './arena-opponents.js';
@@ -12,6 +13,7 @@ import { createArenaSky } from './arena-sky.js';
 import { createSwordArts } from '../../skills/rendering/immortal-sword.js';
 import { duelUi } from '../ui/arena-ui.js';
 import { createArenaDragon } from './arena-dragon.js';
+import { createMapPeople } from '../../people/application/village-people.js';
 const V = vec3;
 const { sin, cos, hypot, min, max, atan2 } = Math;
 const delay = [1.05, 3.1, 6.4];
@@ -19,6 +21,17 @@ const sound = (name, info) =>
   duelCue.emit({ name, ...info });
 export function createArena({ scene, terrain, camera, walker, enterWalk, rememberView, flight, notice, canvas, pauseWorld,borrowMount }) {
   const { x: X, z: Z } = arenaSite;
+  const people = createMapPeople({
+    scene, camera, id:'arena', perKind:2,
+    landingAt(x,z) {
+      if (atField(x,z,-1) && !inCover(x,z,0.65) && (!arenaSite.whole || !terrain.isBlocked(x,z) && !isBrook(x,z)))
+        return V(x,terrain.ground(x,z),z);
+    },
+    clear(from,to,ray) {
+      const length=ray.subVectors(to,from).length();
+      return red.clearance(from,ray.normalize(),length) >= length - 0.15;
+    },
+  });
   let detachSky;
   const origin = V(),
     dir = V(),
@@ -228,6 +241,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     reset();
     selectField(opts.map);
     lastMap=opts.map;
+    people.arrive();
     lastDragon=!!ride;
     if (ride) {
       gear.cancel();
@@ -443,10 +457,15 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     focusCanvas(canvas);
   }
   function trace(query) {
-    return active && !mode ? red.trace(query) : null;
+    if (!active || mode) return null;
+    const rival=red.trace(query);
+    if (query.kind!=='sniper') return rival;
+    const distance=red.clearance(query.origin,query.direction,rival?.distance ?? query.distance);
+    return people.trace({...query,distance}) || rival;
   }
   function hit(event) {
-    return active && !mode ? red.hit(event) : { hit: false };
+    if (!active || mode) return {hit:false};
+    return people.hit(event) || red.hit(event);
   }
   function strike(query) {
     const q = trace({ ...query, distance: min(query.distance + 0.08, 9), previous: 1, progress: 1 });
@@ -456,6 +475,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     surrounding(t, camera,arenaSite.custom);
     const p = walker.position;
     const playing = walker.active && !flight.active && !walker.portrait;
+    people.update(t,active ? lastMap : null,active ? p : null,walker.viewYaw);
     if (!playing && !mounted && arts) arts.clear();
     const paused = suspend || gear.open || mode === 'pause' || (active && !playing);
     const delta = paused ? 0 : dt;
@@ -587,6 +607,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     get status() {
       return {
         active,
+        people:people.status,
         rule: matchRule,
         lobby:lobby.visible,map:arenaSite.plan.id,arenaName:arenaSite.plan.name,
         participants:active?total+1:0,cover:arenaSite.plan.blocks.length,

@@ -206,7 +206,7 @@ export function createRaceWorld(shared){
     get status(){
       if(!state)return {active:false};
       const {player:h,order,elapsed}=state.heat;
-      return {active:true,phase:state.phase,paused:state.modal==='pause',screen:state.modal,
+      return {active:true,people:stage.people,phase:state.phase,paused:state.modal==='pause',screen:state.modal,
         busy:state.busy,count:state.count,serial:state.serial,rider:state.rider,distance:state.distance,
         time:elapsed,metres:h.s,rank:order.indexOf(h)+1,lane:h.d,energy:h.energy,speed:h.speed,
         firstPerson:state.view,order:order.map(x=>x.id),coins:book.data.coins,isolated:inspect,

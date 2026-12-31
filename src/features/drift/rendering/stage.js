@@ -1,9 +1,10 @@
 import * as T from 'three';
-import {pass} from './pass.js';
+import {pass,shoulder} from './pass.js';
+import {createMapPeople} from '../../people/application/village-people.js';
 import {vehicle} from './cars.js';
 import {rearViews} from './rear-views.js';
 import {canvasMap,removeMeshes} from './mesh.js';
-import {clamp,random} from '../domain/course.js';
+import {clamp,random,HALF} from '../domain/course.js';
 
 function trails(scene){
   const rng=random(4375);
@@ -92,6 +93,19 @@ export function stage({track,renderer,environment,render}){
   shadow.geometry.name=shadow.name='黄旗尖·轮下接触阴影';
   const direction=new T.Vector3(),origin=new T.Vector3();
   const skillStage={scene,camera,origin,direction,lift:1.5};
+  const facing=new T.Vector3(), road={};
+  let driver;
+  const people=createMapPeople({scene,camera,id:'drift',perKind:1,
+    landingAt(x,z) {
+      const p=driver.pose;
+      const along=(x-p.x)*p.rz-(z-p.z)*p.rx;
+      track.sample(driver.s+along,driver.dir,road);
+      const side=(x-road.x)*road.rx+(z-road.z)*road.rz;
+      const d=Math.abs(side);
+      if (d>HALF+1 && d<HALF+10)
+        return new T.Vector3(x,road.y+shoulder(road,Math.sign(side),d),z);
+    },
+  });
   let car,model,angle=0;
   const field=[];
   function grid(rivals){
@@ -187,6 +201,9 @@ export function stage({track,renderer,environment,render}){
         p.y+.982+(look.y-p.y)*.37,z-p.rx*3.37+p.rz*Math.sin(angle)*1.51);
       camera.lookAt(target);orient((aspect<1?63:54)+r.speed*.24);
     }
+    driver=r;
+    camera.getWorldDirection(facing);
+    people.update(r.elapsed,garage?'drift-garage':'drift',origin,Math.atan2(facing.x,facing.z));
     mirrors.draw(camera,car,r,!garage&&first,traffic);
     effects.tick(dt,r,root,first);
     skills();
@@ -197,7 +214,8 @@ export function stage({track,renderer,environment,render}){
     grid([]);
     mirrors.dispose();car?.dispose();effects.dispose();route.dispose();lamp.shadow.dispose();
     shadow.geometry.dispose();shadow.material.dispose();contact.dispose();
+    people.dispose();
     scene.clear();
   }
-  return {draw,select,grid,dispose,skillStage,get mirrors(){return mirrors.status()},reset(){effects.reset();mirrors.reset();angle=0},get chunks(){return route.chunks}};
+  return {draw,select,grid,dispose,skillStage,get people(){return people.status},get mirrors(){return mirrors.status()},reset(){effects.reset();mirrors.reset();angle=0},get chunks(){return route.chunks}};
 }

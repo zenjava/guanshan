@@ -1,3 +1,5 @@
+import {createMapPeople} from '../../people/application/village-people.js';
+import {vec3} from '../../../engine/spatial/coordinates.js';
 import {watchFocus,inputScope,isEmbedded,isHidden} from '../../../engine/platform/browser/input.js';
 import {invalidateShadows,releaseScene} from '../../../engine/rendering/scene-state.js';
 import {claimSurface} from '../../../engine/presentation/scene-surface.js';
@@ -125,6 +127,10 @@ export function createSnowWorld({canvas,renderer,render,environment,audio,notice
  function build({lookout:initialLookout,sprint:initialSprint=false,weather:initialWeather='clear'},massif){
    const {scene,camera,env}=createSnowStage(environment,initialWeather,innerWidth,innerHeight);
    const route=createSnowRoute(),context={scene,camera,renderer,route,env,tiles,massif};
+   const snowView=vec3();
+   const people=own(createMapPeople({scene,camera,id:'snow',perKind:2,
+     landingAt:(x,z)=>vec3(x,route.height(x,z),z),
+   }));
    const lights=own(lighting(context));
    const surface=context.surface=own(createSnowSurface(context));
    const terrain=own(createSnowTerrain(context));
@@ -360,6 +366,8 @@ export function createSnowWorld({canvas,renderer,render,environment,audio,notice
      forest.update(dt,p);perf?.mark(7);
      weather.update(dt,p);lights.update(dt,p,seat);perf?.mark(8);
      invalidateShadows(renderer);
+     camera.getWorldDirection(snowView);
+     people.update(env.time,'snow',run.lookout || seat ? null : rig.group.position,Math.atan2(snowView.x,snowView.z));
      render(camera,scene);
      perf?.mark(9);
      if(freeze)audio.mountain(null);
@@ -410,7 +418,7 @@ export function createSnowWorld({canvas,renderer,render,environment,audio,notice
          slope,bank,segment,lane,surfaceY,boardYaw,clearance,parked,fallCause,impact,brake,slip,landingSpeed,
          lift:{...lift.status,passenger:h?.toArray()},screen:camera.position.toArray(),weather:env.weather,
          crystal:run.lookout==='crystal'?habits[run.crystal]:null,park:{...physics.park.status},
-         climate:{...weather.status},massif:terrain.massif,crowd:{...crowd.status},surface:{...surface.status},wind:env.wind.toArray(),
+         people:people.status,climate:{...weather.status},massif:terrain.massif,crowd:{...crowd.status},surface:{...surface.status},wind:env.wind.toArray(),
          tracks:state.boards.map(b=>surface.sample(b.x,b.z,{})),
          physics:state.boards.map(b=>[b.pressure,b.flex,b.grounded,b.yaw,b.slope,b.edge]),
          race:{...race},stats:perf?.sample,cost:perf?.report(),memory:memory()};

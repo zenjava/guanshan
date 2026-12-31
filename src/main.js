@@ -594,10 +594,16 @@ function enterCourt(origin){
     anchored=false;renderer.shadowMap.needsUpdate=true;
   };
 }
+const peopleView=V(), peopleGround=V();
+function peopleAt(t, focus, map) {
+  camera.getWorldDirection(peopleView);
+  people.update(t,map,focus,Math.atan2(peopleView.x,peopleView.z));
+}
 function drawCourt(dt,elapsed){
   const courtFocus=court.focus;
   changeSky(elapsed,dt,false);
   basketball.illuminate();
+  peopleAt(elapsed,courtFocus,'basketball');
   scene.fog.density=Math.min(scene.fog.density,air.uHazeDensity.value*2.85);
   renderer.shadowMap.needsUpdate=true;
   stableShadows(elapsed,courtFocus);
@@ -709,7 +715,20 @@ function drawVillage(dt){
   if(firstVillageFrame)performance.mark('guanshan:simulate');
   simulateWorld(mode===5?walker:null);
   wildlife.update(dt,elapsed);
-  people.update(elapsed,!duel.active,mode===5&&!duel.active&&!flight.active&&!rides.active);
+  const position = (rides.active ? rides.shadowGroup?.position : walker.position) ?? walker.position;
+  const personMap = duel.active ? null : inRange(position.x,position.z) ? 'hunt' : 'world';
+  let personFocus = null;
+  if (personMap && mode===5) {
+    if (!flight.active && !rides.active) personFocus=position;
+    else {
+      const floor=terrain.ground(position.x,position.z);
+      if (position.y-floor<22) personFocus=peopleGround.set(position.x,floor,position.z);
+    }
+  } else if (personMap && !inside() && camera.position.distanceToSquared(lens.centre)<48 ** 2) {
+    const {x,z}=lens.centre;
+    personFocus=peopleGround.set(x,terrain.ground(x,z),z);
+  }
+  peopleAt(elapsed,personFocus,personMap);
   plantTick?.(elapsed,camera);
   landscapes(dt);
   updateDoors(dt,camera,walker);
@@ -824,7 +843,7 @@ function goHunt(zone='camp'){
  if(duel?.active||!outposts.some(p=>p.kind===zone))return false;
  enterWalk();
  const ready=wildlife.enterPost(zone,equipment?.status?.kind);
- if(ready)resumeVillage();
+ if(ready){people.arrive();resumeVillage()}
  return ready;
 }
 function huntPost(zone){
@@ -980,6 +999,7 @@ async function startVillage(loading,boot,jobs){
     canvas,renderer,render,scene,camera,audio:audioWorld,air,
     surface(p,dt,t){
       changeSky(t,dt,false,true);stableShadows(t,p);
+      peopleAt(t,p,'waterfront');
       plantTick?.(t,camera);landscapes(dt);animate(t,camera);render();
     },
   },{

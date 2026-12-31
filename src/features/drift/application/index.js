@@ -205,7 +205,7 @@ export function createDrift({canvas,renderer,render,environment,audio,notice}){
   function status(){
     if(!exit||!run)return {active:false,error:lastError};
     return {
-      active:true,phase,vehicle:run.car.id,models:CARS.map(c=>c.id),direction:dir===1?'up':'down',
+      active:true,people:world.people,phase,vehicle:run.car.id,models:CARS.map(c=>c.id),direction:dir===1?'up':'down',
       mode:racing?'sprint':'solo',rank:competition?.rank,
       ...(preview&&competition?{standings:competition.standings().map(v=>[v.id,v.distance])}:{}),
       camera:first?'cockpit':'chase',...(preview?{mirrors:world.mirrors}:{}),countdown:count,remaining:run.timeLeft,elapsed:run.elapsed,

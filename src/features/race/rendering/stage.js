@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {releaseScene} from '../../../engine/rendering/scene-state.js';
-import {point} from '../domain/meet.js';
+import {point,R,STRAIGHT,WIDTH} from '../domain/meet.js';
+import {createMapPeople} from '../../people/application/village-people.js';
 import {stadium} from './stadium.js';
 import {makeRunners} from './runners.js';
 
@@ -18,6 +19,15 @@ export function createStage({environment,render,renderer},inspect,viewport){
   };
   // Only dispose what was built here. Cross-world effects own their meshes.
   const owned=scene.children.slice();
+  const facing=new T.Vector3();
+  const people=createMapPeople({scene,camera,id:'race',perKind:1,
+    landingAt(x,z) {
+      const radius=Math.hypot(x,Math.max(0,Math.abs(z)-STRAIGHT*.5));
+      const lane=radius-R;
+      if ((lane>-38 && lane<-1.5) || (lane>WIDTH+1.5 && lane<WIDTH+11))
+        return new T.Vector3(x,1.1*(1-x/radius),z);
+    },
+  });
   let viewKey='';
   function paint(state){
     const {heat,rider,distance,phase,count}=state;
@@ -66,6 +76,8 @@ export function createStage({environment,render,renderer},inspect,viewport){
       runners(runner,preview?rider:0,firstPerson&&runner===h);
       runner.p=old;
     }
+    camera.getWorldDirection(facing);
+    people.update(heat.elapsed,preview?'race-lobby':'race',pos,Math.atan2(facing.x,facing.z));
     render(camera,scene);
   }
   function dispose(){
@@ -81,7 +93,8 @@ export function createStage({environment,render,renderer},inspect,viewport){
       }
     });
     for(const resource of resources)resource.dispose();
+    people.dispose();
     releaseScene(scene);
   }
-  return {paint,dispose,metrics,context:{scene,camera,origin:pos,lift:1.96,direction}};
+  return {paint,dispose,metrics,get people(){return people.status},context:{scene,camera,origin:pos,lift:1.96,direction}};
 }
