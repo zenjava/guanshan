@@ -2,8 +2,9 @@ import { Euler, Matrix4, Quaternion, Vector3, MathUtils } from 'three';
 import { courtLayout } from './court-layout.js';
 import { defensiveMotion } from './basketball-defense.js';
 import { dunkMotion } from './basketball-dunk.js';
+import { crawlStroke } from '../../player/domain/ground-gait.js';
 
-const { PI, sin, cos, abs, atan2, hypot, sqrt, min, max } = Math;
+const { PI, sin, cos, abs, acos, atan2, hypot, sqrt, min, max } = Math;
 const { clamp, lerp, smoothstep } = MathUtils;
 const V = () => new Vector3(), Q = () => new Quaternion();
 const HZ = 120, r = courtLayout.ballRadius, rim = courtLayout.hoops.plusX.center;
@@ -469,7 +470,8 @@ function stanceMotion(model,body) {
   function advance(actor,tick,ball,state,arms) {
     const {velocity,jump,shot}=actor;
     const speed=hypot(velocity.x,velocity.z);
-    const run=smoothstep(speed,.9,4.05);
+    const run=smoothstep(speed,2.05,4.05);
+    const { low: squat, prone } = actor.posture;
     const side=body.across(velocity), along=body.along(velocity);
     const marking=state.marking;
     const defense=marking?.base||0;
@@ -481,8 +483,8 @@ function stanceMotion(model,body) {
     const shuffle=lateral ? Math.sign(side) : 0;
     if(shuffle && shuffle!==sliding) cycle=shuffle<0 ? 0 : .5;
     sliding=shuffle;
-    const stride=shuffle ? (.398+.176*run)/max(.68,abs(side)) : 2/lerp(2.36,4.03,run);
-    const stance=shuffle ? .5 : lerp(.50,.299,run);
+    const stride=shuffle ? (.398+.176*run)/max(.68,abs(side)) : 2/lerp(2.36,3.64,run);
+    const stance=shuffle ? .5 : lerp(.54,.34,run);
     const vertical=jump ? actor.jumpAge : 0;
     const {guard,low,phase,press,facing}=state;
     const dunk=shot?.launchTick!=null;
@@ -501,10 +503,10 @@ function stanceMotion(model,body) {
     move+=clamp(smoothstep(speed,0,.82)-move,-.12,.105);
     sideLean+=.11*(side/4.2-sideLean);
     const rate=shuffle ? min(1,abs(side)/.68) : min(1,speed/.77);
-    if(!jump && speed>.025) cycle=(cycle+rate/(HZ*stride))%1;
+    if(!jump && speed>.025) cycle=(cycle+lerp(rate/stride,speed/.66,prone)/HZ)%1;
     const counter=sin(cycle*tau)*move, wave=cos(cycle*2*tau)*move;
     const live=Number(actor.phase==='live' || actor.phase==='ready');
-    const crouch=live*(.115+.093*low+.024*defense)*(1-rise);
+    const crouch=live*(.115+.093*low+.024*defense)*(1-rise)+.20*squat;
     // If braking carries the ball across the body, lead with the shoulder
     // before contact. Keep the same support through the first part of the
     // push/gather. Neither the planted feet nor the court root chase the ball.
@@ -541,8 +543,8 @@ function stanceMotion(model,body) {
     hips.position.set(pelvisX,height,pelvisZ);
     hips.rotation.set(0,-.064*counter,-.028*sideLean+.013*counter);
     const windup=.26*brace+.18*impact;
-    const bend=.034+.119*dunkReach+(1-rise)*(.144*live+.13*low+.042*along+.078*press)+windup+
-      .057*state.exhale+.38*reachZ+(marking?.tilt||0);
+    const bend=lerp(.034+.119*dunkReach+(1-rise)*(.144*live+.13*low+.042*along+.078*press)+windup+
+      .057*state.exhale+.38*reachZ+(marking?.tilt||0)+.15*squat,1.47,prone);
     const twist=(marking?.turn||0)+.148*dunkReach, lean=(marking?.roll||0)-.298*dunkReach;
     torso.rotation.set(bend,.078*counter+.07*facing*press+.49*reachTurn+.44*twist,
       -.095*sideLean-.045*facing*press-.33*reachX+.45*lean);
@@ -552,8 +554,19 @@ function stanceMotion(model,body) {
     // solving the knees, while keeping both planted soles fixed on the court.
     const desired=max(arms[0].dropNeeded(),arms[1].dropNeeded());
     lower=jump ? 0 : clamp(desired,lower-.014,lower+.026);
-    hips.position.y-=lower;
+    hips.position.y=lerp(hips.position.y-lower,.154+.01*wave,prone);
     for(const leg of legs) leg.solve(actor.heading);
+    if(prone)for(const {s,leg,shin,foot} of limbs) {
+      const drive=move*crawlStroke(cycle,-s).push;
+      const thigh=1.44-.21*drive, spread=s*(.14+.48*drive);
+      const knee=.154-.426*cos(thigh)*cos(spread);
+      const roll=1.89+.16*drive;
+      const ankle=max(.18+.08*drive,.081*cos(roll)+.193*sin(roll)+.013);
+      const calf=acos(clamp((knee-ankle)/.418,-1,1));
+      leg.rotation.set(lerp(leg.rotation.x,thigh,prone),leg.rotation.y,lerp(leg.rotation.z,spread,prone));
+      shin.rotation.x=lerp(shin.rotation.x,calf-thigh,prone);
+      foot.rotation.set(lerp(foot.rotation.x,roll-calf,prone),foot.rotation.y,lerp(foot.rotation.z,-s*.14,prone));
+    }
     const lift=smoothstep(max(-limbs[0].leg.rotation.x,-limbs[1].leg.rotation.x)+bend,.16,1.25);
     hemFront.position.set(0,.035+.037*lift,.031*lift);
     tails.rotation.set(.115*move+.028*sin(tick*.08),.04*counter,0);
@@ -570,13 +583,14 @@ function stanceMotion(model,body) {
     if(state.readyAge>=0) look+=.20*smoothstep(nod,0,17)*(1-smoothstep(nod,19,46));
     if(marking && actor.phase!=='flight') look+=.54*marking.look;
     look+=.184*state.exhale-.052*state.salute;
-    neck.rotation.set(-.59*bend+.42*look,-.55*chest.rotation.y,.046*sideLean);
+    neck.rotation.set(-.59*bend+.42*look-.08*prone,-.55*chest.rotation.y,.046*sideLean);
     head.rotation.set(-.36*bend+.58*look,-.5*torso.rotation.y+.026*sin(tick*.018)+.8*(marking?.lookX||0),
       .012*counter+facing*(.042*state.exhale-.034*state.salute));
     base.copy(hips.quaternion).multiply(torso.quaternion).multiply(chest.quaternion);
     return base;
   }
-  return {advance,reset,landed:tick=>tick-landTick<32};
+  return {advance,reset,landed:tick=>tick-landTick<32,
+    support(side) { return crawlStroke(cycle,side); }};
 }
 
 // Independent clocks drive the feet and the ball. A bounce can start only
@@ -598,7 +612,7 @@ export function createDribbleMotion(id,model) {
   const chestQ=Q();
   let active=null, requested=strong, switched=0, driveTick=null, getTick=null;
   let duration=22, startVy=0, dropping=false, lowBounce=false, heldStart=false;
-  let nextLow=false, destination=strong;
+  let nextLow=false, crawlBounce=false, destination=strong;
   let airborneAt=null, lastRelease=0, scoredAt=null, missedAt=null, readyAt=0, initial=false;
   let shotFollowAt=null;
 
@@ -611,7 +625,7 @@ export function createDribbleMotion(id,model) {
     switched=0; lastRelease=0; active=null;
     readyAt=tick;
     airborneAt=scoredAt=missedAt=driveTick=getTick=shotFollowAt=null;
-    dropping=heldStart=lowBounce=nextLow=false;
+    dropping=heldStart=lowBounce=nextLow=crawlBounce=false;
     destination=strong;
     previousVelocity.copy(actor.velocity);
     initial=true;
@@ -676,7 +690,7 @@ export function createDribbleMotion(id,model) {
     const lowContact=lowBounce && (driveTick!=null || !!ball?.catchPoint);
     // Keep the current low bounce reachable, but let the following bounce
     // return to normal height as soon as pressure or running subsides.
-    nextLow=speed>2.38 || pressed || requested!==state.facing;
+    nextLow=speed>2.38 || pressed || requested!==state.facing || actor.stance==='prone';
     const needLow=Number(actor.attacking && (lowContact || ball?.phase==='free' ||
       (!actor.shot && nextLow)));
     state.low+=clamp(needLow-state.low,-.049,.079);
@@ -754,11 +768,11 @@ export function createDribbleMotion(id,model) {
     const out=a.sample, side=destination;
     out.detach=true;
     out.catchHand=nameOf(side);
-    out.dropVy=lowBounce ? -3.4:-3.73;
-    out.catchHeight=lowBounce ? .67 : .85;
-    const time=(lowBounce?39.6:48.1)/HZ;
-    const x=side*(lowBounce ? .345 : .332);
-    const z=lowBounce ? .263 : .29;
+    out.dropVy=crawlBounce ? -2.92 : lowBounce ? -3.4 : -3.73;
+    out.catchHeight=crawlBounce ? .52 : lowBounce ? .67 : .85;
+    const time=(crawlBounce ? 35.5 : lowBounce ? 39.6 : 48.1)/HZ;
+    const x=side*(crawlBounce ? .30 : lowBounce ? .345 : .332);
+    const z=crawlBounce ? .39 : lowBounce ? .263 : .29;
     body.court(out.catchTarget,temp.set(x,out.catchHeight,z));
     // Account for starting and braking before release. After detach only the
     // feet and hand may adapt. The airborne ball receives no animation edits.
@@ -788,17 +802,20 @@ export function createDribbleMotion(id,model) {
       driveTick=tick;
       heldStart=ball.phase==='held';
       destination=requested;
+      crawlBounce=actor.stance==='prone';
       lowBounce=nextLow || destination!==side;
       duration=heldStart?30:lowBounce?18:22;
       body.local(start,ball.p);
       startVy=clamp(ball.v.y,-.18,1.9);
     }
+    if(actor.stance==='prone')crawlBounce=true;
     const u=clamp((tick-driveTick)/duration,0,1);
     const low=Number(lowBounce);
     const turn=destination!==side;
-    center.set(lerp(start.x,side*(turn ? .278 : .33),blend(u)),0,
-      lerp(start.z,(turn ? .361 : .277)-low*.024,blend(u)));
-    center.y=cubic(start.y,lowBounce ? .55 : .72,startVy,lowBounce ? -3.40 : -3.73,u,duration/HZ);
+    center.set(lerp(start.x,side*(crawlBounce ? .30 : turn ? .278 : .33),blend(u)),0,
+      lerp(start.z,crawlBounce ? .39 : (turn ? .361 : .277)-low*.024,blend(u)));
+    center.y=cubic(start.y,crawlBounce ? .48 : lowBounce ? .55 : .72,startVy,
+      crawlBounce ? -2.92 : lowBounce ? -3.40 : -3.73,u,duration/HZ);
     const a=side<0?arms[0]:arms[1];
     const easing=heldStart ? smoothstep(u,0,.67):1;
     const press=smoothstep(u,.58,1);
@@ -826,17 +843,18 @@ export function createDribbleMotion(id,model) {
     let side=ball.catchHand ? sideOf(ball.catchHand):state.facing;
     const ready=smoothstep(since,3,19);
     const reach=1-smoothstep(remaining,3,27);
-    const high=ball.catchPoint?.y ?? (lowBounce ? .67 : .85);
+    const high=ball.catchPoint?.y ?? (crawlBounce ? .52 : lowBounce ? .67 : .85);
     if(missed) {
       body.local(center,ball.p);
       // Only a loose ball can be rescued by either hand. During a bounce
       // the receiving hand stays the one committed at the last real push.
       if(abs(center.x)>.105) side=Math.sign(center.x);
-      center.y=max(.52,center.y);
+      center.y=max(lerp(.52,.36,actor.posture.prone),center.y);
       center.x=clamp(center.x,-.66,.66);
       center.z=clamp(center.z,-.23,.69);
     } else {
-      center.set(side*.331,lerp(lastRelease,high+.018,ready)-.044*bell(since/12),.282);
+      center.set(side*(crawlBounce ? .30 : .331),lerp(lastRelease,high+.018,ready)-.044*bell(since/12),
+        crawlBounce ? .39 : .282);
       if(ball.catchPoint) {
         catchAt.copy(ball.catchPoint);
         const look=max(0,remaining)/HZ;
@@ -851,7 +869,7 @@ export function createDribbleMotion(id,model) {
     if(side!==state.facing) {
       const f=blend(since/19);
       old.palm.lerp(temp.set(state.facing*.296,lastRelease+.134,.31),1-f);
-      center.y=lerp(1.001,center.y,f);
+      center.y=lerp(crawlBounce ? .57 : 1.001,center.y,f);
     }
     a.normal.set(-side*.143,-.984,.11);
     a.finger.set(-side*.28,-.22*(1-ready),1);
@@ -895,7 +913,7 @@ export function createDribbleMotion(id,model) {
           actor.phase!=='live' && state.missAge<0 && !state.salute) finishShot(tick-shotFollowAt);
       else if(actor.phase==='live' && ball) {
         if(ball.ownerId!==id) receive(actor,tick,ball);
-        else if(ball.phase==='free' || actor.shot) {
+        else if(ball.phase==='free' || actor.shot || actor.leapTick!==null) {
           if(ball.phase==='held') shotPose(actor,tick);
           else gather(tick,ball);
         } else push(actor,tick,ball);
@@ -904,6 +922,18 @@ export function createDribbleMotion(id,model) {
     state.press=actor.phase!=='live' || driveTick==null || actor.shot || dropping ? 0 : bell((tick-driveTick)/duration);
     if(state.salute>0) state.phase='cheer';
     else if(torso.landed(tick) && state.phase==='idle') state.phase='land';
+    const prone=actor.posture.prone;
+    if(prone)for(const a of arms){
+      if(a.sample.intent!=='none'||a.sample.raised)continue;
+      const {reach,lift}=torso.support(a.s);
+      const speed=hypot(actor.velocity.x,actor.velocity.z);
+      const drive=smoothstep(speed,.03,.78);
+      const travel=drive*reach/max(.12,speed);
+      a.palm.lerp(temp.set(.238*a.s+.34*travel*body.across(actor.velocity),
+        .046+.077*drive*lift,.62+.36*travel*body.along(actor.velocity)),prone);
+      a.normal.lerp(temp.set(0,-1,0),prone).normalize();
+      a.finger.lerp(temp.set(0,0,1),prone).normalize();
+    }
     chestQ.copy(torso.advance(actor,tick,ball,state,arms));
     for(const a of arms) a.solve(chestQ,tick);
     previousVelocity.copy(actor.velocity);

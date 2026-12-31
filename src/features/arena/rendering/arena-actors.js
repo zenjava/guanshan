@@ -2,6 +2,7 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clone as copySkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { createVisitor } from '../../player/rendering/walker-visitor.js';
+import { runBlend, strideLength } from '../../player/domain/ground-gait.js';
 import { crowdRifle } from '../../equipment/rendering/equipment-models.js';
 import { prepareContact } from './arena-contact.js';
 
@@ -266,15 +267,6 @@ function resources() {
 const floor = { floorAt: () => 0, onRoof: false };
 const wind = { x: 0, z: 0 };
 const zero = new T.Vector3();
-// The sampler resets at a deterministic point in the gait for each actor.
-// The independent cycle clocks use the same metre-to-stride conversion as
-// the visitor. No pose, planted foot or previous frame leaks between actors.
-function strideLength(speed, low) {
-  const run = speed > 2.12 ? smoothstep(speed, 1.72, 3.13) : 0;
-  const walkRate = 1.52 + 0.49 * smoothstep(speed, 0.17, 1.57) + 0.48 * smoothstep(speed, 1.57, 2.18);
-  const runRate = 2.52 + 0.37 * smoothstep(speed, 1.64, 3.46) + 1.63 * smoothstep(speed, 3.46, 11.95);
-  return clamp((2 * speed) / (lerp(walkRate, runRate, run) - 0.18 * low), 0.53, lerp(1.51, 5.68, run));
-}
 export function makeRival({ scene, index = 0 }) {
   const k = Math.abs(Math.trunc(index)) % uniform.length;
   const root = new T.Group(),
@@ -429,20 +421,21 @@ export function makeRival({ scene, index = 0 }) {
       posture.forward = lerp(posture.forward, (dx * x + dz * z) / travel, mix);
       posture.side = lerp(posture.side, (dx * z - dz * x) / travel, mix);
     }
-    const period = strideLength(pace, posture.low) / Math.max(0.0001, pace);
-    phase = (phase + dt / period) % 1;
-    const sampleTime = pace > 0.085 ? (1 + phase) * period : elapsed;
+    const sprint = pace > 2.12;
+    const run = runBlend(pace, sprint) * (1 - posture.low);
+    phase = (phase + dt * pace / strideLength(pace, run, posture.low, posture.prone)) % 1;
     shared.sampler.animate(
-      sampleTime,
+      elapsed,
       zero,
       0,
       pace,
       wind,
       true,
-      pace > 2.12,
+      sprint,
       0.145 * style * flinch,
       0,
       posture,
+      phase,
     );
     for (let i = 0; i < bones.length; i++) {
       bones[i].position.copy(source[i].position);

@@ -56,6 +56,11 @@ export function createCourtUI({action,seek,silent}){
         <span class="bb-caption"></span>
       </div>
       <div class="bb-pad" data-play="stick" aria-label="移动摇杆"><i>W</i><i>A</i><i>S</i><i>D</i><div class="bb-knob"></div></div>
+      <div class="bb-posture" role="group" aria-label="人物姿势">
+        <button class="bb-glass" type="button" data-play="crouch" aria-pressed="false" aria-keyshortcuts="C" title="蹲下或起身 (C)">蹲</button>
+        <button class="bb-glass" type="button" data-play="prone" aria-pressed="false" aria-keyshortcuts="Z" title="趴下后移动可爬行 (Z)">趴</button>
+        <button class="bb-glass" type="button" data-play="leap" aria-keyshortcuts="K" title="跳跃 (K)">跳</button>
+      </div>
       <div class="bb-play">
         <button class="bb-glass" type="button" data-play="steal" hidden><span>断球</span><small>E</small></button>
         <button class="bb-glass" type="button" data-play="dunk" title="持球进入篮筐前方 2.2 米内，轻点灌篮"><span>灌篮</span><small>F</small></button>
@@ -88,6 +93,7 @@ export function createCourtUI({action,seek,silent}){
   const shot=$('[data-play=shoot]'),jump=$('[data-play=jump]'),reset=$('[data-act=reset]');
   const steal=$('[data-play=steal]'),dunk=$('[data-play=dunk]'),actions=[jump,shot,steal,dunk];
   const shootText=shot.firstElementChild,jumpText=jump.firstElementChild;
+  const posture=$('.bb-posture');
   const time=$('.bb-playerbar span'),slider=$('.bb-playerbar input'),toggle=$('[data-act=toggle]');
   const speed=$('[data-act=speed]'),bar=$('.bb-playerbar');
   let timer,storage='saved',scrubbing=false;
@@ -179,6 +185,14 @@ export function createCourtUI({action,seek,silent}){
   function hud(sim){
     const s=sim.state,p=sim.players.player,practice=s.mode==='practice',attacking=s.attacker==='player';
     const ready=s.phase==='ready',open=s.phase==='live',shotState=p.shot;
+    for(const button of posture.children){
+      const disabled=!open||p.jump||p.leapTick!==null||!!shotState||p.guardJumpTick!==null||p.stealTick!==null;
+      if(button.disabled!==disabled)button.disabled=disabled;
+      if(button.dataset.play!=='leap'){
+        const pressed=String(p.stance===button.dataset.play);
+        if(button.getAttribute('aria-pressed')!==pressed)button.setAttribute('aria-pressed',pressed);
+      }
+    }
     change(own,s.score.player);
     change(other,practice?s.attempts.player:s.score.ai);
     change(period,practice?'命中率':'第 '+s.possessionNo+' 攻');

@@ -1,7 +1,7 @@
 import {inputScope} from '../../../engine/platform/browser/input.js';
 const {max,hypot}=Math;
 const keys=new Set(['KeyW','KeyS','KeyD','KeyA','ArrowLeft','ArrowRight','ArrowUp','ArrowDown',
-  'KeyF','KeyV','KeyE','KeyR','ShiftLeft','ShiftRight','Space','Escape']);
+  'KeyF','KeyV','KeyE','KeyR','KeyC','KeyZ','KeyK','ShiftLeft','ShiftRight','Space','Escape']);
 
 export function bindCaveInput(hud,act,held,{turn,wheel,aim}){
     function clear(){
@@ -22,7 +22,8 @@ export function bindCaveInput(hud,act,held,{turn,wheel,aim}){
         return;
       }
       if(e.code==='Escape'){act('exit');return}
-      const command={KeyE:'action',KeyV:'view',KeyF:'lamp',KeyR:'collection'}[e.code];
+      const command={KeyE:'action',KeyV:'view',KeyF:'lamp',KeyR:'collection',
+        KeyC:'crouch',KeyZ:'prone',KeyK:'leap'}[e.code];
       if(command)act(command);else held.add(e.code);
     };
     listen(window,'keydown',keydown,{capture:true});

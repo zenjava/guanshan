@@ -57,6 +57,10 @@ body.skyward main,body.skyward #restore,body.skyward #jump-note{display:none!imp
 #cloud-city .control-row button{padding:9px 13px;min-width:82px;border-radius:21px;flex-direction:column;gap:2px;min-height:55px}
 #cloud-city .control-row .gold{min-height:66px}
 #cloud-city .control-row button[data-dim=true]{background:#0a192f99;color:#dadcd5}
+#cloud-city .ground-posture{position:absolute;left:var(--pad);bottom:calc(var(--base) + 96px);display:flex;gap:5px}
+#cloud-city .ground-posture button{min-width:42px;padding-inline:10px}
+#cloud-city .ground-posture button[aria-pressed=true]{background:var(--gold);color:#372311}
+#cloud-city .ground-posture button:disabled{opacity:.55;cursor:default}
 #cloud-city .warning{position:absolute;top:calc(var(--pad) + 76px);left:50%;transform:translateX(-50%);max-width:90%;font-weight:600;white-space:nowrap;text-shadow:0 1px 5px #08161b,0 1px 3px #11242b;text-align:center}
 #cloud-city .warning[data-alert=true]{background:#811907da;color:#fff4d9;padding:6px 18px;border:1px solid #ffd8a2;border-radius:22px}
 #cloud-city .stick{position:absolute;bottom:var(--base);left:var(--pad);height:106px;width:106px;border-radius:50%;background:#0a273148;border:1px solid #fffc;pointer-events:auto;touch-action:none;display:grid;place-items:center}
@@ -82,6 +86,8 @@ body.skyward main,body.skyward #restore,body.skyward #jump-note{display:none!imp
 #cloud-city .battle-bars{left:var(--pad);transform:none;max-width:calc(100% - 146px);width:75%;padding:10px 12px;gap:9px;font-size:12px}
 #cloud-city .control-row{gap:4px}
 #cloud-city .control-row button{min-width:61px;font-size:12px;padding:7px 9px}
+#cloud-city .ground-posture{bottom:calc(var(--base) + 88px)}
+#cloud-city[data-mode=fight] .ground-posture{bottom:calc(var(--base) + 150px)}
 #cloud-city .warning{font-size:12px;white-space:normal;width:max-content}
 #cloud-city .climb-meter{font-size:12px}
 }
@@ -219,6 +225,11 @@ export function skyHud(action,stick,press){
   <div class="tags">${SKY_SKILLS.map(s=>`<button type="button" class="sky-tag" data-act="meet-${s.id}" style="--gem:${s.color}">${s.master}</button>`).join('')}</div>
   <div class="battle-bars pill">${bar('sky-self')}${bar('sky-foe')}</div>
   <div class="warning"></div>
+  <div class="ground-posture" role="group" aria-label="人物姿势" hidden>
+    <button type="button" data-act="crouch" aria-pressed="false" aria-keyshortcuts="C" title="蹲下或起身 (C)">蹲</button>
+    <button type="button" data-act="prone" aria-pressed="false" aria-keyshortcuts="Z" title="趴下后移动可爬行 (Z)">趴</button>
+    <button type="button" data-act="leap">跳</button>
+  </div>
   <div class="control-row">${['dodge','cast','attack'].map((s,i)=>`<button data-hold="${s}" class="${i===2?'gold':''}"><span></span><small></small></button>`).join('')}</div>
   <div class="codex pill" role="dialog" aria-label="天阙" hidden></div>`;
   document.body.appendChild(el);
@@ -230,6 +241,14 @@ export function skyHud(action,stick,press){
   const tagMap=new Map([...tags.children].map(n=>[n.dataset.act.slice(5),n]));
   const airPanel=q('.air-panel'),airKeys=q('.air-controls'),limit=q('.air-limit');
   const [airHeight,airSpeed,airDistance]=airPanel.querySelectorAll('strong');
+  const postureRow=q('.ground-posture'),[crouch,prone,leap]=postureRow.children;
+  function posture(stance,airborne){
+    for(const button of [crouch,prone]){
+      const pressed=String(button.dataset.act===stance);
+      if(button.getAttribute('aria-pressed')!==pressed)button.setAttribute('aria-pressed',pressed);
+    }
+    for(const button of postureRow.children)button.disabled=airborne;
+  }
   const airPresses=new Map(),meters=new Intl.NumberFormat('en-US',{maximumFractionDigits:0});
   const battlePresses=new Map();
   row.children[1].setAttribute('aria-keyshortcuts','Y L');
@@ -301,6 +320,8 @@ export function skyHud(action,stick,press){
     const transit=mode==='ascent'||mode==='return',hover=mode==='hover',walk=mode==='walk',fight=mode==='fight',wide=mode==='panorama'||mode==='overlook';
     release();el.dataset.mode=mode;el.hidden=mode==='off';veil.style.opacity=0;veil.hidden=!transit;
     tags.hidden=!walk;disc.hidden=!walk&&!fight&&!hover;
+    postureRow.hidden=!walk&&!fight;
+    leap.setAttribute('aria-keyshortcuts',fight?'N':'K N');leap.title=fight?'跳跃 (N)':'跳跃 (K)';
     airPanel.hidden=airKeys.hidden=!hover;limit.hidden=true;lookLabel=null;
     actions.hidden=note.hidden=!walk&&!wide;
     title.hidden=fight;bars.hidden=row.hidden=hint.hidden=!fight;meter.hidden=!transit;
@@ -345,7 +366,7 @@ export function skyHud(action,stick,press){
   function show(kicker,title,body,footer){
     kit.hide();
     if(!airKeys.hidden){release();airPanel.hidden=airKeys.hidden=true}
-    disc.hidden=tags.hidden=note.hidden=actions.hidden=ribbon.hidden=bars.hidden=row.hidden=hint.hidden=true;
+    disc.hidden=tags.hidden=note.hidden=actions.hidden=ribbon.hidden=bars.hidden=row.hidden=hint.hidden=postureRow.hidden=true;
     card.innerHTML=`<button type="button" data-act="close" aria-label="关闭" class="x">×</button><div class="chapter">${kicker}</div><h3>${title}</h3>${body}<div class="footer">${footer}</div>`;
     card.hidden=false;card.scrollTop=0;
   }
@@ -426,5 +447,5 @@ export function skyHud(action,stick,press){
     const n=tagMap.get(id);n.hidden=!visible;
     if(visible)n.style.transform=`translate(${x}px,${y}px) translate(-50%,-100%)`;
   }
-  return {view,flight,tag,show,list,greet,reward,battle,release,armory,survey,loadout:kit.update,hide:()=>{kit.hide();if(!airKeys.hidden)release();el.hidden=true}};
+  return {view,flight,tag,show,list,greet,reward,battle,release,armory,survey,posture,loadout:kit.update,hide:()=>{kit.hide();if(!airKeys.hidden)release();el.hidden=true}};
 }

@@ -12,6 +12,7 @@ import {forge} from '../../player/rendering/jian.js';
 import {SKY_HEIGHT} from '../rendering/sky-aether.js';
 import {eastX,eastZ,northX,northZ} from '../../../world/village/domain/site.js';
 import {ridge,torrent} from '../../../world/atlas/application/sites.js';
+import {createGroundPosture,postureSpeed} from '../../player/domain/ground-posture.js';
 import {falls,lake} from '../../../world/water/domain/watershed.js';
 
 const V = vec3;
@@ -30,6 +31,7 @@ const ringFloor=(x,z)=>hypot(x,z-2)<12?.018:0;
 // World-space travel is converted at the boundary, never on skinned vertices.
 export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear,pick}){
   const palace=createSkyPalace({scene,renderer});
+  const mobility=createGroundPosture();
   const people=createMapPeople({scene,camera,id:'sky',perKind:2,
     landingAt(x,z) {
       if (palace.walkable(x,z) && hypot(x,z-2)>12) return V(x,palace.floorAt(x,z),z);
@@ -87,6 +89,7 @@ export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear,p
     reset();weapons.clear();scope=0;vx=vz=player.speed=0;
     if(!immediate){from.copy(camera.position);rot.copy(camera.quaternion);fromFov=camera.fov}
     blend=immediate||reduce?1:0;
+    if(phase!==mode)mobility.reset();
     phase=mode;overlay='';near='';
     hero.group.visible=mode!=='off'&&mode!=='talk';
     hud.view(mode);
@@ -171,6 +174,11 @@ export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear,p
       return;
     }
     if(interactive()){
+      if(id==='crouch'||id==='prone'||id==='leap'){
+        if(phase==='fight'&&combat.status.phase!=='fight')return;
+        if(id==='leap')mobility.jump();else mobility.toggle(id);
+        return;
+      }
       if(id==='gear'){overlay='gear';reset();hud.armory(weapons.status);return}
       if(weapons.action(id,yaw))return;
     }
@@ -213,6 +221,9 @@ export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear,p
       if(code==='KeyG')return action('gear');
       if(code==='KeyT')return action('reload');
       if(!overlay){
+        if(code==='KeyC')return action('crouch');
+        if(code==='KeyZ')return action('prone');
+        if(code==='KeyN'||(code==='KeyK'&&phase==='walk'))return action('leap');
         if(code==='KeyF')return action('aim');
         const i=['KeyQ','KeyE','KeyX'].indexOf(code);
         if(i>=0)return action('art-'+(i+1));
@@ -253,7 +264,8 @@ export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear,p
     return true;
   }
   function move(dt,x,z){
-    const p=player.position,gain=1-exp(-dt*14),speed=input.run?10.84:4.2;
+    const p=player.position,gain=1-exp(-dt*14);
+    const speed=(input.run&&mobility.stance==='stand'?10.84:2.28)*postureSpeed(mobility.pose);
     vx=lerp(vx,x*speed,gain);vz=lerp(vz,z*speed,gain);
     const n=max(1,Math.ceil(hypot(vx,vz)*dt/.12));
     for(let i=0;i<n;i++){
@@ -265,14 +277,15 @@ export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear,p
     player.speed=hypot(vx,vz);
     if(player.speed>.1)player.heading+=wrap(atan2(vx,vz)-player.heading)*(1-exp(-dt*14));
   }
-  function visitor(dt,time){
+  function visitor(dt,time,impact){
     const fight=phase==='fight'||phase==='result';
     const a=player.attack||player.cast;
     const swing=a>0?sin(a*PI):0;
     pose.form=null;pose.phase=-1;
     pose.swing=swing;pose.kind=fight?'knife':'none';pose.locked=fight;
     pose.pitch=player.cast?-.25:-.04;
-    pose.low=combat.status.dodging?.76:0;
+    pose.low=max(mobility.pose.low,combat.status.dodging?.76:0);
+    pose.prone=mobility.pose.prone;
     pose.forward=fight?input.forward:1;
     pose.side=fight?-input.side:0;
     if(interactive())weapons.update(dt,time,phase==='fight',input.trigger||phase==='fight'&&input.attack&&weapons.usesGear,yaw,pitch,pose);
@@ -282,9 +295,15 @@ export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear,p
     }else{
       flightPose.copy(player.position);
       if(fight)flightPose.y=.018;
+      flightPose.y+=mobility.height;
       const twist=player.attack?.54*sin((player.attack-.43)*PI*2)*swing:0;
-      hero.animate(dt,flightPose,(weapons.formHeading ?? player.heading)+twist,player.speed,wind,needsReset,player.speed>4.5,
-        -.12*swing+.17*player.hit,0,pose);
+      const facing=(weapons.formHeading ?? player.heading)+twist;
+      if(mobility.time)hero.leap(dt,flightPose,facing,mobility.velocity,player.speed,mobility.time,pose);
+      else {
+        if(impact)hero.land(impact);
+        hero.animate(dt,flightPose,facing,player.speed,wind,needsReset,player.speed>2.65,
+          -.12*swing+.17*player.hit,0,pose);
+      }
       hero.group.rotation.x+=.18*player.hit;
       if(interactive())weapons.afterPose(dt);
     }
@@ -332,10 +351,10 @@ export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear,p
       yaw+=wrap(a-yaw)*(1-exp(-dt*5.4))*smoothstep(dist,.46,1.22);
       const length=(vertical?5.8:4.4)+min(dist*.49,5.2),side=end?-2.6:-1.1;
       goal.set(p.x-sin(yaw)*length+cos(yaw)*side,2.95+dist*.28,p.z-cos(yaw)*length-sin(yaw)*side);
-      focus.lerp(opponent.position,.48);focus.y=1.04;
+      focus.lerp(opponent.position,.48);focus.y=1.04+.38*mobility.height-.24*pose.low-.28*pose.prone;
       fov=vertical?63:49;
     }else{
-      focus.y+=1.26;let d=range;
+      focus.y+=1.26+mobility.height-.36*pose.low-.48*pose.prone;let d=range;
       const dx=-sin(yaw)*cos(pitch),dz=-cos(yaw)*cos(pitch);
       for(let t=.4;t<range;t+=.18){
         const x=p.x+t*dx,z=p.z+t*dz,y=palace.floorAt(x,z);
@@ -398,7 +417,7 @@ export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear,p
   }
   function clearSkillInput(){
     input.side=input.forward=0;
-    input.run=input.attack=input.trigger=input.cast=input.dodge=false;
+    input.run=input.sprint=input.attack=input.trigger=input.cast=input.dodge=false;
     if(phase==='walk')vx=vz=player.speed=0;
     combat.clearInput();
     if(phase==='fight'&&!overlay)battleHud();
@@ -406,15 +425,19 @@ export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear,p
   function update(dt,t){
     const x=sin(yaw)*input.forward-cos(yaw)*input.side;
     const z=cos(yaw)*input.forward+sin(yaw)*input.side;
+    const impact=interactive()&&mobility.update(dt,phase==='walk'?input.sprint:input.dodge||combat.status.dodging);
     if(phase==='walk'&&!overlay)move(dt,x,z);
     if(phase==='fight'&&!overlay){
-      combat.update(dt,{x,z,gearAttack:weapons.usesGear,attack:input.attack||input.trigger,cast:input.cast,dodge:input.dodge});
+      const pace=postureSpeed(mobility.pose);
+      combat.update(dt,{x:x*pace,z:z*pace,gearAttack:weapons.usesGear,
+        attack:input.attack||input.trigger,cast:input.cast,dodge:input.dodge});
       if(phase==='fight')battleHud();
     }
     if(overlay&&(phase==='fight'||phase==='walk'))return;
-    visitor(dt,t);lens(dt,t);plaques();
+    visitor(dt,t,impact);lens(dt,t);plaques();
     people.update(t,phase==='walk' ? 'sky' : null,phase==='walk' ? player.position : null,yaw);
     if(interactive()){
+      hud.posture(mobility.stance, mobility.airborne);
       if(phase==='fight'){temp.copy(opponent.position);temp.y+=1.06;temp.project(camera)}
       hud.loadout(weapons.status,phase==='fight',temp);
     }
@@ -431,6 +454,7 @@ export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear,p
     get position(){return player.position},get phase(){return phase},get overlay(){return overlay},
     get footsteps(){return hero.stepCount},
     get status(){return {phase,overlay,selected,near,landscape:phase==='overlook'?landscape:null,position:player.position,opponent:opponent.position,
+        stance:mobility.stance,jumping:mobility.airborne,jumpHeight:mobility.height,
         battle:combat.status,gear:weapons.status,skills:readSkySkills(),people:people.status};},
   };
 }

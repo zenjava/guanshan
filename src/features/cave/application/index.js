@@ -10,6 +10,7 @@ import {hall,shaft} from '../rendering/geology.js';
 import {field,tintField} from '../rendering/mineral.js';
 import {courts,occupant} from '../domain/fengdu.js';
 import {makeFengdu} from '../rendering/fengdu.js';
+import {createGroundPosture,postureSpeed} from '../../player/domain/ground-posture.js';
 import {display} from '../ui/view.js';
 
 const {PI,min,max,hypot,sin,cos,atan2,exp,abs}=Math;
@@ -25,6 +26,7 @@ function restoreBag(){
 const winds={x:0,z:0};
 
 export function createGrotto({exit}){
+  const body=V(),mobility=createGroundPosture();
   const p=V(),velocity=V(),test=V();
   const f=field(),held=new Set();
   let scene,cam,avatar,cables,deck,ambient,hud,controls,stage,people,level=0;
@@ -41,7 +43,7 @@ export function createGrotto({exit}){
   const walking={floorAt(x,z){return !stage||ride?-depth:stage.world.floorAt(x,z)-depth}};
   let lens,releaseSurface;
   function world(){
-    ({scene,cam,avatar,ambient,deck,camera:lens}=createCaveStage(f,walking,p));
+    ({scene,cam,avatar,ambient,deck,camera:lens}=createCaveStage(f,walking,body));
   }
   function load(l){
     if(court||level!==l)discard();
@@ -64,7 +66,7 @@ export function createGrotto({exit}){
     p.set(0,-depth,-2.6);
     if(!smooth){angle=yaw=PI;pitch=.097;zoom=5.46}
     else angle=yaw;
-    reset=true;velocity.set(0,0,0);
+    reset=true;velocity.set(0,0,0);mobility.reset();
     lastSplash=-5;
     for(const e of f.wake.value)e.z=-5;
     if(cables)cables.visible=false;
@@ -83,7 +85,7 @@ export function createGrotto({exit}){
     const span=abs(halls[to].depth-depth);
     ride={from:depth,to,phase:0,duration:3.2+span/202};
     p.set(0,-depth,-2.6);angle=yaw=PI;pitch=.097;zoom=5.46;
-    velocity.set(0,0,0);reset=true;until=0;
+    velocity.set(0,0,0);mobility.reset();reset=true;until=0;
   }
   function descend(index,dais=false){
     const next=courts[index];
@@ -101,7 +103,7 @@ export function createGrotto({exit}){
       ambient.color.set(0xc7d4ff);
     }
     p.x=0;p.z=dais?-46.94:-2.6;p.y=walking.floorAt(p.x,p.z);
-    velocity.set(0,0,0);reset=true;angle=yaw=PI;
+    velocity.set(0,0,0);mobility.reset();reset=true;angle=yaw=PI;
     pitch=dais?-.23:-.092;zoom=dais?3.1:5.37;
     juror='';f.run.value.set(0,0,0);
   }
@@ -151,6 +153,12 @@ export function createGrotto({exit}){
       board(index,key==='jump'||!!court);return;
     }
     if(hud.open)return;
+    if(key==='crouch'||key==='prone'||key==='leap'){
+      if(ride)return;
+      sprint=false;
+      if(key==='leap')mobility.jump();else mobility.toggle(key);
+      return;
+    }
     if(key==='lamp'){lamp=!lamp;say(lamp?'手电已开启':'手电已关闭',1.1)}
     if(key==='view'){first=!first;say(first?'第一人称':'第三人称',1.1)}
     if(key==='sprint')sprint=!sprint;
@@ -183,13 +191,13 @@ export function createGrotto({exit}){
       aim(x,y){side=x;ahead=y},
     });
   }
-  function move(dt){
+  const running=()=>sprint||held.has('ShiftLeft')||held.has('ShiftRight')||held.has('Space');
+  function move(dt,run){
     const up=ahead+Number(held.has('ArrowUp')||held.has('KeyW'))-Number(held.has('ArrowDown')||held.has('KeyS'));
     const right=side+Number(held.has('KeyD'))-Number(held.has('KeyA'));
-    const running=sprint||held.has('ShiftLeft')||held.has('ShiftRight')||held.has('Space');
     const turn=Number(held.has('ArrowLeft'))-Number(held.has('ArrowRight'));
     yaw+=turn*dt*1.93;
-    const stride=(running?7.33:2.76)/max(1,hypot(up,right));
+    const stride=(run?7.33:2.76)*postureSpeed(mobility.pose)/max(1,hypot(up,right));
     const x=(sin(yaw)*up-cos(yaw)*right)*stride,z=(cos(yaw)*up+sin(yaw)*right)*stride;
     const k=1-exp(-(up||right?12.1:18.6)*dt);
     velocity.x=lerp(velocity.x,x,k);velocity.z=lerp(velocity.z,z,k);
@@ -220,7 +228,7 @@ export function createGrotto({exit}){
     }
     p.y=walking.floorAt(p.x,p.z);
     const step=hypot(p.x-px,p.z-pz);
-    if(!court&&p.y+depth<waterY&&hypot(p.x,p.z)>SHAFT+1.42&&step>.001&&t-lastSplash>(running?.19:.31)){
+    if(!court&&!mobility.time&&p.y+depth<waterY&&hypot(p.x,p.z)>SHAFT+1.42&&step>.001&&t-lastSplash>(run?.19:.31)){
       const a=(impact++%2?.124:-.124);
       f.wake.value[impact%6].set(p.x+a*cos(angle),p.z-a*sin(angle),t,(waterY-depth-p.y)*3.77);
       lastSplash=t;
@@ -234,7 +242,8 @@ export function createGrotto({exit}){
     return dt>0?min(7.7,step/dt):0;
   }
   function camera(){
-    lens(window.innerWidth/max(window.innerHeight,1),first,yaw,pitch,zoom,ride,stage,depth,lamp);
+    body.copy(p);body.y+=mobility.height;
+    lens(window.innerWidth/max(window.innerHeight,1),first,yaw,pitch,zoom,ride,stage,depth,lamp,mobility.pose);
   }
   function update(){
     if(court){
@@ -264,7 +273,7 @@ export function createGrotto({exit}){
       }else message='寻找 '+room.item+'　·　'+Math.ceil(d)+' 米';
     }
     if(until>t&&!ride)message=toast;
-    hud.update({l:level,depth:max(0,-p.y),ride,bag,lamp,first,sprint,message,mode,label});
+    hud.update({l:level,depth:max(0,-p.y),ride,bag,lamp,first,sprint,message,mode,label,stance:mobility.stance});
     if(ride||taken||near()){hud.beacon(false);return}
     test.copy(stage.goal);test.y+=1.46-depth;
     test.project(cam);
@@ -300,8 +309,20 @@ export function createGrotto({exit}){
       if(!hud)return;
       dt=hud.open?0:clamp(dt,0,.1);t+=dt;f.tick.value=t;
       let speed=0;
-      if(ride)advance(dt);else if(dt)speed=move(dt);
-      avatar.animate(dt,p,angle,speed,winds,reset,speed>3.21);
+      let impact=false;
+      const run=running();
+      if(ride)advance(dt);
+      else if(dt){
+        speed=move(dt,run);
+        const vault=stage.world.vault?.(p.x,p.z);
+        impact=mobility.update(dt,run,Number.isFinite(vault)?max(0,vault-depth-p.y-1.83):Infinity);
+      }
+      body.copy(p);body.y+=mobility.height;
+      if(mobility.time)avatar.leap(dt,body,angle,mobility.velocity,speed,mobility.time,mobility.pose);
+      else {
+        if(impact)avatar.land(impact);
+        avatar.animate(dt,body,angle,speed,winds,reset,run,0,0,mobility.pose);
+      }
       reset=false;
       if(court)stage.animate(t);
       else{stage.halo.rotation.y=t*1.16;stage.halo.position.y=stage.goal.y-.56+.16*sin(t*1.39)}
@@ -329,7 +350,8 @@ export function createGrotto({exit}){
         depths:halls.map(h=>h.depth),level,room:court?.name??halls[level].name,court:court?.index,warden:court?.index===0?occupant(p.x,p.z)?.name:null,
         verdict:court?juror:'',depth:max(0,-p.y),platformDepth:depth,
         riding:ride?halls[ride.to].depth:null,collection:bag?[...bag]:[],distance,lamp,first,
-        people:people?.status,position:p.toArray(),target:stage?goalDistance():null,visible:avatar?.group.visible};
+        people:people?.status,position:body.toArray(),stance:mobility.stance,jumping:mobility.airborne,
+        target:stage?goalDistance():null,visible:avatar?.group.visible};
     }
   };
 }

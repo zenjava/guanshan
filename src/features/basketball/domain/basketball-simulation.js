@@ -4,6 +4,7 @@ import { createBasketballAI } from './basketball-ai.js';
 import { createBall } from './basketball-physics.js';
 import { createBasketballReferee } from './basketball-referee.js';
 import { dunkImpulse, dunkDistance, dunkAvailable, planDunk, strideDunk } from './basketball-dunk.js';
+import { blendStance, postureSpeed, toggleStance } from '../../player/domain/ground-posture.js';
 
 const hz = 120, radius = 0.35, speed = 4.2, brake = 18;
 const rim = courtLayout.hoops.plusX.center;
@@ -17,6 +18,7 @@ function makePlayer(id) {
     jumpTick: null, jumpAge: -1, jumpSpeed: 0, guard: false, guardJumpTick: null, guardUntil: 0,
     stealTick: null, stealUntil: 0, stealSide: 1, heldSteal: false,
     shot: null, heldShoot: false, heldJump: false, heldDunk: false, dunkDeniedUntil: 0, opponent: null,
+    stance: 'stand', level: 0, posture: {low: 0, prone: 0}, leapTick: null,
   };
 }
 
@@ -119,6 +121,24 @@ function actions(actor, intent, ball, tick) {
   if (h >= hz || !(shot.kind === 'jump' ? intent.jump : intent.shoot)) shot.H = Math.min(hz, h);
 }
 
+function updatePosture(actor, intent, tick, live, ball) {
+  const free = live && !actor.shot && !actor.jump && actor.leapTick === null &&
+    actor.guardJumpTick === null && actor.stealTick === null;
+  if (free) {
+    if (intent.crouch) actor.stance = toggleStance(actor.stance, 'crouch');
+    if (intent.prone) actor.stance = toggleStance(actor.stance, 'prone');
+    if (intent.leap) actor.leapTick = tick + 22;
+  }
+  const freshAction = intent.shoot && !actor.heldShoot || intent.jump && !actor.heldJump ||
+    intent.dunk && !actor.heldDunk || intent.steal && !actor.heldSteal;
+  const stand = !live || actor.jump || actor.shot || actor.leapTick !== null ||
+    actor.guardJumpTick !== null || actor.stealTick !== null || freshAction || intent.run;
+  if (stand) actor.stance = 'stand';
+  const highReturn = ball.controllerId === actor.id && ball.catchPoint?.y > .72;
+  const pose = highReturn && actor.stance === 'prone' ? 'crouch' : actor.stance;
+  actor.level = blendStance(actor.level, pose, 1 / hz, stand ? 16 : 5.35, actor.posture);
+}
+
 function armShot(actor, tick) {
   const shot = actor.shot;
   if (!shot || shot.T !== null || shot.H === null || shot.gatheredTick === null) return;
@@ -157,7 +177,10 @@ function move(actor, intent, ball, tick) {
     x = (ball.p.x - p.x) * 2.5;
     z = (ball.p.z - p.z) * 2.5;
   }
-  let k = speed / Math.max(1, Math.hypot(x, z));
+  const walking = actor.id === 'player' && intent.run === false && actor.shot?.kind !== 'dunk';
+  const maxSpeed = walking ? 2.85 : speed;
+  const limitSpeed = maxSpeed * postureSpeed(actor.posture);
+  let k = limitSpeed / Math.max(1, Math.hypot(x, z));
   x *= k;
   z *= k;
   // A small adjustment of the final stride (at most 7.5 cm) lets the
@@ -167,8 +190,9 @@ function move(actor, intent, ball, tick) {
   if (actor.attacking && !actor.shot && (x || z) && !ball.ownerId && ball.phase === 'dribble' &&
       ball.catchPoint && remaining > 0 && remaining <= 0.1) {
     const low = ball.catchPoint.y < 0.76;
-    const side = (ball.catchHand === 'L' ? 1 : -1) * (low ? 0.345 : 0.332);
-    const front = low ? 0.263 : 0.29;
+    const crawl = ball.catchPoint.y < .60;
+    const side = (ball.catchHand === 'L' ? 1 : -1) * (crawl ? .30 : low ? .345 : .332);
+    const front = crawl ? .39 : low ? .263 : .29;
     const c = Math.cos(actor.heading), s = Math.sin(actor.heading);
     const ex = ball.catchPoint.x - p.x - v.x * remaining - c * side - s * front;
     const ez = ball.catchPoint.z - p.z - v.z * remaining + s * side - c * front;
@@ -177,7 +201,7 @@ function move(actor, intent, ball, tick) {
       const correction = Math.min(0.75, (miss - 0.12) / remaining) / miss;
       x += ex * correction;
       z += ez * correction;
-      k = speed / Math.max(speed, Math.hypot(x, z));
+      k = limitSpeed / Math.max(limitSpeed, Math.hypot(x, z));
       x *= k;
       z *= k;
     }
@@ -194,12 +218,15 @@ function move(actor, intent, ball, tick) {
   limit(p);
 }
 
-function jump(actor, tick) {
+function jump(actor, tick, ball) {
   const shot = actor.shot;
   const jumpShot = shot?.kind === 'jump' && shot.T !== null && tick === shot.T + 18;
   const dunk = shot?.kind === 'dunk' && tick === shot.launchTick;
   const jumpGuard = actor.guardJumpTick !== null && tick === actor.guardJumpTick + 12;
-  if (jumpShot || jumpGuard || dunk) {
+  if (!actor.jump && actor.leapTick !== null && actor.phase !== 'live') actor.leapTick = null;
+  const leap = actor.leapTick !== null && tick >= actor.leapTick && !actor.jump &&
+    (!actor.hasBall || (ball.ownerId === actor.id && ball.phase === 'held'));
+  if (jumpShot || jumpGuard || dunk || leap) {
     actor.jumpSpeed = dunk ? dunkImpulse : jumpShot ? 2.9 : 3.21;
     actor.jump = true;
     actor.jumpTick = tick;
@@ -212,7 +239,7 @@ function jump(actor, tick) {
   if (actor.jumpAge > 0 && actor.root.y <= 0) {
     actor.root.y = actor.velocity.y = 0;
     actor.jump = false;
-    actor.jumpTick = actor.guardJumpTick = null;
+    actor.jumpTick = actor.guardJumpTick = actor.leapTick = null;
     actor.jumpAge = -1;
     actor.guard = !actor.attacking && actor.heldShoot;
   }
@@ -231,6 +258,9 @@ function place(actor, state, x, z) {
   actor.stealTick = null;
   actor.stealUntil = 0;
   actor.shot = actor.jumpTick = actor.guardJumpTick = null;
+  actor.leapTick = null;
+  actor.stance = 'stand';
+  actor.level = actor.posture.low = actor.posture.prone = 0;
   actor.guardUntil = actor.jumpSpeed = 0;
   actor.jumpAge = -1;
   actor.heading = actor.attacking ? Math.PI / 2 : -Math.PI / 2;
@@ -318,8 +348,9 @@ export function createBasketballSimulation({
       const intent = actor.id === 'ai' ? cpu : input;
       actor.phase = phase;
       actor.hasBall = actor.id === ball.state.controllerId;
+      updatePosture(actor, intent, tick, isLive, ball.state);
       if (actor.stealTick !== null && tick - actor.stealTick >= 54) actor.stealTick = null;
-      if (isLive || (!actor.attacking && phase === 'flight' && ball.state.v.y > 0)) {
+      if (actor.leapTick === null && (isLive || (!actor.attacking && phase === 'flight' && ball.state.v.y > 0))) {
         actions(actor, intent, ball.state, tick);
       }
       else {
@@ -340,7 +371,7 @@ export function createBasketballSimulation({
       if (isLive && actor.attacking) armShot(actor, tick);
       if (actor.shot?.releaseTick != null && tick > actor.shot.releaseTick +
           (actor.shot.kind === 'dunk' ? 69 : 42)) actor.shot = null;
-      jump(actor, tick);
+      jump(actor, tick, ball.state);
       if (!actor.shot && !actor.jump) {
         const marking = !actor.attacking && phase === 'flight' && ball.state.v.y > 0;
         face(actor, isLive || phase === 'ready' || marking ? actor.attacking ? rim : actor.opponent.root : ball.state.p);

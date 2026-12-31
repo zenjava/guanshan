@@ -70,6 +70,8 @@ body.in-cave main,body.in-cave #restore,body.in-cave>.shade{visibility:hidden}
 #cavern-hud .cv-row button{font-size:13px;padding:8px 12px;min-height:36px}
 #cavern-hud .cv-row>div:first-child{flex:1}
 #cavern-hud .cv-stick,#cavern-hud [data-cv=sprint]{display:none}
+#cavern-hud .cv-posture{position:absolute;right:var(--g);bottom:calc(var(--base) + 67px);display:flex;gap:5px}
+#cavern-hud .cv-posture button{min-width:43px;padding-inline:9px}
 #cavern-hud.cv-city{--gold:#ffe4ae;--jade:#f6cf91;--veil:#1d1221e8;--line:#eeae6a85}
 #cavern-hud.cv-city .cv-hint{white-space:normal;line-height:1.65;max-width:84vw;width:max-content;background:#190e1bd1;color:#ffe8c3}
 #cavern-hud.cv-city .cv-sheet{background:#211625fa;border-color:var(--line)}
@@ -103,6 +105,7 @@ body.in-cave main,body.in-cave #restore,body.in-cave>.shade{visibility:hidden}
  #cavern-hud .cv-actions{gap:5px}
  #cavern-hud .cv-actions button{padding:8px 13px;font-size:13px;min-height:41px}
  #cavern-hud [data-cv=sprint]{display:flex;position:absolute;right:var(--g);bottom:calc(var(--base) + 90px);min-height:51px}
+ #cavern-hud .cv-posture{bottom:calc(var(--base) + 149px)}
  #cavern-hud .cv-hint{max-width:94vw;white-space:normal;bottom:calc(var(--base) + 47px);font-size:12px;padding:3px 8px}
 }
 @media(max-width:380px){
@@ -120,6 +123,7 @@ body.in-cave main,body.in-cave #restore,body.in-cave>.shade{visibility:hidden}
  #cavern-hud .cv-hint{bottom:calc(var(--base) + 44px)}
  #cavern-hud .cv-stick{bottom:var(--base);transform:scale(.8);transform-origin:left bottom}
  #cavern-hud [data-cv=sprint]{bottom:var(--base)}
+ #cavern-hud .cv-posture{bottom:calc(var(--base) + 57px)}
 }
 `;
 const write=(el,t)=>{if(el.textContent!==t)el.textContent=t};
@@ -141,6 +145,11 @@ export function display(act){
     <div class="cv-beacon"><b></b>${icon('gem')}</div>
     <div class="cv-foot"><kbd>WASD</kbd> 移动　<kbd>Shift</kbd> 疾跑　拖动环视</div>
     <div class="cv-stick"><i></i></div><button data-cv="sprint">疾跑</button>
+    <div class="cv-posture" role="group" aria-label="人物姿势">
+      <button type="button" data-cv="crouch" aria-pressed="false" aria-keyshortcuts="C" title="蹲下或起身 (C)">蹲</button>
+      <button type="button" data-cv="prone" aria-pressed="false" aria-keyshortcuts="Z" title="趴下后移动可爬行 (Z)">趴</button>
+      <button type="button" data-cv="leap" aria-keyshortcuts="K" title="跳跃 (K)">跳</button>
+    </div>
     <div class="cv-hint" role="status"></div>
     <div class="cv-actions"><button data-cv="floors">${icon('lift')}升降梯</button>
     <button data-cv="city" hidden>酆都城</button>
@@ -175,13 +184,15 @@ export function display(act){
     write(place,court?court.place+'　·　'+(court.index?'第 '+court.index+' 层':'忘川渡'):'地底探险　·　800 亩');
     write(mark,court?'冥府':'岩洞');
   }
-  function update({l,depth,ride,bag,lamp,first,sprint,message,mode,label,court,atBench}){
+  function update({l,depth,ride,bag,lamp,first,sprint,message,mode,label,court,atBench,stance}){
     choosePage(l,ride,court);
     if(court)write(cmd('bench'),atBench?'回城门':'审判庭');
     write(title,court?court.name:ride?'升降井':halls[l].name);write(gauge,String(Math.round(depth)));write(tally,bag.size+' / 5');
     write(hint,message);
     if(hint.hidden===!!message)hint.hidden=!message;
     pressed('lamp',lamp);pressed('view',first);pressed('sprint',sprint);
+    pressed('crouch',stance==='crouch');pressed('prone',stance==='prone');
+    $('.cv-posture').hidden=!!ride;
     if(last!==mode+label){
       last=mode+label;
       action.innerHTML=icon(mode)+label+' <kbd>E</kbd>';

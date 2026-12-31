@@ -13,6 +13,7 @@ import { combatSpeed, combatStep } from '../../arena/domain/arena-motion.js';
 import { arenaSensitivity } from '../../arena/input/arena-sensitivity.js';
 import { confineStep } from '../../arena/application/arena-field.js';
 import { reaction, targetSpeed, sprintStart } from '../domain/walker-sprint.js';
+import { blendStance, isStance, postureSpeed, toggleStance } from '../domain/ground-posture.js';
 
 const { sin, cos, atan2, hypot, PI } = Math;
 // Keep a small angular margin from the pole where lookAt loses its yaw.
@@ -57,7 +58,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
   let combat = false;
   const switchBody=createBodyView();
   const ui = controls({places,WALK,BRISK,RUN,walkKey},teleport, togglePortrait, halt, jump,
-    (s) => setStance(stance === s ? 'stand' : s),
+    (s) => setStance(toggleStance(stance, s)),
     () => { if(combat) aiming = false; },
   );
   let viewLocked = false,
@@ -83,7 +84,6 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     side: 0,
     watch: 0,
   };
-  const posture = { stand: 0, crouch: 1, prone: 2 };
   let airborne = false,
     airtime = 0,
     jumpCooldown = 0,
@@ -111,7 +111,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     eyeY = 0,
     advance;
   function setStance(s) {
-    if (!Object.hasOwn(posture, s) || flying || airborne) return false;
+    if (!isStance(s) || flying || airborne) return false;
     if (portrait) togglePortrait(false);
     stance = s;
     return true;
@@ -188,10 +188,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
       stance = 'stand';
       aiming = false;
     }
-    const delta = dt * (stand ? 8.2 : combat ? 5.35 : 3.05);
-    level += clamp(posture[stance] - level, -delta, delta);
-    pose.low = smoothstep(level, 0, 1);
-    pose.prone = smoothstep(level, 1, 2);
+    level = blendStance(level, stance, dt, stand ? 8.2 : combat ? 5.35 : 3.05, pose);
     const advance = (v, target, rate) => v + clamp(target - v, -dt * rate, dt * rate);
     pose.aim = advance(pose.aim, Number(aiming), combat && pose.kind !== 'sniper' ? 8.5 : 4.8);
     strikeTime = Math.min(1, strikeTime + dt);
@@ -218,11 +215,10 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     }
     if (pose.low || pose.aim) {
       // Full joystick travel remains usable for crawling and sighted movement.
-      // Keep the full joystick range available until the player requests a sprint.
       if (!stand)
         dir
           .clampLength(0, WALK)
-          .multiplyScalar((1 - 0.42 * pose.low - 0.31 * pose.prone) * (1 - 0.33 * pose.aim));
+          .multiplyScalar(postureSpeed(pose) * (1 - 0.33 * pose.aim));
     }
     if (pose.locked && (dir.y < 0 || Math.abs(dir.x) > 0.01)) {
       dir.clampLength(0, dir.y < 0 ? 1.67 : 2.04);

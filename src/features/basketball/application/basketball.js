@@ -329,7 +329,7 @@ export function createBasketball({scene,camera,audio,enter,night}){
         time:+play.time.toFixed(3),duration:play.duration,speed:play.speed,paused,index,count:reel.length},
       player:arr(p?.root),velocity:arr(p?.velocity),ai:arr(sim?.players.ai?.root),point:arr(b?.p),
       net:b?.net,catchTick:b?.catchTick,catchPoint:arr(b?.catchPoint),matchId:s?.matchId,
-      guard:p?.guard,jump:p?.jump,steal:p?.stealTick,steals:s?.steals,blocks:s?.blocks,
+      guard:p?.guard,jump:p?.jump,stance:p?.stance,steal:p?.stealTick,steals:s?.steals,blocks:s?.blocks,
       dunkReady:!!(p?.hasBall&&!p.shot&&s.phase==='live'&&dunkAvailable(p)),
       shotKind:p?.shot?.kind??s?.lastShot?.kind,action:sim?.frame.poses.player?.phase,
       charge:p?.shot?.pressTick,clips:rec?.clips.length,

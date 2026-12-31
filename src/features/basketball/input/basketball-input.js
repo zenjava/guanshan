@@ -3,8 +3,9 @@ import {bindKeyboard} from '../../../engine/platform/browser/input.js';
 // for mouse, keyboard and multi-touch, sampled at the next physics tick.
 export function basketballInput({screen,escape,action}){
   const held=new Set(),taps=new Set(),pointers=new Map();
-  const data={x:0,z:0,shoot:false,jump:false,steal:false,dunk:false,cancel:false};
-  const actions={shoot:'Space',jump:'KeyJ',steal:'KeyE',dunk:'KeyF'};
+  const data={x:0,z:0,shoot:false,jump:false,steal:false,dunk:false,cancel:false,
+    crouch:false,prone:false,leap:false,run:false};
+  const actions={shoot:'Space',jump:'KeyJ',steal:'KeyE',dunk:'KeyF',crouch:'KeyC',prone:'KeyZ',leap:'KeyK'};
   let stick=null,knob,centerX,centerY,radius,x=0,z=0,cancelled=false;
   function resetStick(){
     stick=null;x=z=0;
@@ -39,7 +40,7 @@ export function basketballInput({screen,escape,action}){
       return;
     }
     if(mode!=='live')return;
-    if(!/^(Arrow(Left|Right|Up|Down)|Space|Key[WASDJEF])$/.test(code))return;
+    if(!/^(Arrow(Left|Right|Up|Down)|Shift(Left|Right)|Space|Key[WASDJEFCZK])$/.test(code))return;
     e.preventDefault();
     if(down){if(!e.repeat)press(code)}
     else held.delete(code);
@@ -96,6 +97,11 @@ export function basketballInput({screen,escape,action}){
     for(const key of taps)if(key.startsWith(what))return true;
     return false;
   }
+  function tapped(what){
+    if(taps.has(actions[what]))return true;
+    for(const key of taps)if(key.startsWith(what))return true;
+    return false;
+  }
   const axis=(a,b)=>Number(held.has(a)||held.has(b));
   function sample(){
     const u=x+axis('KeyW','ArrowUp')-axis('KeyS','ArrowDown');
@@ -104,6 +110,8 @@ export function basketballInput({screen,escape,action}){
     data.x=u/len;data.z=v/len;
     data.shoot=active('shoot');data.jump=active('jump');data.steal=active('steal');
     data.dunk=active('dunk');data.cancel=cancelled;
+    data.crouch=tapped('crouch');data.prone=tapped('prone');data.leap=tapped('leap');
+    data.run=held.has('ShiftLeft')||held.has('ShiftRight');
     taps.clear();cancelled=false;
     return data;
   }

@@ -106,6 +106,9 @@ export const courtStyle=`
 #basketball .bb-pad i:nth-child(2){left:8%}
 #basketball .bb-pad i:nth-child(3){bottom:6%}
 #basketball .bb-pad i:nth-child(4){right:8%}
+#basketball .bb-posture{position:absolute;right:max(var(--edge),env(safe-area-inset-right));bottom:calc(var(--bottom) + 118px);display:flex;gap:6px}
+#basketball .bb-posture button{min-width:42px;padding-inline:9px}
+#basketball .bb-posture button[aria-pressed=true]{background:var(--cream);color:#472a15}
 #basketball .bb-play{position:absolute;bottom:var(--bottom);right:max(var(--edge),env(safe-area-inset-right));display:flex;gap:14px;align-items:flex-end}
 #basketball .bb-play button{height:86px;width:86px;display:grid;align-content:center;justify-items:center;gap:4px;font-size:18px;text-shadow:0 1px 2px #23120750;box-shadow:0 3px 18px #17272035;border:1px solid #fff8e3aa}
 #basketball .bb-play button small{font-size:12px;font-weight:500;letter-spacing:.03em}
@@ -126,6 +129,7 @@ export const courtStyle=`
   #basketball{--edge:19px}
   #basketball .bb-pad{width:108px;height:108px}
   #basketball .bb-play{gap:9px}
+  #basketball .bb-posture{bottom:calc(var(--bottom) + 96px)}
   #basketball .bb-play button{width:72px;height:72px;font-size:16px}
   #basketball .bb-play button[data-play=shoot]{width:84px;height:84px;font-size:18px}
   #basketball .bb-caption{font-size:13px}
@@ -210,6 +214,7 @@ export const courtStyle=`
 #basketball .bb-play [data-play=dunk][data-ready=true]{background:#fdcf74;color:#472a15;border-color:#fff4bc;box-shadow:0 0 0 4px #ffca674d,0 4px 22px #5e381c80;text-shadow:none}
 @media(max-width:980px){
   #basketball .bb-play{gap:7px}
+  #basketball .bb-posture{bottom:calc(var(--bottom) + 78px)}
   #basketball .bb-play button[data-play]{width:min(68px,16vw);height:min(68px,16vw);min-height:48px;font-size:15px;padding:0;gap:2px}
 }
 @media(max-width:380px){

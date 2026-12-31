@@ -28,7 +28,7 @@ export function createSkyJourney({canvas,camera,renderer,scene,render,flight,rid
   const startAt=V(),originEye=V(),originQuat=unitRotation(),local=V(),world=V(),aim=V(),wind=V(1.9,0,.57);
   const held=new Set(),touch=new Set(),taps=new Set(),contacts=new Map();
   const pilot=skyPilot(terrain),linkFrom=V(),clearOfIsland=V(),blendEye=V(),blendQuat=unitRotation();
-  const input={side:0,forward:0,run:false,attack:false,dodge:false,cast:false};
+  const input={side:0,forward:0,run:false,sprint:false,attack:false,dodge:false,cast:false};
   let sky,city,cloudHero,streaks,hud,leg='off',dragon=null,mount,restore;
   let departure=0,hiddenAt=null,seconds=0,arrival=null;
   let guided=false,span=duration,runTime=approach,entryTime=0,exitTime=0,relocate=false,crossingHeight=0;
@@ -255,7 +255,8 @@ export function createSkyJourney({canvas,camera,renderer,scene,render,flight,rid
     const y=stickY+has('KeyW','ArrowUp')-has('KeyS','ArrowDown');
     const r=max(1,hypot(x,y));
     input.side=x/r;input.forward=y/r;
-    input.run=!!has('ShiftLeft','ShiftRight','Space')||hypot(stickX,stickY)>.91;
+    input.sprint=!!has('ShiftLeft','ShiftRight','Space');
+    input.run=input.sprint||hypot(stickX,stickY)>.91;
     input.attack=!!has('KeyJ')||touch.has('attack')||taps.has('attack');
     input.trigger=touch.has('trigger')||taps.has('trigger');
     input.dodge=taps.has('dodge');input.cast=!!has('KeyL','KeyY')||touch.has('cast')||taps.has('cast');

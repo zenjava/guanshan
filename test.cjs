@@ -140,6 +140,10 @@ checkWalk();
       console.log('场景入口、改键、冲突、持久化和恢复默认通过');
       return;
     }
+    if(process.argv.includes('locomotion')){
+      await require('./tools/locomotion-checks.cjs')({page});
+      assert.deepEqual(errors,[]);return;
+    }
     if(process.argv.includes('control')){
       await require('./tools/combat-control.cjs')({page,go,state,click,shot,advance});
       assert.deepEqual(errors,[]);return;

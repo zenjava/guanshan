@@ -32,13 +32,13 @@ export function createCaveStage(f,walking,p){
     deck=liftCar(scene);
     s.add(moteCloud(f));
   }
-  function camera(ratio,first,yaw,pitch,zoom,ride,stage,depth,lamp){
+  function camera(ratio,first,yaw,pitch,zoom,ride,stage,depth,lamp,{low,prone}){
     const fov=first?69:ratio<.88?69:56;
     if(ratio!==cam.aspect||cam.fov!==fov){
       cam.aspect=ratio;cam.fov=fov;cam.updateProjectionMatrix();
     }
     dir.set(sin(yaw)*cos(pitch),-sin(pitch),cos(yaw)*cos(pitch));
-    focus.copy(p);focus.y+=first?1.59:1.96;
+    focus.copy(p);focus.y+=(first?1.59:1.96)-.42*low-.71*prone;
     let arm=first?0:zoom;
     if(ride&&arm){
       // Keep the orbit inside the moving shaft even while looking back.
