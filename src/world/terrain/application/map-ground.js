@@ -31,7 +31,7 @@ const inside=(x,z,ring)=>{
 export function mapGround(scene,base,prepared){
  const {down,footprintDown}=buildingDamage(scene);
  const hills=scene.getObjectByName('真实高程 · 观山村山脊与林地');
- const near=154,plots=new Map(),blocks=new Map(),extra=new Map(),meshes=[];
+ const near=154,plots=new Map(),blocks=new Map(),extra=new Map(),roadPatches=new Map(),meshes=[];
  // Secondary bins for dense road and hillside patches. Preserve insertion
  // order: the first valid mountain triangle and the highest road surface
  // below the cap must be identical to the unsplit 32 m query, even at seams.
@@ -85,6 +85,10 @@ export function mapGround(scene,base,prepared){
  }
  const raised=scene.children.filter(m=>m.isMesh&&!m.isInstancedMesh&&/^(road|grass|valley-earth)$/.test(m.material.name));
  for(const patch of raised)index(patch.geometry,extra,true);
+ for(const patch of scene.children){
+  if(patch.isMesh&&!patch.isInstancedMesh&&/^(road|valley-slab|valley-gravel)$/.test(patch.material?.name))
+    index(patch.geometry,roadPatches);
+ }
 
  // Corner samples are static after the terrain and the roadbeds are built.
  // Reuse them across people, wildlife, NPCs and landing checks.
@@ -162,7 +166,10 @@ export function mapGround(scene,base,prepared){
   }
   return false;
  }
- return {roofAt:roofSampler(scene),ground:floor,isBlocked,outside,radius:boundary-10};
+ // The planting pass also needs narrow concrete paths and bridge decks whose
+ // triangles are independent of the road centreline and walking height.
+ const roadSurface=(x,z,y)=>sample(roadPatches,x,z,y-.62,y+2.4)>y-.62;
+ return {roofAt:roofSampler(scene),ground:floor,isBlocked,outside,roadSurface,radius:boundary-10};
 }
 
 import {inCover,fieldFloor} from '../../../features/arena/application/arena-field.js';

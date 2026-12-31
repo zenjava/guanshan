@@ -5,6 +5,7 @@ import {mapGround} from '../../world/terrain/application/map-ground.js';
 import {plantHeritage} from '../../world/village/rendering/heritage-garden.js';
 import {createOrchards} from '../../world/flora/rendering/spring-orchards.js';
 import {createBamboo} from '../../world/flora/rendering/spring-bamboo.js';
+import {plantFujian} from '../../world/flora/rendering/fujian-grove.js';
 import {mountFanzai} from '../../world/village/rendering/fanzai.js';
 import {scene, textures, flush} from '../../world/graphics/model.js';
 import {weather, air} from '../../world/weather/application/weather.js';
@@ -73,5 +74,9 @@ export async function buildLandscape({boot, renderer, camera, sun, hemi, jobs, d
   const plantTick=plantHeritage({scene,ground,terrain});
   await step('heritage',.883);
   const spring=await gardenViews(lily,step,camera,terrain);
-  return {changeSky,terrain,atlas,plantTick,spring,materials};
+  const fujianTick=await plantFujian({scene,terrain},step);
+  return {changeSky,terrain,atlas,plantTick(t,view){
+    plantTick(t,view);
+    fujianTick(view);
+  },spring,materials};
 }

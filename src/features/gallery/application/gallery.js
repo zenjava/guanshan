@@ -4,6 +4,7 @@ import { samples } from '../domain/catalogue.js';
 import {galleryPanel} from '../ui/gallery-panel.js';
 import { plantCamera } from '../rendering/camera.js';
 import { understoryViews } from '../domain/understory-views.js';
+import { fujianGroups } from '../../../world/flora/domain/fujian-species.js';
 
 // These are views of plants rooted in the village. Returning to any view
 // recomputes the lens from the same sample, including on a second visit.
@@ -26,6 +27,9 @@ const entries = [
   ['shrub_03', '矮灌丛', '坡脚', '低矮的叶簇在地面上铺开，叶面有深浅不同的脉纹。'],
   ['grass_medium_02', '野草', '草坡', '草叶从根部向四周散开，风过时，叶尖比根部摆动得更明显。'],
 ].map(([key, title, place, note]) => ({ key, title, place, note }));
+for(const {place,species} of fujianGroups){
+  for(const {id:key,name:title,note} of species)entries.push({key,title,place,note});
+}
 
 const wide = {
   tea: {eye:[-15.4,-5.36,29.6],target:[-14.62,-8.15,34.62],fov:50},
@@ -38,6 +42,7 @@ const pullBack = ({eye,target},factor,fov) =>
 
 function sampleLenses(key, sample) {
   if (!sample) return [];
+  if (sample.views) return sample.views;
   const {x,y,z,h,detail} = sample;
   const relative = (u,v,w) => [x+h*u,y+h*v,z+h*w];
   const tall = ['fir','shade','persimmon','osmanthus','camellia'].includes(key);

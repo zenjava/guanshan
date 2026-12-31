@@ -1,3 +1,5 @@
+import {fujianGroups} from '../../../world/flora/domain/fujian-species.js';
+
 // One count at the actual site of planting. Never count per-frame LOD
 // replacements, visible draw calls or the parts of an instanced tree.
 export const counts=Object.create(null),samples=Object.create(null);
@@ -21,6 +23,7 @@ export const sections=[
   {title:'潭边',unit:'茎',items:[['reeds','蒲苇']]},
   {title:'浮叶',unit:'片',items:[['pads','睡莲叶']]},
   {title:'水生花卉',unit:'朵',items:[['lily','睡莲']]},
+  ...fujianGroups.map(({title,unit,species})=>({title,unit,items:species.map(s=>[s.id,s.name])})),
   {title:'远山景观树位',unit:'个',items:[
     ['atlas-snow-ridge','霁雪岭'],['atlas-cave-gate','地底岩洞入口'],['atlas-torrent','瀑布山'],
     ['atlas-putuo','普陀山'],['atlas-wutai','五台山'],['atlas-jiuhua','九华山'],['atlas-emei','峨眉山']
