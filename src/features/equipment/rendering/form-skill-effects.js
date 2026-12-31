@@ -1,4 +1,4 @@
-import { AdditiveBlending, BufferAttribute, BufferGeometry, LineBasicMaterial, LineLoop, Vector3 } from 'three';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, LineBasicMaterial, LineLoop, Mesh, MeshBasicMaterial, Vector3 } from 'three';
 import { formZoneOutline } from '../domain/form-skills.js';
 import { hammerLightning } from './hammer-lightning.js';
 
@@ -8,7 +8,7 @@ export function formSkillEffects(scene, floorAt) {
     const material = new LineBasicMaterial({ color: cast.form.color, transparent: true, opacity: .98,
       blending: AdditiveBlending, depthWrite: false, toneMapped: false });
     const lines = [];
-    let lightning;
+    let lightning, arc;
     for (const zone of pulse.zones) {
       const angle = cast.heading + (zone.angle ?? 0), s = Math.sin(angle), c = Math.cos(angle);
       function groundAt(u, v, out) {
@@ -16,7 +16,8 @@ export function formSkillEffects(scene, floorAt) {
         v += zone.ahead ?? 0;
         const x = cast.origin.x + u * c + v * s, z = cast.origin.z - u * s + v * c;
         const ground = floorAt(x, z);
-        const y = Number.isFinite(ground) && Math.abs(ground - cast.origin.y) <= 1.55 ? ground : cast.origin.y;
+        const y = Number.isFinite(ground) && (cast.form.goldLightning || Math.abs(ground - cast.origin.y) <= 1.55)
+          ? ground : cast.origin.y;
         return out.set(x, y + .12, z);
       }
       const point = new Vector3();
@@ -31,29 +32,53 @@ export function formSkillEffects(scene, floorAt) {
       }
       if (cast.form.id === 'mjolnir') {
         const tip = model?.localToWorld(new Vector3(0, 0, cast.form.tip));
-        lightning = hammerLightning(scene, (u, v) => groundAt(u, v, new Vector3()), zone.radius, tip);
+        lightning = hammerLightning(scene, (u, v) => groundAt(u, v, new Vector3()), zone.radius, tip, cast.form.goldLightning);
+      }
+      if (cast.form.cyclone) {
+        const positions = [], indices = [];
+        for (let i = 0; i <= 28; i++) {
+          const t = i / 28, bend = Math.sin(Math.PI * t);
+          const a = zone.sweep * (t - .5);
+          const radius = zone.radius * (.81 + .16 * bend);
+          const edge = groundAt(Math.sin(a) * radius, Math.cos(a) * radius, new Vector3());
+          edge.y += .45 + bend * .85 + .29 * zone.angle * (t - .5) * 4;
+          positions.push(...edge, edge.x - Math.sin(a) * bend * .77,
+            edge.y - .4 * bend, edge.z - Math.cos(a) * bend * .77);
+          if (i) indices.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2, i * 2 - 1, i * 2 + 1);
+        }
+        const geometry = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
+        geometry.setIndex(indices);
+        arc = new Mesh(geometry, new MeshBasicMaterial({ color: cast.form.color, side: DoubleSide,
+          transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false }));
+        scene.add(arc);
       }
     }
-    traces.push({ lines, material, lightning, age: 0 });
+    traces.push({ lines, material, lightning, arc, age: 0, life: cast.form.goldLightning ? .8 : .5 });
   }
-  function dispose({ lines, material, lightning }) {
+  function dispose({ lines, material, lightning, arc }) {
     for (const line of lines) {
       line.removeFromParent();
       line.geometry.dispose();
     }
     material.dispose();
     lightning?.dispose();
+    if (arc) {
+      arc.removeFromParent();
+      arc.geometry.dispose();
+      arc.material.dispose();
+    }
   }
   function update(dt) {
     for (let i = traces.length - 1; i >= 0; i--) {
       const trace = traces[i];
       trace.age += dt;
-      if (trace.age >= .5) {
+      if (trace.age >= trace.life) {
         dispose(trace);
         traces.splice(i, 1);
       } else {
-        trace.material.opacity = .98 * (1 - trace.age / .5) ** 1.65;
+        trace.material.opacity = .98 * (1 - trace.age / trace.life) ** 1.65;
         trace.lightning?.fade(trace.age);
+        if (trace.arc) trace.arc.material.opacity = trace.material.opacity;
       }
     }
   }

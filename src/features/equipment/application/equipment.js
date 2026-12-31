@@ -104,7 +104,7 @@ export function createEquipment({
       (kind === 'sword' ||
         isBusy() ||
         kind === 'none' ||
-        duel?.erlangCasting ||
+        duel?.erlangCasting || duel?.characterCasting ||
         walker.airborne ||
         (walker.running && !duel?.active))
     )
@@ -168,7 +168,7 @@ export function createEquipment({
   }
   function equip(next) {
     if (!keys.includes(next) && !formById.has(next)) return false;
-    if (duel?.erlangCasting || (next !== 'none' && isBusy())) return false;
+    if (duel?.erlangCasting || duel?.characterCasting || (next !== 'none' && isBusy())) return false;
     if (open) panel(false);
     aim(false);
     if (walker.portrait) walker.togglePortrait(false);
@@ -202,12 +202,18 @@ export function createEquipment({
     if (!open && !silent && !duel?.infiniteAmmo) note('箭矢和弹药已补满');
     else if (open) ui.close.focus({ preventScroll: true });
   }
-  function prepareRound() {
+  function prepareRound(weapon = 'rifle') {
     cancel();
     cooldown = 0;
     cursor(false);
-    equip('rifle');
+    equip(weapon);
     replenish(true);
+  }
+  function beginCharacterStrike(move) {
+    if (selectedId() !== move.id && !equip(move.id)) return false;
+    aim(false);
+    cancelContact();
+    return walker.strike(move);
   }
   function beginHunt() {
     if (duel?.active || isBusy()) return;
@@ -382,7 +388,7 @@ export function createEquipment({
     aim(false);
   }
   function fire() {
-    if (isBusy() || kind === 'none' || open || !aiming || !walker.aiming || cooldown > 0) return;
+    if (isBusy() || duel?.characterCasting || kind === 'none' || open || !aiming || !walker.aiming || cooldown > 0) return;
     const spec = arsenal[kind];
     if (spec.capacity && !ammo[kind]) return;
     const draw = walker.draw;
@@ -899,6 +905,7 @@ export function createEquipment({
       scope.stopMotion();
     },
     prepareRound,
+    beginCharacterStrike,
     replenish,
     get selection() {return selectedId()},
     get kind() {

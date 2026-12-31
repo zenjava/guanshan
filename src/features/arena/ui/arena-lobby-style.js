@@ -33,6 +33,9 @@ export const lobbyStyle=`
 #match-lobby h3{font:inherit;color:var(--muted);width:85px;margin:0;flex-shrink:0}
 #match-lobby .match-line [role=group]{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;flex:1;gap:8px}
 #match-lobby .match-line button{height:43px;border-radius:10px;font-weight:550;white-space:nowrap}
+#match-lobby .match-characters button{height:auto;min-height:48px;flex-direction:column;gap:1px;padding:4px 5px}
+#match-lobby .match-characters strong{font-weight:650}
+#match-lobby .match-characters small{font-size:11px;font-weight:450;color:var(--muted)}
 #match-lobby .match-line [aria-label=同场人数]{grid-template-columns:repeat(6,1fr) minmax(105px,1.45fr)}
 #match-lobby .match-bottom{margin-top:6px;padding-top:19px;border-top:1px solid var(--line)}
 #match-lobby .match-bottom small{display:block;font-size:12px;color:var(--muted);margin-top:6px}
@@ -54,6 +57,7 @@ export const lobbyStyle=`
  #match-lobby .match-line [aria-label=同场人数]{grid-template-columns:repeat(3,1fr);grid-auto-flow:row}
  #match-lobby .match-line [aria-label=同场人数] button:last-child{grid-column:1/-1}
  #match-lobby .match-line button{height:37px}
+ #match-lobby .match-characters [role=group]{grid-template-columns:repeat(2,1fr);grid-auto-flow:row}
  #match-lobby .match-rules button{height:auto;min-height:37px;padding:4px 5px;white-space:normal}
  #match-lobby .match-bottom small{font-size:11px}
 }

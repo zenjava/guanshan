@@ -14,10 +14,10 @@ function channel(start, end, count, roughness) {
   return points;
 }
 
-export function hammerLightning(scene, groundAt, radius, hammerTip) {
+export function hammerLightning(scene, groundAt, radius, hammerTip, gold = false) {
   const root = groundAt(0, 0);
   const source = groundAt(.65, -.3);
-  source.y = root.y + 5.6;
+  source.y = root.y + (gold ? 8.8 : 5.6);
   const trunk = channel(source, root, 12, .78);
   const segments = [];
   function add(points, width) {
@@ -32,11 +32,13 @@ export function hammerLightning(scene, groundAt, radius, hammerTip) {
     end.y = start.y - 1.3;
     add(channel(start, end, 5, .38), .025);
   }
-  for (const angle of [.42, 2.15, 3.66, 5.12]) {
-    const end = groundAt(radius * .72 * Math.sin(angle), radius * .72 * Math.cos(angle));
-    const points = channel(root, end, 4, .42);
+  const angles = gold ? Array.from({ length: 10 }, (_, i) => i * Math.PI / 5 + .15) : [.42, 2.15, 3.66, 5.12];
+  for (const angle of angles) {
+    const length = radius * (gold ? .96 : .72);
+    const end = groundAt(length * Math.sin(angle), length * Math.cos(angle));
+    const points = channel(root, end, gold ? 10 : 4, gold ? 1 : .42);
     for (let i = 1; i < points.length - 1; i++) points[i].y += .15;
-    add(points, .018);
+    add(points, gold ? .031 : .018);
   }
   if (hammerTip) add(channel(hammerTip, root, 7, .53), .032);
 
@@ -61,10 +63,11 @@ export function hammerLightning(scene, groundAt, radius, hammerTip) {
     scene.add(mesh);
     return { mesh, material, opacity };
   }
-  const layers = [layer(0x469bff, 2.7, .52), layer(0xe2f7ff, 1, .98)];
+  const layers = gold ? [layer(0xffad18, 4.2, .68), layer(0xffedab, 1.45, 1)] :
+    [layer(0x469bff, 2.7, .52), layer(0xe2f7ff, 1, .98)];
   return {
     fade(age) {
-      const strength = Math.max(0, 1 - age / .42) ** 1.7;
+      const strength = Math.max(0, 1 - age / (gold ? .76 : .42)) ** 1.7;
       for (const { material, opacity } of layers) material.opacity = opacity * strength;
     },
     dispose() {

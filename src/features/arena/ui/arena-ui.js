@@ -1,3 +1,4 @@
+import { characterSkillControls } from '../../characters/ui/character-skills.js';
 import {createArenaMarkers} from './arena-markers.js';
 import {arenaSite} from '../application/arena-field.js';
 import { setupSensitivity } from '../input/arena-sensitivity.js';
@@ -154,7 +155,7 @@ const art = [
 const text = (el, s) => {
   if (el.textContent !== s) el.textContent = s;
 };
-export function duelUi({ camera, restart, choose:selectMatch, leave, pause, cast, castSky, changeView }) {
+export function duelUi({ camera, restart, choose:selectMatch, leave, pause, cast, castSky, changeView, castCharacter, transformCharacter }) {
   const root = document.createElement('div');
   root.id = 'arena';
   root.innerHTML =
@@ -216,6 +217,7 @@ export function duelUi({ camera, restart, choose:selectMatch, leave, pause, cast
   const panel = $('result'),
     pauseBtn = $('pause'),
     skills = root.querySelector('#sword-casts');
+  const renderCharacter = characterSkillControls(root, castCharacter, transformCharacter);
   const buttons = [...skills.querySelectorAll('button')],
     renderPins = createArenaMarkers(camera, $('pins'));
   let pick = 8,
@@ -358,5 +360,5 @@ export function duelUi({ camera, restart, choose:selectMatch, leave, pause, cast
       }
   }
   root.hidden = true;
-  return { prompt, update, hide, renderMagic };
+  return { prompt, update, hide, renderMagic, renderCharacter };
 }

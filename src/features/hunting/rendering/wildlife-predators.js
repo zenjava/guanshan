@@ -61,8 +61,8 @@ function gape(j, strike) {
 
 // Proportions differ along all three axes. Set dimensions before lofting so
 // the skin normals, resting offsets and the feet all use the actual metres.
-function leopardFrame(g) {
-  const X = 0.761, Y = 0.71875, Z = 0.631;
+function leopardFrame(g, tiger) {
+  const X = tiger ? .97 : .761, Y = tiger ? .79 : .71875, Z = tiger ? .78 : .631;
   const xyz = ([x, y, z]) => [x * X, y * Y, z * Z];
   return {
     joint: (name, parent, x, y, z = 0) => g.joint(name, parent, x * X, y * Y, z * Z),
@@ -97,7 +97,14 @@ const spots = (t, a, b, p) => {
     .lerp(C(0x201a14), S(sin(u * 1.83) * cos(v * 1.39), 0.22, 0.56)).multiplyScalar(grain(p));
 };
 
-function leopardHead(g, head) {
+function tigerStripes(t, a, b, p, angle = 0) {
+  const curve = 41 * p.x + 13 * p.y + 2.8 * sin(5 * angle + p.x * 6) + 1.8 * sin(p.z * 26);
+  const stripe = S(cos(curve), .57 + .18 * cos(p.z * 17 + p.x * 8), .91);
+  return C(0xe98c37).lerp(C(0xffeac9), 1 - S(a, -.72, -.26))
+    .lerp(C(0x231b18), stripe * S(a, -.86, -.10)).multiplyScalar(grain(p));
+}
+
+function leopardHead(g, head, tiger) {
   const jaw = g.joint('jaw', head, 1.142, 0.865);
   g.loft(
     [[0.832, 1.042, 0, 0.11, 0.131], [0.941, 1.039, 0, 0.22, 0.221],
@@ -108,7 +115,8 @@ function leopardHead(g, head) {
     head, (t, a, b, p) => {
       const cheek = S(t, 0.25, 0.66) * (1 - S(a, -0.43, 0.035));
       const tear = S(t, 0.46, 0.61) * (1 - S(t, 0.66, 0.797)) * (1 - S(abs(a - 0.26), 0.06, 0.25));
-      const base = t < 0.62 ? spots(t, a, b, p) : C(0xd39d49);
+      const base = t < .72 && tiger ? tigerStripes(t, a, b, p) :
+        t < .62 ? spots(t, a, b, p) : C(tiger ? 0xe58b35 : 0xd39d49);
       return base.lerp(C(0xffefcf), cheek).lerp(C(0x382318), 0.88 * tear)
         .lerp(C(0x8a542c), 0.37 * S(a, 0.57, 0.91)).multiplyScalar(grain(p));
     }, { seg: 28, steps: 4, hair: -0.006, fuzz: 0.55 },
@@ -160,7 +168,7 @@ function leopardHead(g, head) {
   g.stroke([[1.511, 0.959, 0], [1.509, 0.917, 0], [1.492, 0.874, 0]], [0.006, 0.004, 0.002], head, 0x271a16, 6);
 }
 
-function leopardLimbs(g, spine) {
+function leopardLimbs(g, spine, tiger) {
   for (const s of sides) for (const sign of sides) {
     const fore = sign > 0, id = sign + ':' + s;
     const x = fore ? 0.555 : -0.551, z = (fore ? 0.206 : 0.214) * s;
@@ -176,7 +184,7 @@ function leopardLimbs(g, spine) {
         [ankle - 0.011, 0.113, z, 0.057, 0.057], [ankle, 0.066, z, 0.045, 0.044]],
       t => t < 0.31 ? mix(spine, leg, t, 0.016, 0.304) :
         t < 0.72 ? mix(leg, shin, t, 0.347, 0.642) : mix(shin, foot, t, 0.742, 0.944),
-      spots,
+      tiger ? tigerStripes : spots,
       { seg: 13, steps: 3, hair: -0.009, fuzz: 0.39 },
     );
     const pad = 0xd29958;
@@ -192,8 +200,8 @@ function leopardLimbs(g, spine) {
   }
 }
 
-export function leopard(author) {
-  const g = leopardFrame(author);
+function bigCat(author, tiger) {
+  const g = leopardFrame(author, tiger);
   const spine = g.joint('spine', null, 0, 0.8), neck = g.joint('neck', spine, 0.448, 0.858);
   const head = g.joint('head', neck, 1.065, 1.033);
   const bind = (t, q) => {
@@ -207,10 +215,10 @@ export function leopard(author) {
       [0.387, 0.797, 0, 0.371, 0.33], [0.582, 0.828, 0, 0.353, 0.309],
       [0.755, 0.898, 0, 0.288, 0.246], [0.929, 0.994, 0, 0.234, 0.203],
       [1.082, 1.04, 0, 0.15, 0.18]],
-    bind, rosettes, { seg: 44, steps: 6, hair: -0.011, fuzz: 0.17 },
+    bind, tiger ? tigerStripes : rosettes, { seg: 44, steps: 6, hair: -0.011, fuzz: 0.17 },
   );
-  leopardHead(g, head);
-  leopardLimbs(g, spine);
+  leopardHead(g, head, tiger);
+  leopardLimbs(g, spine, tiger);
   const tail = g.joint('tail', spine, -0.768, 0.914);
   const mid = g.joint('mid', tail, -1.201, 0.594);
   const tip = g.joint('tip', mid, -1.547, 0.329);
@@ -226,6 +234,9 @@ export function leopard(author) {
     }, { seg: 13, steps: 6, hair: 0.009, fuzz: 0.74 },
   );
 }
+
+export const leopard = author => bigCat(author, false);
+export const tiger = author => bigCat(author, true);
 
 // Re-time support for real travel, including the extra airborne part of a gallop.
 function leopardPose({ joints: j, t, phase, speed, alert, feed, strike = 0, stride, placeFeet }) {
@@ -468,5 +479,6 @@ function crocPose({ joints: j, t, phase, speed, alert, feed, strike = 0, swim = 
 
 export const predatorMotion = {
   leopard: { stride: 1.16, pose: leopardPose },
+  tiger: { stride: 1.32, pose: leopardPose },
   croc: { stride: 0.79, pose: crocPose },
 };

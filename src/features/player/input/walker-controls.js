@@ -1,3 +1,4 @@
+import { walkerCharacterControls } from '../../characters/ui/character-select.js';
 import {Vector2,MathUtils} from 'three';
 import {createWalkerPanel} from '../ui/walker-panel.js';
 
@@ -20,6 +21,7 @@ const keysAllowed = new Set([
 ]);
 export function controls({places,WALK,BRISK,RUN,walkKey = e => e.code}, teleport, togglePortrait, halt, jump, toggleStance, onSprint) {
   const {panel,stick,knob,jumpButton,portrait,selector}=createWalkerPanel(places);
+  const character = walkerCharacterControls(panel);
   portrait.onclick = () => togglePortrait();
   jumpButton.onclick = () => {
     if (!restricted()) jump();
@@ -148,6 +150,7 @@ export function controls({places,WALK,BRISK,RUN,walkKey = e => e.code}, teleport
   }
   function setFlight(on) {
     flying = on;
+    character.flight(on);
     clear();
     portrait.hidden = on;
     jumpButton.hidden = on;
@@ -158,6 +161,7 @@ export function controls({places,WALK,BRISK,RUN,walkKey = e => e.code}, teleport
     return { x: axis.x, y: -axis.y };
   }
   return {
+    character,
     show(on){panel.hidden=!on},
     select(key){selector.value=key},
     clear,

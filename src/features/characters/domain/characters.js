@@ -1,0 +1,17 @@
+export const characters = {
+  default: { name: '默认访客', ability: '', weapon: 'rifle' },
+  wukong: { name: '孙悟空', ability: '毫毛分身、七十二变', weapon: 'jingubang' },
+  thor: { name: '雷神', ability: '雷神重砸', weapon: 'mjolnir' },
+  zoro: { name: '索隆', ability: '三刀流·裂风斩', weapon: 'jian' },
+};
+
+export const animalForms = {
+  monkey: '猴子',
+  gorilla: '猩猩',
+  giraffe: '长颈鹿',
+  tiger: '老虎',
+  lion: '狮子',
+};
+
+export const cloneCount = 20;
+export const thunderRadius = 10;

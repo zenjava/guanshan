@@ -16,9 +16,10 @@ export function arenaKey(e, duel, equipment, notice, walkKey = () => '') {
     if (e.code === 'Space') e.preventDefault();
     return;
   }
-  if (duel.mounted && duel.key(e)) return;
-  if (e.isTrusted && !e.repeat && (movement.test(e.code) || walkKey(e))) equipment.engageMouse();
-  if (!shortcuts.has(e.code) || walkKey(e)) return;
+  const boundMovement = walkKey(e);
+  if ((duel.mounted || !boundMovement) && duel.key(e)) return;
+  if (e.isTrusted && !e.repeat && (movement.test(e.code) || boundMovement)) equipment.engageMouse();
+  if (!shortcuts.has(e.code) || boundMovement) return;
   e.preventDefault();
   e.stopImmediatePropagation();
   if (e.code === 'KeyV' || e.code === 'KeyR') {

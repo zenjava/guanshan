@@ -1,6 +1,7 @@
 import { sampleForm } from '../../equipment/domain/forms.js';
 import * as T from 'three';
 import { tiles } from '../../../world/graphics/surfaces.js';
+import { characterAppearance } from '../../characters/rendering/character-appearance.js';
 import { sculptHead } from './walker-head.js';
 import { swordRider } from './sword-rider.js';
 import { crawlStroke, runBlend, strideLength } from '../domain/ground-gait.js';
@@ -787,6 +788,7 @@ export function contactMap() {
 
 export function createVisitor(world, weaponSocket = new T.Group()) {
   const rig = buildVisitor();
+  const appearance = characterAppearance(rig);
   const { mesh, hips, torso, chest, bag, neck, head, limbs, tails, hemFront } = rig;
   let palmAge=-1,dragonHands=false;
   function castPalm(id){
@@ -1397,6 +1399,7 @@ export function createVisitor(world, weaponSocket = new T.Group()) {
     }
     upperBody(pose, phase, weight, tilt);
     palmPose(dt,pose);
+    appearance.pose(dt, speed, pose.kind);
   }
   function leap(dt, p, heading, vy, speed, time, pose = {}) {
     clock += dt;
@@ -1491,6 +1494,7 @@ export function createVisitor(world, weaponSocket = new T.Group()) {
   return {
     group,
     mesh,
+    appearance,
     animate,
     castPalm,
     struck,

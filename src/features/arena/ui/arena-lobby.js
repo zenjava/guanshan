@@ -1,3 +1,4 @@
+import { characters } from '../../characters/domain/characters.js';
 import { arenas, mapFor, matchOptions, MATCH_RULES, MATCH_SIZES, WORLD, WORLD_OPPONENTS } from '../domain/arena-layouts.js';
 import { lobbyStyle } from './arena-lobby-style.js';
 
@@ -34,6 +35,9 @@ export function createMatchLobby({start,cancel}){
     <p class="match-info"></p>
     <div class="match-line"><h3>出战方式</h3><div role="group" aria-label="出战方式">
       <button data-choice="foot">${icon(footIcon)}步战</button><button data-choice="dragon">${icon(dragonIcon)}骑龙</button></div></div>
+    <div class="match-line match-characters"><h3>角色造型</h3><div role="group" aria-label="角色造型">
+      ${Object.entries(characters).map(([id, {name, ability}]) =>
+        `<button data-avatar="${id}"><strong>${name}</strong>${ability ? `<small>${ability}</small>` : ''}</button>`).join('')}</div></div>
     <div class="match-line"><h3>同场人数</h3><div role="group" aria-label="同场人数">
       ${MATCH_SIZES.map(n=>`<button data-n="${n}">${n===WORLD_OPPONENTS?'全图 ':''}${n+1} 人</button>`).join('')}</div></div>
     <div class="match-line match-rules"><h3>对局模式</h3><div role="group" aria-label="对局模式">
@@ -41,12 +45,14 @@ export function createMatchLobby({start,cancel}){
     <div class="match-bottom"><div aria-live="polite"><b></b><small></small></div><button class="match-start"></button></div>`;
   document.body.append(el);
   const get=q=>el.querySelector(q);
-  let map,n,dragon,rule,before,info='';
+  let map,n,dragon,rule,avatar,before,info='';
   function refresh(){
     const field=mapFor(map);
     const pressed=(btn,on)=>btn.setAttribute('aria-pressed',String(on));
     for(const btn of el.querySelectorAll('[data-map]'))pressed(btn,btn.dataset.map===map);
     for(const btn of el.querySelectorAll('[data-choice]'))pressed(btn,(btn.dataset.choice==='dragon')===dragon);
+    for(const btn of el.querySelectorAll('[data-avatar]'))pressed(btn,btn.dataset.avatar===avatar);
+    get('.match-characters').hidden = dragon;
     for(const btn of el.querySelectorAll('[data-rule]'))pressed(btn,btn.dataset.rule===rule);
     for(const btn of el.querySelectorAll('[data-n]')){
       pressed(btn,+btn.dataset.n===n);
@@ -61,7 +67,7 @@ export function createMatchLobby({start,cancel}){
   function close(launch){
     if(!el.open)return;
     el.close();
-    if(launch)start({map,n,dragon,rule});
+    if(launch)start({map,n,dragon,rule,avatar});
     else {
       if(before?.isConnected)before.focus({preventScroll:true});
       cancel();
@@ -71,7 +77,7 @@ export function createMatchLobby({start,cancel}){
   function show(options){
     if(el.open)return;
     before=document.activeElement;
-    ({map,n,dragon,rule}=options);
+    ({map,n,dragon,rule,avatar}=options);
     info='';refresh();el.showModal();el.scrollTop=0;
     (get('[data-map][aria-pressed=true]')||get('[data-n][aria-pressed=true]')).focus({preventScroll:true});
   }
@@ -93,6 +99,7 @@ export function createMatchLobby({start,cancel}){
         info='已切换到更大的赤砖古巷，也可选择山海货场。';
     }else if(d.choice)dragon=d.choice==='dragon';
     else if(d.rule)rule=d.rule;
+    else if(d.avatar)avatar=d.avatar;
     else return close(button.classList.contains('match-start'));
     refresh();
   };

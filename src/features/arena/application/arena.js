@@ -16,6 +16,8 @@ import { createArenaDragon } from './arena-dragon.js';
 import { createMapPeople } from '../../people/application/village-people.js';
 import { formZoneContains } from '../../equipment/domain/form-skills.js';
 import { erlangSpear, staffUltimateMotion } from '../../equipment/domain/forms.js';
+import { characters } from '../../characters/domain/characters.js';
+import { arenaCharacters } from './arena-characters.js';
 import { erlangUltimate } from './erlang-ultimate.js';
 import { arenaStaffEffect, staffAftermath } from '../rendering/arena-staff.js';
 const V = vec3;
@@ -113,6 +115,24 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
   });
   const erlang = erlangUltimate({ scene, terrain, walker, opponents:red, announce,
     impact:() => sound('weapon-impact', { form:erlangSpear.id, ultimate:true }) });
+  const hero = arenaCharacters({ scene, terrain, walker, opponents: red, announce, strikeForm, sound });
+  function characterEnabled() {
+    return active && !mode && !mounted && !gear.open && walker.active && !walker.flying &&
+      !walker.portrait && !arenaSurface.overlay() && walker.avatar !== 'default';
+  }
+  const canCastCharacter = () => !pre && !intermission && !walker.airborne && !staff && !erlang.casting;
+  function castCharacter() {
+    if (!characterEnabled() || !canCastCharacter()) return false;
+    const fired = hero.start(gear);
+    if (fired) focusCanvas(canvas);
+    return fired;
+  }
+  function transformCharacter(id) {
+    if (!characterEnabled() || walker.avatar !== 'wukong' || staff || erlang.casting) return false;
+    const changed = id === undefined ? hero.nextAnimal() : hero.transform(id);
+    if (changed) focusCanvas(canvas);
+    return changed;
+  }
   function changeView(code) {
     if (!active || mode || gear?.open || arenaSurface.blocked()) return;
     if (mounted) {
@@ -129,16 +149,17 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     }
     focusCanvas(canvas);
   }
-  const hud = duelUi({ camera, restart: start, choose, leave, pause, cast, castSky, changeView });
+  const hud = duelUi({ camera, restart: start, choose, leave, pause, cast, castSky, changeView,
+    castCharacter, transformCharacter });
   const lobby=createMatchLobby({
-    start({map,n,dragon,rule}){
+    start({map,n,dragon,rule,avatar}){
       const {origin,arrivedOnDragon,stopped}=selection;
       selection=null;
       if(stopped)pauseWorld(false);
       if(arrivedOnDragon&&!homeRide)homeRide=borrowMount(false);
       if(dragon&&!homeRide)homeRide=borrowMount(true);
       if(homeRide)homeRide.group.visible=dragon;
-      start(n,origin,dragon?homeRide:null,map,rule);
+      start(n,origin,dragon?homeRide:null,map,rule,avatar);
     },
     cancel(){
       const {stopped,restoreOnCancel,origin}=selection;
@@ -156,7 +177,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
       if(flight.active)flight.clear();
       pauseWorld(true);
     }
-    lobby.show({map:lastMap,n:total,dragon:arrivedOnDragon||lastDragon,rule:matchRule});
+    lobby.show({map:lastMap,n:total,dragon:arrivedOnDragon||lastDragon,rule:matchRule,avatar:walker.avatar});
   }
   function refreshSkill() {
     if (!active || !sky) return null;
@@ -202,6 +223,8 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     arts?.clear();
     clearStaff();
     erlang.clear(true);
+    hero.clear();
+    hud.renderCharacter(false, walker.avatar, walker.animal, 0, false);
     staffCooldown = 0;
     clearSky();
     red.clear();
@@ -246,7 +269,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     const hash = matchHash(lastMap,total,!!mounted);
     if (location.hash !== hash) history.replaceState(null, '', hash);
   }
-  function start(n = total, origin, ride = mounted?.token, field = active ? lastMap : CLASSIC, rule = matchRule) {
+  function start(n = total, origin, ride = mounted?.token, field = active ? lastMap : CLASSIC, rule = matchRule, avatar = walker.avatar) {
     const opts=matchOptions(field,n);
     n=opts.n;
     if(ride)homeRide=ride;
@@ -268,6 +291,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
       });
       mounted = dragon;
     } else {
+      walker.selectAvatar(avatar);
       walker.setStance('stand');
       const z=Z+arenaSite.spawn;
       if (!walker.dropAt(X, z, terrain.ground(X,z), false, true)) {
@@ -275,9 +299,9 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
       }
     }
     matchRule = rule;
-    if (!mounted) gear.prepareRound();
+    if (!mounted) gear.prepareRound(characters[walker.avatar].weapon);
     walker.setCombat(true);
-    if (!mounted) walker.setCombatView(true);
+    if (!mounted) walker.setCombatView(walker.avatar === 'default');
     total = n;
     active = true;
     keepRoute();
@@ -328,6 +352,8 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     mounted?.clear();
     clearStaff();
     erlang.clear();
+    hero.clear();
+    hud.renderCharacter(false, walker.avatar, walker.animal, 0, false);
     clearSky();
     ack = 1;
     gear.releaseMouse();
@@ -418,7 +444,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
   }
   function cast(index,fromPicker=false) {
     if(mounted)return fromPicker?mountedBlade(index):undefined;
-    if (!walker.active || walker.flying || walker.portrait || mode || gear.open || erlang.casting || !delay[index - 1]) return;
+    if (!walker.active || walker.flying || walker.portrait || mode || gear.open || erlang.casting || hero.casting || !delay[index - 1]) return;
     const j = index - 1;
     if (!bladeSkills.ready(j)) return;
     if (gear.kind !== 'sword' && !gear.equip('sword')) return;
@@ -580,6 +606,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
       if (!mode) {
         updateStaff(dt);
         erlang.update(dt);
+        hero.update(dt, !pre && !intermission, gear);
       }
       flash = max(0, flash - dt * 2.3);
       // Do not let the opposing team start firing while a direct desktop
@@ -625,6 +652,8 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     const sword = !mounted && (gear.kind === 'sword' || (active && !gear.aiming)) && !mode;
     // The village also ticks combat cooldowns outside a match. Do not
     // build a roster, read spell status or touch the DOM for a hidden HUD.
+    hud.renderCharacter(show && active && !mounted && !mode, walker.avatar, walker.animal, hero.cooldown,
+      canCastCharacter() && !hero.casting);
     if (!show || !(active || near || sword)) return hud.hide();
     let info = timeout > 0 ? summary : '';
     if (active && !mode) {
@@ -674,9 +703,20 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
       mounted.step(dt,t,!intermission && !gear.waitingForMouse);
     },
     key(e) {
-      if (!mounted || mode || e.code === 'KeyY' || e.code === 'KeyO') return false;
-      if (e.isTrusted && !e.repeat && e.code !== 'KeyP') gear.engageMouse();
-      return mounted.key(e);
+      if (mounted) {
+        if (mode || e.code === 'KeyY' || e.code === 'KeyO') return false;
+        if (e.isTrusted && !e.repeat && e.code !== 'KeyP') gear.engageMouse();
+        return mounted.key(e);
+      }
+      if (!characterEnabled() || e.isComposing || e.shiftKey ||
+          e.target?.closest?.('input,select,textarea,[contenteditable=true]')) return false;
+      const action = e.code === 'BracketRight' ? castCharacter :
+        e.code === 'Period' && walker.avatar === 'wukong' ? transformCharacter : null;
+      if (!action) return false;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!e.repeat) action();
+      return true;
     },
     rememberView,
     cast,
@@ -686,6 +726,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     strikeForm,
     castStaff,
     castErlang,
+    get characterCasting(){return hero.casting},
     get erlangCasting(){return erlang.casting},
     get erlangCooldown(){return erlang.cooldown},
     get staffCasting(){return !!staff},
@@ -734,6 +775,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
           ...(staff && { radius:staff.effect.radius, length:staff.effect.length, hits:staff.hits,
             progress:staff.flightProgress, impactTime:staff.landedFor }) },
         erlang: erlang.status,
+        character: hero.status,
         ...(sky?.status ? { sky: { ...sky.status } } : {}),
         cooldown: [...cooldown],
         targets: red.people.map((a) => ({

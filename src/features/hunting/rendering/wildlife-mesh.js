@@ -5,7 +5,7 @@ import { air } from '../../../world/weather/application/weather.js';
 import { pond } from '../domain/wildlife-range.js';
 import { pondLevel } from './wildlife-pond.js';
 import {lion,lionMotion} from './lion.js';
-import {leopard,croc,predatorMotion} from './wildlife-predators.js';
+import {leopard,tiger,croc,predatorMotion} from './wildlife-predators.js';
 import {giraffe,zebra,gazelle,plainsMotion} from './wildlife-plains.js';
 import {elephant,rhino,giantMotion} from './wildlife-giants.js';
 import {deer, ibex, hoofMotion} from './wildlife-hoof.js';
@@ -99,6 +99,7 @@ const pelt = {
   gazelle: [1, 0.137, 0.617, 0.00039],
   lion: [1, 0.235, 0.699, 0.00071],
   leopard: [1, 0.171, 0.627, 0.00051],
+  tiger: [1, 0.171, 0.627, 0.00051],
   pig: [1, 0.243, 0.763, 0.00091],
   badger: [1, 0.17, 0.719, 0.00058],
   fox: [1, 0.183, 0.716, 0.00061],
@@ -1359,7 +1360,7 @@ function squirrel(g) {
     { seg: 25, steps: 6, hair: 0.026, fuzz: 1 },
   );
 }
-const types = { pig, hare, cat, hen, squirrel, deer, ibex, fox, badger, ringneck, quail, elephant, lion, leopard, giraffe, zebra, gazelle, rhino, croc };
+const types = { pig, hare, cat, hen, squirrel, deer, ibex, fox, badger, ringneck, quail, elephant, lion, leopard, giraffe, zebra, gazelle, rhino, croc, tiger };
 const motion = {...hoofMotion, ...burrowMotion, ...grassbirdMotion, ...giantMotion, ...predatorMotion, lion:lionMotion, ...plainsMotion};
 const prefabs = new Map();
 // 每条支撑腿用矢状面内的两段关节链求解。

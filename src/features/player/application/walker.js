@@ -1,3 +1,4 @@
+import { animalForms, characters } from '../../characters/domain/characters.js';
 import { clamp, lerp, smoothstep } from '../../../engine/core/scalars.js';
 import { vec3 } from '../../../engine/spatial/coordinates.js';
 import { sceneLayer } from '../../../engine/rendering/scene-queries.js';
@@ -33,6 +34,13 @@ const places = {
   lane: ['田边村道', -14, -8.52, 31.77, 1.54, 0.091],
   bridge: ['溪上石桥', -31.4, -8, 51, PI - 0.114, 0.09],
 };
+const animalPortrait = {
+  monkey: [0.53, 1.65],
+  gorilla: [0.71, 2.15],
+  giraffe: [1.18, 3.25],
+  tiger: [0.47, 2.28],
+  lion: [0.63, 2.62],
+};
 export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt, walkKey }) {
   const position = vec3(),
     velocity = vec3(),
@@ -56,12 +64,14 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     wind = { x: 0, z: 0 };
   const weaponSocket=sceneLayer('Visitor grip');
   weaponSocket.visible = false;
-  let combat = false;
+  let combat = false, avatar = 'default', animal = '';
   const switchBody=createBodyView();
   const ui = controls({places,WALK,BRISK,RUN,walkKey},teleport, togglePortrait, halt, jump,
     (s) => setStance(toggleStance(stance, s)),
     () => { if(combat) aiming = false; },
   );
+  ui.character.onSelect(selectAvatar);
+  ui.character.onTransform(transform);
   let viewLocked = false,
     aiming = false,
     scopeFov = 11,
@@ -170,10 +180,31 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     viewLocked = !!on;
     if (viewLocked && !flying) faceView(heading, pitch);
   }
+  function selectAvatar(id) {
+    if (!Object.hasOwn(characters, id)) return false;
+    ensure();
+    if (avatar !== id) transform('');
+    avatar = id;
+    visitor.appearance.select(id);
+    ui.character.select(id);
+    return true;
+  }
+  function transform(id) {
+    if (id && (avatar !== 'wukong' || !Object.hasOwn(animalForms, id))) return false;
+    if (id === animal) return true;
+    ensure();
+    animal = id;
+    visitor.appearance.transform(id);
+    ui.character.transform(id);
+    if (animal) setCombatView(false);
+    if (portrait) portraitRange = animalPortrait[animal]?.[1] ?? .9;
+    return true;
+  }
   function setCombatView(first){
-    if(!visitor||pose.firstPerson===first||(!combat&&first))return;
+    if(!visitor||pose.firstPerson===first||(first&&(!combat||animal)))return;
     switchBody(visitor.mesh,first);
     pose.firstPerson=first;
+    visitor.appearance.view(first);
     lastYaw=undefined;
     if(first)heading=yaw;
     follow(0,true);
@@ -253,7 +284,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     resetPose();
     portraitYaw = heading;
     portraitPitch = 0.046;
-    portraitRange = 0.9;
+    portraitRange = animalPortrait[animal]?.[1] ?? .9;
     // A visitor can stop with their nose to a door. Open on the nearest
     // unblocked front or side angle in that case, never behind the wall.
     for (let i = 0; i <= 12; i++) {
@@ -752,7 +783,8 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     visitor.animate(dt, visual, heading, speed, wind, false, running, lean, launchAmount, pose);
   }
   function portraitDistance() {
-    pivot.set(visual.x, visual.y + 1.55 - Math.max(0, portraitRange - 1) * 0.24, visual.z);
+    const height = animalPortrait[animal]?.[0] ?? 1.55 - Math.max(0, portraitRange - 1) * .24;
+    pivot.set(visual.x, visual.y + height, visual.z);
     const h = cos(portraitPitch);
     direction.set(sin(portraitYaw) * h, sin(portraitPitch), cos(portraitYaw) * h);
     return Math.max(0.09, world.clearance(pivot, direction, portraitRange + 0.09) - 0.09);
@@ -879,7 +911,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     camera.lookAt(pivot);
     // A small hysteresis prevents flickering when squeezed against a wall.
     visitor.mesh.visible = scope < 0.5 && safeRange > (visitor.mesh.visible ? 0.665 : 0.81);
-    weaponSocket.visible = visitor.mesh.visible && pose.kind !== 'none';
+    weaponSocket.visible = visitor.mesh.visible && pose.kind !== 'none' && (!animal || aiming);
     updateLens(dt,scope,aim);
   }
   function updateLens(dt,scope,aim) {
@@ -899,6 +931,11 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
   }
   return {
     weaponSocket,
+    selectAvatar,
+    transform,
+    characterCast: on => visitor?.appearance.cast(on),
+    get avatar() { return avatar; },
+    get animal() { return animal; },
     get attackPhase() { return pose.form ? pose.phase : -1; },
     get attackForm() { return pose.form; },
     castPalm:id=>visitor?.castPalm(id),
