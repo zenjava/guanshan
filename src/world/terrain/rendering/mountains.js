@@ -1,3 +1,4 @@
+import {buildingDamage} from '../../village/application/building-damage.js';
 import {cutHighland} from '../../water/domain/highland.js';
 import {carvePond,pondLevel} from '../../../features/hunting/rendering/wildlife-pond.js';
 import {pond,gradeMeadow} from '../../../features/hunting/domain/wildlife-range.js';
@@ -64,7 +65,7 @@ function geometry(positions,uv,ix,colors){
 function distantHomes(scene,ground){
  const positions=[],uv=[],ix=[],colors=[],tint=new T.Color();
  let count=0;
- const rings=footprintRings(),roofSpans=[];
+ const rings=footprintRings(),roofSpans=[],structures=[];
  const add=([x,z],y,u,v)=>{positions.push(x,y,z);uv.push(u,v);colors.push(tint.r,tint.g,tint.b)};
  const wallColor=[0xc5b7a5,0xc2977a,0xa07660,0xc8c3b4,0xe2d9c5,0xbda486,0xb78c76,0xd7c4b9];
  const roofs=[0x57544e,0x757273,0x954e37,0x895141,0xa09a90,0xa49481,0xb9b4aa,0x70665c];
@@ -84,6 +85,7 @@ function distantHomes(scene,ground){
    const pitch=path.length===4&&((seed%7)<4||floors===1);
    // Intrinsic corner sequence in East/North is reversed by the local transform.
    const poly=signedArea>0?[...path].reverse():path;
+   const start=ix.length;
    tint.setHex(wall);
    for(let j=0;j<poly.length;j++){
     const a=poly[j],b=poly[(j+1)%poly.length];
@@ -115,7 +117,10 @@ function distantHomes(scene,ground){
     const tris=T.ShapeUtils.triangulateShape(eaves.map(([x,y])=>new T.Vector2(x,y)),[]);
     for(const [a,b,c] of tris)ix.push(i+a,i+b,i+c);
    }
-   roofSpans.push(['village '+count,roofStart,ix.length]);
+   const id='village '+count;
+   buildingDamage(scene).linkFootprint(path,id);
+   roofSpans.push([id,roofStart,ix.length]);
+   structures.push([id,start,ix.length]);
    count++;
  }
  const m=new T.Mesh(geometry(positions,uv,ix,colors),new T.ShaderMaterial({
@@ -125,6 +130,7 @@ function distantHomes(scene,ground){
  skyVariant(scene,m.material,homeLight);
  m.userData.roofs=roofSpans;
  m.name='观山村周边 · 东亚建筑轮廓';m.userData.footprints=count;scene.add(m);
+ buildingDamage(scene).register(m,structures);
 }
 // Keep the retained lighting callbacks outside the geometry builders so
 // temporary vertex and index arrays can be collected after upload.

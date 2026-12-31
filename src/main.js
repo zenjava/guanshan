@@ -1,3 +1,5 @@
+import {buildingDamage} from './world/village/application/building-damage.js';
+import {vegetationDamage} from './world/flora/application/vegetation-damage.js';
 import {villageVisibility} from './world/graphics/village-visibility.js';
 import {bindVillageKeys,bindVillagePointer} from './app/input/village-input.js';
 import {createVillageShortcuts} from './app/input/village-shortcuts.js';
@@ -75,10 +77,15 @@ function clearPanels(){
   court?.hide();
 }
 let spring;
+const plantDamage=vegetationDamage(scene), buildings=buildingDamage(scene);
 function landscapes(dt){
+  const shifting=buildings.update(dt);
+  if(shifting)renderer.shadowMap.needsUpdate=true;
+  plantDamage.update(dt);
   spring.orchards.update(dt,timeline.elapsed);
   spring.bamboo.update(dt,timeline.elapsed);
   updateCanola(camera,!duel?.active&&!basketball?.active);
+  return shifting;
 }
 function watchSky(dir){
   const moon=climate.state.moon;
@@ -737,7 +744,7 @@ function drawVillage(dt){
   }
   peopleAt(elapsed,personFocus,personMap);
   plantTick?.(elapsed,camera);
-  landscapes(dt);
+  const stableBuildings=!landscapes(dt);
   updateDoors(dt,camera,walker);
   animate(elapsed, camera);
   world.updateCombat(dt,elapsed,guide.open||!$('#climate').hidden||!$('#sound-panel').hidden||document.body.classList.contains('clean'));
@@ -753,8 +760,8 @@ function drawVillage(dt){
     firstVillageFrame=false;
     performance.mark('guanshan:draw');
   }
-  if(rides.active)drawRide(rides.shadowGroup,elapsed,localShadow,rides.shadowRadius);
-  else drawShadows(duel.active?drawArena:drawVillageScene,walker.position,elapsed,localShadow);
+  if(rides.active)drawRide(rides.shadowGroup,elapsed,localShadow&&stableBuildings,rides.shadowRadius);
+  else drawShadows(duel.active?drawArena:drawVillageScene,walker.position,elapsed,localShadow&&stableBuildings);
   world.afterDraw();
 }
 const huntCompass=lionGuide($('#hunt-nav'));
@@ -947,6 +954,7 @@ async function startVillage(loading,boot,jobs){
   await step('renderer',.64,'正在准备村庄材质');
   const landscape=await buildLandscape({boot,renderer,camera,sun,hemi,jobs,danger:()=>danger});
   ({changeSky,terrain,atlas,plantTick,spring}=landscape);
+  plantDamage.configure(terrain.ground,air);
   drawShadows=shadowRegion(scene,renderer,sun);
   const visibility=villageVisibility(scene,atlas.mountains);
   drawVillageScene=()=>render(camera,scene,visibility);

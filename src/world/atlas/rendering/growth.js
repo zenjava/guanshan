@@ -1,3 +1,5 @@
+import {vegetationDamage,packedPlants} from '../../flora/application/vegetation-damage.js';
+import {plantFallGLSL} from '../../flora/rendering/plant-fall.js';
 import {recordPlant} from '../../../features/gallery/domain/catalogue.js';
 import {inRange} from '../../../features/hunting/domain/wildlife-range.js';
 import * as T from 'three';
@@ -13,13 +15,13 @@ import {reliefHeight} from '../../terrain/application/relief.js';
 import {stationSites,reserveLift} from '../../../features/snow/domain/snow-lift-path.js';
 export {skiCrossing} from './ski-crossing.js';
 
-const crowns=new WeakMap(),distantOnly={value:new T.Vector2()};
-function canopy(detail=distantOnly){
+const crowns=new WeakMap();
+function canopy(detail,plantTime){
   if(crowns.has(detail))return crowns.get(detail);
   const material=new T.ShaderMaterial({
     side:T.DoubleSide,alphaToCoverage:true,
-    uniforms:{...air,forestAtlas:{value:tiles['forest-crowns']},uWoodDetail:detail},
-    vertexShader:plantWindGLSL+woodlandDetailGLSL+`
+    uniforms:{...air,forestAtlas:{value:tiles['forest-crowns']},uWoodDetail:detail,plantTime},
+    vertexShader:plantWindGLSL+woodlandDetailGLSL+plantFallGLSL+`
       attribute vec4 root;
       attribute vec3 kind;
       varying vec4 card;
@@ -56,6 +58,8 @@ function canopy(detail=distantOnly){
           sway=plantBend(sway,kind.x<8.?1.:.92,uWet,frost);
         }
         p=centre+1.38*root.w*(position.x*right+position.y*normalize(mix(vec3(0.,1.,0.),up,smoothstep(.1,.74,a)))+sway);
+        vec3 foot=(modelMatrix*vec4(root.xyz,1.)).xyz;
+        p=foot+tiltPlant(p-foot);
         float tilt=a+.041*sin(dot(root.xz,vec2(.87,.47)));
         float pitch=smoothstep(.25,.49,tilt)+smoothstep(.78,.96,tilt);
         card=vec4(uv,kind.x,pitch);
@@ -124,10 +128,39 @@ function grove(tile,points,kind,{id,name}){
   g.boundingSphere=tile.mountain.geometry.boundingSphere.clone();g.boundingSphere.radius+=40;
   let scene=tile.group;
   while(scene.parent&&!scene.isScene)scene=scene.parent;
-  const detail=tile.origin===ridge?undefined:scene.userData.addWoodlandBelt?.(tile,g);
-  const m=new T.Mesh(g,canopy(detail));m.name='坡林 · '+name;
+  const damage=vegetationDamage(scene);
+  const poses=new T.InstancedBufferAttribute(new Float32Array(points.length),4).setUsage(T.DynamicDrawUsage);
+  g.setAttribute('fallPose',poses);
+  g.userData.getFall=i=>poses.getZ(i)>0?{dx:poses.getX(i),dz:poses.getY(i),angle:poses.getZ(i),start:poses.getW(i)}:null;
+  const detail=tile.origin===ridge?null:scene.userData.addWoodlandBelt?.(tile,g);
+  const m=new T.Mesh(g,canopy(detail??{value:new T.Vector2()},damage.clock));m.name='坡林 · '+name;
   m.raycast=()=>{};
-  tile.group.add(m);return m;
+  tile.group.add(m);
+  tile.group.updateWorldMatrix(true,false);
+  const bounds=g.boundingSphere.clone().applyMatrix4(tile.group.matrixWorld),point=new T.Vector3();
+  const source=g.attributes.root.array;
+  let locate,roots;
+  damage.addSource((x0,z0,x1,z1,visit,low,high)=>{
+    const {center:c,radius:r}=bounds;
+    if(!m.visible||c.x+r<x0||c.x-r>x1||c.y+r<low||c.y-r>high||c.z+r<z0||c.z-r>z1)return;
+    if(!locate){
+      roots=new Float32Array(source.length);
+      for(let i=0;i<source.length;i+=4){
+        point.fromArray(source,i).applyMatrix4(tile.group.matrixWorld).toArray(roots,i);
+        roots[i+3]=source[i+3];
+      }
+      locate=packedPlants(roots,g.instanceCount);
+    }
+    locate(x0,z0,x1,z1,i=>{
+      const k=i*4,x=roots[k],y=roots[k+1],z=roots[k+2],h=roots[k+3];
+      if(x<x0||x>x1||z<z0||z>z1||y<low||y>high)return;
+      visit({x,y,z,h,fall:g.userData.getFall(i),getFall:()=>g.userData.getFall(i),setFall(fall){
+        poses.setXYZW(i,fall.dx,fall.dz,fall.angle,fall.start);
+        poses.addUpdateRange(i*4,4);poses.needsUpdate=true;
+      }});
+    });
+  });
+  return m;
 }
 
 // The torrent overlays the surveyed hills. The old forest stays on that

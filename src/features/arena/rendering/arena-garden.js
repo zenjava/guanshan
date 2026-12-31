@@ -1,3 +1,5 @@
+import {vegetationDamage} from '../../../world/flora/application/vegetation-damage.js';
+import {fallInstances} from '../../../world/flora/rendering/plant-fall.js';
 import * as T from 'three';
 import { tiles } from '../../../world/graphics/surfaces.js';
 import { air, wetnessGLSL, gustGLSL } from '../../../world/weather/application/weather.js';
@@ -436,8 +438,9 @@ function fill(parent, scene, terrain, mask) {
   const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   const between = (a, b) => a + (b - a) * random();
   const foot = (x, z) => terrain.ground(X + x, Z + z);
-  const batches = new Map(),
+  const batches = new Map(), treesByRecord=new Map(), damage=vegetationDamage(scene),
     treeSites = [];
+  const enabled=()=>parent.visible;
   const inner = (x, z) => abs(x) < 19.65 && abs(z) < 22.65;
   const gate = (x, z, r = 0) => abs(x) < 3 + r && z > 19 - r;
   const clear = (x, z, r) => !(abs(x) < 19 + r && abs(z) < 22 + r) && !gate(x, z, r);
@@ -449,7 +452,13 @@ function fill(parent, scene, terrain, mask) {
       .scale(new T.Vector3(w * between(0.84, 1.12), h, w * between(0.85, 1.11)))
       .setPosition(X + x, y - h * sink, Z + z);
     if (!batches.has(kind)) batches.set(kind, []);
-    batches.get(kind).push([matrix, tone]);
+    const record=[matrix,tone];
+    if(['short','tall','fern','shrub','bramble','veg'].includes(kind)){
+      const type=kind==='short'||kind==='tall'?'grass':kind;
+      damage.addLow(type,X+x,y-h*sink,Z+z,h,w*.68,enabled);
+    }
+    batches.get(kind).push(record);
+    return record;
   }
   function batch(name, template, records, shadow = true) {
     if (!template || !records?.length) return;
@@ -467,6 +476,7 @@ function fill(parent, scene, terrain, mask) {
     mesh.computeBoundingSphere();
     mesh.boundingSphere.radius += 0.82;
     parent.add(mesh);
+    for(const [i,r] of records.entries())treesByRecord.get(r)?.push({mesh,index:i});
   }
   const tint = (r, g, b, amp = 0.23) => new T.Color(r, g, b).multiplyScalar(between(1 - amp, 1 + amp));
   // Use the village's existing meshes, including the measured forest crowns.
@@ -513,7 +523,11 @@ function fill(parent, scene, terrain, mask) {
       const tag = h < 7.65 && proto('古厝群 · canopy') ? 'orchard' : 'tree' + kind;
       const c = between(-0.12, 0.12);
       treeSites.push([x, z, h]);
-      place(tag, x, z, h, w, tint(0.94 + c, 1.06, 0.89 - c), 0.018);
+      const record=place(tag, x, z, h, w, tint(0.94 + c, 1.06, 0.89 - c), 0.018);
+      if(!record)continue;
+      const slots=[],p=record[0].elements;
+      treesByRecord.set(record,slots);
+      damage.add({x:p[12],y:p[13],z:p[14],h,enabled,pose:fallInstances(record[0],slots,.82)});
       mask.shade(x, z, 0.55 * w, 0.77);
       mask.shade(x, z, 0.176 * w, 0.96);
     }
@@ -616,8 +630,8 @@ function fill(parent, scene, terrain, mask) {
 }
 
 export function arenaGarden({ scene, terrain }) {
-  let roots;
-  return (t, camera,hidden=false) => {
+  let roots,mask;
+  function update(t, camera,hidden=false){
     if(hidden){if(roots)roots.visible=false;return}
     if (!camera || camera.isOrthographicCamera) return;
     const p = camera.position,
@@ -629,8 +643,8 @@ export function arenaGarden({ scene, terrain }) {
     if (!roots) {
       const source = scene.getObjectByName('真实高程 · 观山村山脊与林地')?.geometry;
       if (!source || !tiles.grass || !tiles.moss || !tiles.soil || !tiles.bark) return;
-      const group = new T.Group(),
-        mask = plantingMap();
+      const group = new T.Group();
+      mask=plantingMap();
       group.name = '观山 · 山田草地';
       fill(group, scene, terrain, mask);
       meadow(group, source, mask);
@@ -651,5 +665,7 @@ export function arenaGarden({ scene, terrain }) {
                 : 130;
       mesh.visible = dist < r * r || mesh.name === '山田 · 枝干' || mesh.name === '山田 · 林缘';
     }
-  };
+  }
+  update.hasGrass=(x,z)=>!!(roots?.visible&&abs(x-X)<30&&abs(z-Z)<33&&mask.get(x-X,z-Z)<.57&&mask.get(x-X,z-Z,1)<.27);
+  return update;
 }

@@ -1,6 +1,8 @@
+import {buildingDamage} from '../application/building-damage.js';
+import {buildStructure} from '../../graphics/mesh-core.js';
 // Four existing Overture outlines selected via registered building centres.
 // Registration and elevation assumptions are documented in docs/heritage-neighbors.md.
-import { box, origin, quad, patch, rod, markDeck, sides, tint, flush } from '../../graphics/model.js';
+import { box, origin, quad, patch, rod, markDeck, sides, tint, flush, scene } from '../../graphics/model.js';
 import { footprintRings } from '../../terrain/application/relief.js';
 const { abs, max, min, sin, cos, PI } = Math;
 const targets = [
@@ -414,9 +416,13 @@ export function buildHeritageNeighbors({ ground }) {
     if (!match) continue;
     const h = lot(ring, match, ground);
     use(h);
-    if (h.id === 'apron') whiteApron(h);
-    else if (h.id === 'rose') rose(h);
-    else hillside(h);
+    const id='neighbors '+h.id+' '+h.x+' '+h.z;
+    buildingDamage(scene).linkFootprint(ring,id);
+    buildStructure(id,()=>{
+      if (h.id === 'apron') whiteApron(h);
+      else if (h.id === 'rose') rose(h);
+      else hillside(h);
+    });
     origin();
     markDeck();
   }

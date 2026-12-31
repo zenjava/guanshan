@@ -259,10 +259,10 @@ function painter(parent){
 // Vector3 or a getter. The point passed to done is detached from the pool.
 export function createRideProjectiles(scene){
   const parent=sceneLayer('载具 · 飞行中的光焰');
-  const active=[],vacant=[];
+  const active=[],vacant=[],previous=V();
   let fx,count=0,serial=0,epoch=0;
   function release(s){
-    s.done=s.tracking=s.charge=null;
+    s.done=s.tracking=s.charge=s.sweep=null;
     vacant.push(s);
   }
   function clearVisuals(){
@@ -293,7 +293,7 @@ export function createRideProjectiles(scene){
     basis(s,s.dir.copy(direction));
     add(s);
   }
-  function fire(kind,from,to,done,trackingPoint,chargePoint,rail){
+  function fire(kind,from,to,done,trackingPoint,chargePoint,rail,sweep){
     if(!valid(from)||!valid(to))return false;
     const distance=Math.hypot(to.x-from.x,to.y-from.y,to.z-from.z);
     const duration=rideShotDuration(kind,distance);
@@ -313,6 +313,8 @@ export function createRideProjectiles(scene){
     s.points[0].copy(s.start);
     s.age=s.used=s.progress=0;s.hit=false;
     s.done=typeof done==='function'?done:null;
+    s.sweep=sweep;
+    s.pos.copy(s.start);
     s.tracking=trackingPoint;s.charge=kind==='qi'?chargePoint:null;
     s.scale=1+min(kind==='qi'||kind==='tank' ? .86 : 2.57,distance/197);
     s.spin=(++serial*2.399963)%TAU;
@@ -322,7 +324,6 @@ export function createRideProjectiles(scene){
     if(!active.length){
       // A trigger may arrive after this frame's update. Give that first
       // frame a muzzle flash or charging pearl without advancing the clock.
-      s.pos.copy(s.start);
       basis(s,s.jet?s.dir.copy(s.release):s.dir.subVectors(s.end,s.start));
     }
     add(s);
@@ -337,13 +338,31 @@ export function createRideProjectiles(scene){
     const n=active.length;
     for(let i=0;i<n;i++){
       const s=active[i];
+      const used=s.used,progress=s.progress;
+      previous.copy(s.pos);
       s.age+=dt;
       position(s);
+      let contact;
+      if(!s.hit&&s.sweep&&s.progress>progress){
+        let a=progress===0?s.start:previous;
+        for(let j=used+1;j<=s.used+1;j++){
+          const b=j<=s.used?s.points[j]:s.pos;
+          if(a.distanceToSquared(b)>1e-10)contact=s.sweep(a,b);
+          if(contact){
+            s.pos.lerpVectors(a,b,contact.t);
+            s.end.copy(s.pos);
+            s.used=j-1;
+            s.duration=s.age;
+            break;
+          }
+          a=b;
+        }
+      }
       if(!s.hit&&s.age>=s.duration){
         const done=s.done;
-        s.done=s.tracking=s.charge=null;
+        s.done=s.tracking=s.charge=s.sweep=null;
         s.hit=true;count--;
-        done?.(s.end.clone());
+        done?.(s.end.clone(),contact);
         if(frameEpoch!==epoch)return;
       }
     }

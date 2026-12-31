@@ -1,3 +1,4 @@
+import {vegetationDamage} from '../application/vegetation-damage.js';
 import {recordPlant,samples} from '../../../features/gallery/domain/catalogue.js';
 import * as T from 'three';
 import { canolaPlant, canolaMaterial } from './canola-plant.js';
@@ -18,7 +19,7 @@ export function beginCanola(scene) {
   // contribute to a single set of draws once road and deck masks exist.
   const flowers = new FlowerFields();
   delete samples.canola;
-  field = { flowers, roots: new Map(), tracks: new Map() };
+  field = { flowers, damage:vegetationDamage(scene), roots: new Map(), tracks: new Map() };
   scene.add(flowers);
 }
 
@@ -329,7 +330,11 @@ export function finishCanola(exclude) {
   if (!field?.roots) return;
   const { roots, flowers } = field;
   for (const [id, p] of roots) if (onTrack(p.x, p.z) || exclude?.(p.x, p.z)) roots.delete(id);
-  if (roots.size) flowers.populate(roots);
+  if(roots.size){
+    flowers.populate(roots);
+    const enabled=()=>flowers.enabled!==false;
+    for(const p of roots.values())field.damage.addLow('crop',p.x,p.y,p.z,p.h*1.19,.29,enabled);
+  }
   recordPlant('canola',roots.size);
   field.roots = field.tracks = null;
 }

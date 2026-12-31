@@ -1,3 +1,5 @@
+import {vegetationDamage} from '../application/vegetation-damage.js';
+import {fallMeshes} from './plant-fall.js';
 import {staticInstances} from '../../../engine/rendering/static-instances.js';
 import {recordPlant,specimen} from '../../../features/gallery/domain/catalogue.js';
 import * as T from 'three';
@@ -771,6 +773,8 @@ function teaHedge(){
  // Grow the old cut stumps and shaded, lower lateral shoots last. They
  // share the existing bark/leaf batches, but not the canopy random stream.
  recordPlant('tea',stools.length);
+ const damage=vegetationDamage(scene);
+ for(const [p] of stools)damage.addLow('shrub',p.x,p.y,p.z,1.12,.53);
  for(const stool of stools){
    const foot=stool[0],phase=between(0,tau);
    for(let j=0;j<4;j++){
@@ -813,11 +817,17 @@ export function villagePlants(ground){
  if(!tiles.bark)return;
  seed=3198132;
  // East and north correspond to scene axes, not measured compass coordinates.
- grow('osmanthus',14.236,4.061,-5.092,6.975);
- grow('persimmon',3.764,4.379,-13.062,5.681);
- grow('camellia',-15.842,.0,7.147,1.874);
- grow('camellia',15.664,ground(15.664,6.9),6.901,2.311);
- grow('camellia',16.495,ground(16.495,8.11),8.11,1.736);
+ function planted(species,x,y,z,h){
+   const start=scene.children.length;
+   grow(species,x,y,z,h);
+   const meshes=scene.children.slice(start);
+   vegetationDamage(scene).add({x,y,z,h,pose:fallMeshes(meshes,V(x,y,z))});
+ }
+ planted('osmanthus',14.236,4.061,-5.092,6.975);
+ planted('persimmon',3.764,4.379,-13.062,5.681);
+ planted('camellia',-15.842,.0,7.147,1.874);
+ planted('camellia',15.664,ground(15.664,6.9),6.901,2.311);
+ planted('camellia',16.495,ground(16.495,8.11),8.11,1.736);
  teaHedge();
 }
 

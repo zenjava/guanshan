@@ -1,3 +1,5 @@
+import {projectileImpact} from '../../../world/village/application/projectile-impact.js';
+import {groundContact} from '../../../world/flora/application/vegetation-damage.js';
 import { clamp } from '../../../engine/core/scalars.js';
 import { vec3 } from '../../../engine/spatial/coordinates.js';
 import {practiceRange} from './rides-range.js';
@@ -11,6 +13,7 @@ const {sin,cos,atan2,hypot}=Math;
 // in a different activity, and training targets never enter the village AI.
 export function createArmament({scene,ground,camera,hunt,sound,lens,ui}){
   const primary=practiceRange(scene,ground),plates=practiceRange(scene,ground,true),fx=createRideProjectiles(scene);
+  const impacts=projectileImpact(scene);
   let range=primary;
   const projected=vec3(),muzzle=vec3(),local=vec3();
   const direction=vec3(),aim=vec3(),source=vec3();
@@ -79,12 +82,12 @@ export function createArmament({scene,ground,camera,hunt,sound,lens,ui}){
     return aim.copy(camera.position).addScaledVector(direction,distance);
   }
   function endPoint(from){
-    freeAim(kind==='tank'?128:160);
+    freeAim(kind==='tank'?128:kind==='qi'?160:420);
     direction.subVectors(aim,from).normalize();
     const distance=from.distanceTo(aim);
     for(let d=1;d<distance;d+=1.25){
       const x=from.x+d*direction.x,y=from.y+d*direction.y,z=from.z+d*direction.z;
-      if(y<=ground.high(x,z))return aim.set(x,y,z);
+      if(y<=ground.shotHeight(x,z))return aim.set(x,y,z);
     }
     return aim;
   }
@@ -111,12 +114,10 @@ export function createArmament({scene,ground,camera,hunt,sound,lens,ui}){
     let target=acquire(true);
     const round=kind,targets=range,jet=round==='air'||round==='ground';
     const rack=jet?ride.model.racks[shots%2].pin:null;
-    if(jet){
-      if(!target){
-        cycle();
-        target=pinned;
-        if(!target)return;
-      }
+    if(jet&&!target&&!manual){
+      cycle();
+      target=pinned;
+      if(!target)return;
     }
     const from=rack?rack.getWorldPosition(muzzle).clone():mouth().clone();
     if(jet){
@@ -126,10 +127,14 @@ export function createArmament({scene,ground,camera,hunt,sound,lens,ui}){
     const version=target?.generation;
     const to=target?target.point:endPoint(from);
     const follow=prey?prey.trackingPoint:target?.point;
-    if(!fx.fire(round,from,to,impact=>{
+    function sweep(a,b){
+      return impacts.trace(a,b,groundContact(a,b,ground.shotHeight));
+    }
+    if(!fx.fire(round,from,to,(impact,contact)=>{
       sound.shot(round,'impact');
-      if(!target)return;
-      if(jet)target.pending=false;
+      if(jet&&target)target.pending=false;
+      if(contact||!target||round==='ground')impacts.hit(impact,contact);
+      if(contact||!target)return;
       if(prey){
         const result=hunt.hit(prey,from,impact);
         mark=null;nextScan=0;
@@ -141,16 +146,16 @@ export function createArmament({scene,ground,camera,hunt,sound,lens,ui}){
         if(pinned===target)pinned=null;
         ui.hint(target.name+' · 命中',1.15);
       }
-    },follow,round==='qi'?mouth:null,jet?rail:null))return;
+    },follow,round==='qi'?mouth:null,jet?rail:null,sweep))return;
     sound.shot(round,'fire');
     if(round==='qi')ride.model.charge();
     if(round==='tank')ride.state.recoil=1;
     if(jet){
-      target.pending=true;
+      if(target)target.pending=true;
       if(!manual)pinned=target;
       const wing=shots%2;
       lastLaunch={kind:round,wing:rack.name,aircraft:ride.state.position.toArray(),
-        offset:rack.position.toArray(),target:target.name,flight:ride.state.flying};
+        offset:rack.position.toArray(),target:target?.name||'',flight:ride.state.flying};
       ride.model.release(wing);
       ui.hint((wing?'右翼':'左翼')+'发射 · '+names[round]+'导弹',.94);
     }
@@ -187,7 +192,7 @@ export function createArmament({scene,ground,camera,hunt,sound,lens,ui}){
     hud.left=hud.locked?.5+projected.x*.5:.5;
     hud.top=hud.locked?.5-projected.y*.5:.40;
     hud.text=hud.locked?locked.name+' · '+Math.round(ride.state.position.distanceTo(locked.point))+' m':
-      hunting?'瞄准猎物':kind==='qi'?'龙息':kind==='tank'?'自由瞄准':kind==='ground'?'搜索地面靶':'搜索靶机';
+      hunting?'瞄准猎物':kind==='qi'?'龙息':kind==='tank'||manual?'自由瞄准':kind==='ground'?'搜索地面靶':'搜索靶机';
     hud.score=hunting?'猎获 '+hunt.score+' · 肉 '+hunt.meat:kind==='qi'?'已发射 '+shots:'命中 '+hits+' / '+shots;
     hud.label=names[kind];hud.cooldown=cooldown;hud.ratio=1-cooldown/period;
     hud.canTake=hunting&&!!hunt.nearest(ride.state);

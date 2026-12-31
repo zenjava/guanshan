@@ -1,3 +1,4 @@
+import {buildStructure} from '../../graphics/mesh-core.js';
 import {origin,box,quad,rod,patch,ring,disk,sides,tint,mats,paint,markDeck} from '../../graphics/mesh-core.js';
 import {heritagePlots} from './heritage-ground.js';
 import {place,colour,hash,tileRoof} from './heritage-roof.js';
@@ -273,13 +274,13 @@ export function* buildHeritage({ground,entrance,flush}){
   for(const id of group){
     const h=heritagePlots.find(v=>v.id===id);
     if(!h)continue;
-    if(id==='H06')buildChengqi({ground});
-    else{
-     buildPlatform(h);
-     if(id==='H19'){
-       buildDaqian(h);entrance(h,0,h.d/2-1.2,1.84,.361,2.277);
-     }else if(h.special)buildSpecial(h);else courtyard(h,entrance);
-    }
+    if(id!=='H06')buildPlatform(h);
+    buildStructure(id,()=>{
+      if(id==='H06')buildChengqi({ground});
+      else if(id==='H19'){
+        buildDaqian(h);entrance(h,0,h.d/2-1.2,1.84,.361,2.277);
+      }else if(h.special)buildSpecial(h);else courtyard(h,entrance);
+    });
     origin();markDeck();
   }
   flush();

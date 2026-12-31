@@ -1,7 +1,7 @@
 // Roof survey, by colour and position only. No institutional use is inferred.
 // Pixel coordinates are relative to the NW corner of Esri 18/112203/217235.
 // Negative v continues across the tile boundary into row 112202.
-import { box, cut, markDeck, origin, patch, quad, rod, sides, tint } from '../../graphics/model.js';
+import { box, buildStructure, cut, markDeck, origin, patch, quad, rod, sides, tint } from '../../graphics/model.js';
 import { eastX, eastZ, northX, northZ } from '../domain/site.js';
 const { sin, cos, abs, min, max, PI, hypot } = Math;
 function point(u, v) {
@@ -164,8 +164,8 @@ export function schoolTerrain(x, z, base) {
     x < -57 && x > -127 && z > 5 && z < 80 ? 0.57 * falloff((distance(stream, x, z) - 0.36) / 1.85) : 0;
   return (total > 0 ? base + (altitude / total - base) * blend : base) - creekCut;
 }
-export function schoolBlocked(x, z, margin = 0) {
-  return near(x, z, margin) && houses.some((h) => edge(h, x, z) <= margin);
+export function schoolBlocked(x, z, margin = 0, down) {
+  return near(x, z, margin) && houses.some(h=>!down?.('schoolyard '+h.id)&&edge(h,x,z)<=margin);
 }
 export function schoolOccupied(x, z, margin = 0) {
   if (!near(x, z, margin)) return false;
@@ -420,6 +420,6 @@ export function buildSchoolyard({ ground }) {
   origin();
   ribbon(ground, stream, 1.062, 0.036, true);
   tracks.forEach(([w, line], j) => ribbon(ground, line, w, 0.093 + 0.012 * j));
-  for (const h of houses) home(h);
+  for(const h of houses)buildStructure('schoolyard '+h.id,()=>home(h));
   origin();
 }

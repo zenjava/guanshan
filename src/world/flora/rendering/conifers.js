@@ -1,3 +1,5 @@
+import {vegetationDamage} from '../application/vegetation-damage.js';
+import {fallMeshes} from './plant-fall.js';
 import {recordPlant,samplePlant} from '../../../features/gallery/domain/catalogue.js';
 import * as T from 'three';
 import { protectRideView } from '../../../features/rides/rendering/rides-view.js';
@@ -396,6 +398,7 @@ export function conifers(ground) {
     const kind=i<pines.length?'pine':'fir';
     recordPlant(kind);samplePlant(kind,x,y,z,h);
     roots(data[0], ground, x, y, z, h, i);
+    const start=trees.length;
     for (const [n, batch] of data.entries()) {
       const geometry = new T.BufferGeometry();
       for (const [key, size] of [
@@ -418,6 +421,7 @@ export function conifers(ground) {
       scene.add(mesh);
       trees.push(mesh);
     }
+    vegetationDamage(scene).add({x,y,z,h,pose:fallMeshes(trees.slice(start))});
   }
   return trees;
 }

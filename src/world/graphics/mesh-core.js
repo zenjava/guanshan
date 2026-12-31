@@ -70,6 +70,7 @@ export function origin(x = 0, y = 0, z = 0, rot = 0) {
   sn = Math.sin(rot);
   roofName='';
 }
+export const worldPoint=(x,y,z)=>[ox+cs*x+sn*z,oy+y,oz+cs*z-sn*x];
 const batches=new Map();
 function buffer(mat){
   let g=batches.get(mat);
@@ -93,9 +94,22 @@ function grow(a){
 // Indices are appended in face order, including CAD and moving roof spans.
 // Grow a packed backing store instead of first building an unbounded JS
 // array and asking Three to scan and copy every element a second time.
+let building;
+export function buildStructure(id,build){
+  const previous=building;
+  building=id;
+  try{return build()}
+  finally{building=previous}
+}
 function reserve(g,n){
   const at=g.end;
   g.end+=n;
+  if(building){
+    const spans=g.structures??=[];
+    const last=spans.at(-1);
+    if(last?.[0]===building&&last[2]===at)last[2]=g.end;
+    else spans.push([building,at,g.end]);
+  }
   if(g.end>g.i.length){
     const next=new Uint32Array(Math.max(g.end,g.i.length*2));
     next.set(g.i);g.i=next;
@@ -288,14 +302,17 @@ export function drainGeometry(receive) {
   for (const [mat, g] of batches) {
     const geom = new T.BufferGeometry();
     geom.setAttribute('position', attribute(g.p,g.count,3));
-    if(g.sections)for(const section of g.sections)section.position=geom.attributes.position;
     geom.setAttribute('color', attribute(g.c,g.count,3));
     geom.setAttribute('uv', attribute(g.uv,g.count,2));
     geom.setIndex(g.count<=65535
       ?new T.BufferAttribute(new Uint16Array(g.i.subarray(0,g.end)),1)
       :attribute(g.i,g.end,1));
     normals(geom);
-    receive(mat,geom,g.roofs);
+    if(g.sections)for(const section of g.sections){
+      section.position=geom.attributes.position;
+      section.normal=geom.attributes.normal;
+    }
+    receive(mat,geom,g.roofs,g.structures);
   }
   batches.clear();
 }

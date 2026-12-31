@@ -140,7 +140,7 @@ function hall(B,P,contacts,columns){
   return [bodyW,bodyD];
 }
 
-export function makeTemple(parent,p,detail=false){
+export function makeTemple(parent,p,detail=false,plant){
   const P={...plans[p.kind],floor:plans[p.kind].deck+.082};
   const B=craft(parent,detail,P.title,p.kind);
   const contacts=[],columns=[];
@@ -149,7 +149,7 @@ export function makeTemple(parent,p,detail=false){
   if(p.kind===1){domeHall(B,P,contacts);footprint=[P.w,P.d]}
   else footprint=hall(B,P,contacts,columns);
   if(p.kind===0)treasureTower(B,contacts);
-  court(B,P,columns);
+  court(B,P,columns,plant);
   B.finish();
   function blocked(x,z){
     if(abs(x)>65||abs(z)>69)return false;

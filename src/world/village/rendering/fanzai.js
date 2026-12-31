@@ -1,3 +1,4 @@
+import {buildingDamage,fanzaiBuilding} from '../application/building-damage.js';
 import * as T from 'three';
 import {scene,mats,startLandscape} from '../../graphics/model.js';
 import {surface,tiles} from '../../graphics/surfaces.js';
@@ -27,6 +28,7 @@ export function mountFanzai(data=tiles.fanzai){
    if(roofs.length)mesh.userData.roofs=roofs;
    mesh.matrixAutoUpdate=false;mesh.castShadow=mesh.receiveShadow=true;
    scene.add(mesh);
+   buildingDamage(scene).register(mesh,[[fanzaiBuilding,0,g.index.count]]);
  }
  startLandscape();
 }

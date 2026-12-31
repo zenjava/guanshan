@@ -1,3 +1,5 @@
+import {vegetationDamage} from '../application/vegetation-damage.js';
+import {plantFallGLSL} from './plant-fall.js';
 import * as T from 'three';
 import { protectRideView } from '../../../features/rides/rendering/rides-view.js';
 import { bambooLeaves } from './spring-bamboo-leaves.js';
@@ -164,7 +166,7 @@ function slope() {
   return geometry(p,null,uv,index);
 }
 
-const movement = plantWindGLSL+`
+const movement = plantWindGLSL+plantFallGLSL+`
 attribute vec4 basePoint,habit,traits;
 uniform float uWindClock,uWind,uWet;
 uniform vec2 uVelocity;
@@ -198,9 +200,9 @@ float maskNoise(){
   return fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
 }`;
 
-function distant(air,map) {
+function distant(air,map,plantTime) {
   return new T.ShaderMaterial({
-    side:T.DoubleSide, alphaToCoverage:true, uniforms:{...air,canopy:{value:map}},
+    side:T.DoubleSide, alphaToCoverage:true, uniforms:{...air,plantTime,canopy:{value:map}},
     vertexShader: movement+`
     uniform vec3 uLight,uSunColor,uHorizon,uMoonDir;
     uniform float uHazeDensity,uSunPower,uTwilight,uNight,uMoonPower,uFlash;
@@ -253,6 +255,7 @@ function distant(air,map) {
                     smoothstep(limit-7.,limit,d));
       fogLight=uHorizon*vec3(.76,.85,.91)*(1.-tr);
       tex.zw=vec2(position.z,d);
+      p=basePoint.xyz+tiltPlant(p-basePoint.xyz);
       gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
     }`,
     fragmentShader: fade+`
@@ -317,6 +320,7 @@ const placeVertex = `
     transformed.xz+=azimuth()*stalkPoint.xz*habit.z;
     bambooTone=stemTone()*(.33+.67*smoothstep(0.,.079,fraction)+.21*fraction);
   #endif
+  transformed=basePoint.xyz+tiltPlant(transformed-basePoint.xyz);
   bambooTone*=traits.y;
   bambooUv=vec4(uv.x+traits.x,uv.y,distanceToPlant(),crownLimit());`;
 const stemSkin = `
@@ -341,7 +345,7 @@ const stemSkin = `
   skin*=.45+.55*smoothstep(-.04,1.05,v+.24*speckle.r);
   diffuseColor.rgb*=skin*(1.-.17*uWet);`;
 
-function closeMaterial(air,map) {
+function closeMaterial(air,map,plantTime) {
   const options=map?{map,side:T.DoubleSide,alphaTest:.305}:{side:T.FrontSide};
   const mat=map ? new T.MeshLambertMaterial(options) :
     new T.MeshStandardMaterial({...options,roughness:.56});
@@ -351,11 +355,11 @@ function closeMaterial(air,map) {
     const shadow=m===depth;
     m.customProgramCacheKey=()=>`bamboo-${map?'blades':'culm'}-${shadow}`;
     m.onBeforeCompile=shader=>{
-      Object.assign(shader.uniforms,air);
+      Object.assign(shader.uniforms,air,{plantTime});
       shader.vertexShader=(map?'#define LEAFY\n':'')+nearVertex+'\n'+shader.vertexShader
         .replace('#include <begin_vertex>',placeVertex);
       if (!shadow) shader.vertexShader=shader.vertexShader.replace(
-        '#include <beginnormal_vertex>','#include <beginnormal_vertex>\n objectNormal.xz=azimuth()*normal.xz;');
+        '#include <beginnormal_vertex>','#include <beginnormal_vertex>\n objectNormal.xz=azimuth()*normal.xz; objectNormal=tiltPlant(objectNormal);');
       if (shadow) return;
       protectRideView(shader);
       if (!map) shader.uniforms.bambooMottle={value:tiles.stain};
@@ -386,7 +390,7 @@ function closeMaterial(air,map) {
 // Pack a root once and reuse the layout at all three levels. Dynamic
 // attributes change only after the eye moves, never to animate the wind.
 function batch(scene,g,material,capacity,name,depth,dynamic=!!depth) {
-  const attributes=['basePoint','habit','traits'].map(key=>{
+  const attributes=['basePoint','habit','traits','fallPose'].map(key=>{
     const a = new T.InstancedBufferAttribute(new Float32Array(4*capacity),4);
     if (dynamic) a.setUsage(T.DynamicDrawUsage);
     g.setAttribute(key,a);
@@ -405,11 +409,18 @@ function batch(scene,g,material,capacity,name,depth,dynamic=!!depth) {
   scene.add(mesh);
   let size=0;
   return {
+    setFall(i,fall){
+      const a=attributes[3];
+      a.setXYZW(i,fall.dx,fall.dz,fall.angle,fall.start);
+      a.addUpdateRange(i*4,4);a.needsUpdate=true;
+    },
     append(s) {
       if (size>=capacity) return;
       attributes[0].setXYZW(size,s.x,s.y,s.z,s.h);
       attributes[1].setXYZW(size,s.dx,s.dz,s.radius,s.age);
       attributes[2].setXYZW(size,s.spin,s.light,s.sx,s.sz);
+      const f=s.fall;
+      attributes[3].setXYZW(size,f?.dx??0,f?.dz??0,f?.angle??0,f?.start??0);
       size++;
     },
     commit() {
@@ -457,24 +468,29 @@ function rootContact(scene) {
 
 export function bambooStand(scene,stems,air) {
   const maps=bambooLeaves(), bounds=new T.Box3(), point=new T.Vector3();
+  const damage=vegetationDamage(scene), plantTime=damage.clock;
   const hill=slope();
-  const far=batch(scene,hill,distant(air,maps.tree),stems.length,'四川竹海 · 层峦');
-  for (const s of stems) {
+  const far=batch(scene,hill,distant(air,maps.tree,plantTime),stems.length,'四川竹海 · 层峦');
+  for (const [i,s] of stems.entries()) {
+    s.kind='bamboo';s.trunk=s.radius+.14;s.crown=s.h*.14;
+    s.setFall=fall=>far.setFall(i,fall);
+    damage.add(s);
     far.append(s);
     bounds.expandByPoint(point.set(s.x,s.y,s.z));
   }
   far.commit();
   hill.boundingSphere=bounds.clone().expandByScalar(28).getBoundingSphere(new T.Sphere());
-  const wood=closeMaterial(air,null), leaf=closeMaterial(air,maps.twig);
+  const wood=closeMaterial(air,null,plantTime), leaf=closeMaterial(air,maps.twig,plantTime);
   const close=batch(scene,culm(true),wood.mat,256,'毛竹 · 节与箨环',wood.depth);
   const mid=batch(scene,culm(false),wood.mat,1440,'毛竹 · 长竿',wood.depth);
   const tips=batch(scene,branches(),leaf.mat,1580,'毛竹 · 垂枝与细叶',leaf.depth);
   const roots=rootContact(scene);
   const last=new T.Vector3(Infinity,0,0);
   bounds.expandByScalar(34); bounds.max.y+=22;
-  let active=false;
+  let active=false,revision=damage.revision;
   return eye=>{
-    if (last.distanceToSquared(eye)<.36) return;
+    if (last.distanceToSquared(eye)<.36 && revision===damage.revision) return;
+    revision=damage.revision;
     last.copy(eye);
     const inside=bounds.containsPoint(eye);
     if (!inside && !active) return;
@@ -486,7 +502,7 @@ export function bambooStand(scene,stems,air) {
       if (d>(27.8+3*sin(s.spin))**2)continue;
       if (d<(10.6+1.3*cos(s.spin))**2) close.append(s);
       else mid.append(s);
-      if (d<22*22) roots.append(s);
+      if (!s.fall && d<22*22) roots.append(s);
       tips.append(s);
     }
     close.commit(); mid.commit(); tips.commit(); roots.commit();

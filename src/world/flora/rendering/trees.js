@@ -1,3 +1,5 @@
+import {vegetationDamage} from '../application/vegetation-damage.js';
+import {fallMeshes} from './plant-fall.js';
 import * as T from 'three';
 import { protectRideView } from '../../../features/rides/rendering/rides-view.js';
 import { tiles } from '../../graphics/surfaces.js';
@@ -588,5 +590,6 @@ export function addTree(x, y, z, h, index = 0, ground = null) {
     scene.add(mesh);
     meshes.push(mesh);
   }
+  vegetationDamage(scene).add({x,y,z,h,pose:fallMeshes(meshes)});
   return meshes;
 }

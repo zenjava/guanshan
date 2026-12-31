@@ -1,3 +1,5 @@
+import {projectileImpact} from '../../../world/village/application/projectile-impact.js';
+import {groundContact} from '../../../world/flora/application/vegetation-damage.js';
 import { clamp, smoothstep } from '../../../engine/core/scalars.js';
 import { vec3 } from '../../../engine/spatial/coordinates.js';
 import {dragonHud} from '../ui/dragon-hud.js';
@@ -15,8 +17,9 @@ const vector = () => vec3();
 
 // The dragon is borrowed from the village. Its position in the driving
 // controller is never overwritten by the arena simulation.
-export function createArenaDragon({ scene, terrain, camera, walker, canvas, red, enabled }) {
-  const fx = createRideProjectiles(scene);
+export function createArenaDragon({ scene, terrain, camera, walker, canvas, red, enabled, grass }) {
+  const fx = createRideProjectiles(scene), impacts=projectileImpact(scene);
+  const segment=vector();
   const held = new Set(), touch = new Map(), look = new Map();
   const p = walker.position, velocity = walker.velocity;
   const muzzle = vector(), target = vector(), chest = vector(), ray = vector(), focus = vector();
@@ -289,14 +292,22 @@ export function createArenaDragon({ scene, terrain, camera, walker, canvas, red,
       if(clipShot(from,to))enemy=null;
       return to;
     }
-    if(fx.fire('qi',from,to,impact,track,charging)){
+    if(fx.fire('qi',from,to,impact,track,charging,null,sweep)){
       token.audio?.('qi','fire');
       shots++;cooldown=reload;
     }
   }
-  function impact(point){
+  function sweep(a,b){
+    segment.subVectors(b,a);
+    const length=segment.length();
+    const wall=red.clearance(a,segment.multiplyScalar(1/length),length);
+    const t=Math.min(wall<length-.002?wall/length:Infinity,groundContact(a,b,terrain.ground));
+    return impacts.trace(a,b,t);
+  }
+  function impact(point,contact){
     if(!enabled())return;
     token.audio?.('qi','impact');
+    impacts.hit(point,contact,grass?.(point.x,point.z));
     explosion.copy(point);
     for(const enemy of red.people){
       if(!enemy.hp)continue;

@@ -256,7 +256,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
       gear.cancel();
       gear.equip('none');
       dragon ??= createArenaDragon({
-        scene, camera, canvas, walker, terrain, red,
+        scene, camera, canvas, walker, terrain, red, grass:surrounding.hasGrass,
         enabled: () => active && !!mounted && !mode && !isHidden(),
       });
       mounted = dragon;

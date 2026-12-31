@@ -1,3 +1,4 @@
+import {vegetationDamage} from '../../flora/application/vegetation-damage.js';
 import {staticInstances} from '../../../engine/rendering/static-instances.js';
 import {recordPlant} from '../../../features/gallery/domain/catalogue.js';
 import * as T from 'three';
@@ -71,7 +72,9 @@ function shoreline(scene,ground,rocks){
   let seed=27633;
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   const group=new T.Group(),d=new T.Object3D(),stones=[],reeds=[],leaves=[],flowers=[];
+  const damage=vegetationDamage(scene);
   function add(list,x,y,z,w,h,l,col,tilt=.3,angle=rand()*TAU){
+    if(list!==stones)damage.addLow('water-plant',x,y-h*.53,z,h*1.12,list===reeds?.17:Math.max(w,l));
     d.position.set(x,y,z);d.scale.set(w,h,l);
     d.rotation.set((rand()-.5)*tilt,angle,(rand()-.5)*tilt);
     d.updateMatrix();

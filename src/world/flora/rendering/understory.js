@@ -1,3 +1,4 @@
+import {vegetationDamage} from '../application/vegetation-damage.js';
 import {recordPlant,samplePlant} from '../../../features/gallery/domain/catalogue.js';
 import * as T from 'three';
 import {scene} from '../../graphics/model.js';
@@ -222,6 +223,8 @@ export function finishPlanting(){
   for(const [j,[matrix,c]] of records.entries()){
    mesh.setMatrixAt(j,matrix);mesh.setColorAt(j,c);
    const scale=matrix.getMaxScaleOnAxis();
+   const p=matrix.elements, kind=id==='grass_medium_02'?'grass':id==='fern_02'?'fern':'shrub';
+   vegetationDamage(scene).addLow(kind,p[12],p[13],p[14],scale,scale*.62);
    const bounds=g.boundingSphere.clone().applyMatrix4(matrix);
    // Keep space for wind deflection even in a thunderstorm.
    bounds.radius+=scale*(id==='grass_medium_02'?2.01:id==='shrub_02'?.83:1.22);

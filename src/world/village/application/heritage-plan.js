@@ -40,9 +40,9 @@ export function layout(h){
  layouts.set(h.id,p);return p;
 }
 export const doorX=h=>h.id==='H06'?-.44:h.id==='H18'?4.42:h.id==='H15'?5.98:h.id==='H16'?1.22:h.special?0:layout(h).shift;
-export function heritageBlocked(x,z,margin=.16){
+export function heritageBlocked(x,z,margin=.16,down){
  const q=heritageLot(x,z,margin);
- if(!q)return false;
+ if(!q||down?.(q.h.id))return false;
  const {h,u,v}=q,m=margin;
  if(h.id==='H06')return chengqiBlocked(x,z,m);
  if(h.id==='H19')return daqianBlocked(h,u,v,m);

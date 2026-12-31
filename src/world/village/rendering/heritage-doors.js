@@ -1,3 +1,4 @@
+import {buildingDamage} from '../application/building-damage.js';
 // This entrance animation is an interpretation. H01 follows the photographed
 // black doors with paired red papers. Other gates use local wood colours.
 import * as T from 'three';
@@ -154,9 +155,10 @@ export function entrance(h, u, v, width = 1.652, bottom = 0.505, height = 2.397)
 }
 export function updateDoors(dt, camera, walker) {
   const walking = walker?.active && !walker.flying;
+  const houses=buildingDamage(scene);
   for (const d of doors.values()) {
     const { h, gate } = d;
-    gate.visible = camera.position.distanceToSquared(gate.position) < 148 ** 2;
+    gate.visible = !houses.down(h.id) && camera.position.distanceToSquared(gate.position) < 148 ** 2;
     if (!gate.visible) {
       d.t = 0;
       d.open = false;

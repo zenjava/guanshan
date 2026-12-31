@@ -1,3 +1,5 @@
+import {vegetationDamage} from '../application/vegetation-damage.js';
+import {tiltPlant} from './plant-fall.js';
 import {recordPlant} from '../../../features/gallery/domain/catalogue.js';
 import * as T from 'three';
 import {orchards,randomStream} from '../domain/spring-blossom-plots.js';
@@ -14,7 +16,8 @@ const v=(...args)=>new T.Vector3(...args);
 // one draw per material and level, independent of its actual stem count.
 function treeBatches(scene,air,garden,compact,observer){
   const {route,trees,plot}=garden,{cherry}=route;
-  const origins=[];
+  const origins=[], damage=vegetationDamage(scene);
+  let poseVersion=0,lastPose=0;
   let materials;
   const buckets=[],levels=[];
   function batch(parts,count,variant,level,first=0){
@@ -31,7 +34,7 @@ function treeBatches(scene,air,garden,compact,observer){
       mesh.count=0;mesh.visible=false;
       scene.add(mesh);return mesh;
     });
-    const bucket={meshes,mix,n:0,order:[],dirty:false,first};
+    const bucket={meshes,mix,n:0,order:[],poses:[],dirty:false,first};
     buckets.push(bucket);
     return bucket;
   }
@@ -73,7 +76,8 @@ function treeBatches(scene,air,garden,compact,observer){
     const i=bucket.n++;
     // A camera turn often leaves all distant instances intact, especially
     // when only the edge of the grove is in view. Keep their GPU buffers.
-    if(bucket.order[i]===tree&&bucket.mix.getX(i)===Math.fround(opacity))return;
+    if(bucket.order[i]===tree&&bucket.poses[i]===tree.pose&&bucket.mix.getX(i)===Math.fround(opacity))return;
+    bucket.poses[i]=tree.pose;
     bucket.order[i]=tree;bucket.dirty=true;
     bucket.mix.setX(i,opacity);
     for(let k=0;k<bucket.meshes.length;k++){
@@ -119,6 +123,13 @@ function treeBatches(scene,air,garden,compact,observer){
     }
     t.crown=v(t.x,t.y+(cherry?3.2:2.2)*t.size,t.z);
     t.extent=(cherry?8.2:5.8)*t.size;
+    const standing=t.matrix.clone();
+    const crown=t.crown.clone().applyMatrix4(standing.clone().invert());
+    damage.add({x:t.x,y:t.y,z:t.z,h:(cherry?6.2:4.8)*t.size,pose(angle,fall){
+      tiltPlant(t.matrix,standing,angle,fall);
+      t.crown.copy(crown).applyMatrix4(t.matrix);
+      t.pose=++poseVersion;
+    }});
     sphere.set(t.crown,t.extent);
     grove.union(sphere.getBoundingBox(new T.Box3()));
   }
@@ -133,8 +144,9 @@ function treeBatches(scene,air,garden,compact,observer){
       if(active)for(const b of buckets)for(const m of b.meshes)m.visible=false;
       active=false;return;
     }
-    if(active && allowMacro===inspect && eye.distanceToSquared(last)<.055 && orientation.angleTo(camera.quaternion)<.018
+    if(active && lastPose===poseVersion && allowMacro===inspect && eye.distanceToSquared(last)<.055 && orientation.angleTo(camera.quaternion)<.018
           && Math.abs(lastFov-fov)<.6)return;
+    lastPose=poseVersion;
     allowMacro=inspect;
     active=true;last.copy(eye);orientation.copy(camera.quaternion);lastFov=fov;
     camera.updateMatrixWorld();

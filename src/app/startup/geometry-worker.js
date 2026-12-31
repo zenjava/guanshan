@@ -13,7 +13,7 @@ function courts(transfer){
   const groups=[];
   let gates=[],meshes=[];
   const entrance=(h,...args)=>gates.push([h.id,...args]);
-  const flush=()=>drainGeometry((mat,g,roofs)=>meshes.push([mat,packGeometry(g,transfer),roofs]));
+  const flush=()=>drainGeometry((mat,g,roofs,structures)=>meshes.push([mat,packGeometry(g,transfer),roofs,structures]));
   for(const [name] of buildHeritage({entrance,flush})){
     groups.push({name,gates,meshes});
     gates=[];meshes=[];

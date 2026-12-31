@@ -1,3 +1,4 @@
+import {buildingDamage,fanzaiBuilding} from '../../../world/village/application/building-damage.js';
 import { clamp, lerp, smoothstep } from '../../../engine/core/scalars.js';
 import { vec3 } from '../../../engine/spatial/coordinates.js';
 import { isBrook } from '../../../world/terrain/application/valley.js';
@@ -25,16 +26,16 @@ export const rideTypes={
 // The main complex and the stone bridge have geometry finer than the outer
 // footprint data. Keep the bridge open down the paved centre between its rails.
 const trees=[[14.236,-5.092,.23],[3.764,-13.062,.25],[-15.842,7.147,.2],[15.664,6.901,.2],[16.495,8.11,.2],[-19.6,8.68,.27],[20,-6.4,.25],[-21.68,-3.4,.32],[-7.9,-26.68,.37],[10.5,-24.32,.47],[-13.1,-20.9,.38]];
-function localWall(x,z){
+function localWall(x,z,treeBlocked,mainStanding){
   if(z>30&&z<56&&x>-35&&x< -26){
     const u=(x+30.5)*.993395+(z-43)*.114747;
     const v=(z-43)*.993395-(x+30.5)*.114747;
     if(abs(v)<10.4&&abs(u)>1.29&&abs(u)<1.87)return true;
   }
   if(z<14&&z> -28&&abs(x)<24){
-    if(x> -17&&x<11.9&&z> -10.2&&z<12.27)return true;
+    if(mainStanding&&x> -17&&x<11.9&&z> -10.2&&z<12.27)return true;
     if(abs(x+12.46)<2.56&&abs(z-1.05)<7.52)return true;
-    for(const [tx,tz,r] of trees)if((x-tx)**2+(z-tz)**2<r*r)return true;
+    for(const [tx,tz,r] of trees)if((x-tx)**2+(z-tz)**2<r*r&&treeBlocked?.(tx,tz))return true;
   }
   return false;
 }
@@ -45,21 +46,25 @@ function probe(){
 // The four corners of the chassis are wider and longer than the four suspension
 // probes. Sweep both sides too, so a turning vehicle can't pass through a wall
 // between the wheels or clip a stream bank while the centre stays on the span.
-export function rideGround(terrain,walker){
+export function rideGround(terrain,walker,plants,scene){
+  const houses=scene&&buildingDamage(scene);
+  const treeBlocked=(x,z)=>!plants?.fallenAt(x,z);
   function at(x,z){
     if(isLake(x,z)||inCreek(x,z))return waterHeight(x,z);
     return x> -51&&x<46&&z> -32&&z<69?walker.supportAt(x,z):terrain.ground(x,z);
   }
-  function obstacle(x,z){
-    return terrain.isBlocked(x,z)||localWall(x,z)||isBrook(x,z)||!!terrain.roofAt(x,z);
+  const wall=(x,z,includeTrees=true)=>localWall(x,z,includeTrees?treeBlocked:null,!houses?.down(fanzaiBuilding));
+  function obstacle(x,z,tank=false){
+    return terrain.isBlocked(x,z)||wall(x,z,!tank)||isBrook(x,z)||!!terrain.roofAt(x,z);
   }
   function envelope(s,x,z,sy,cy){
-    if(obstacle(x,z))return false;
+    const tank=s===rideTypes.tank;
+    if(obstacle(x,z,tank))return false;
     if(s.nose){
       // A long muzzle, head or neck may overhang a stream, but not enter a wall.
       for(let r=s.nose;r>s.length;r-=.72){
         const u=x+sy*r,v=z+cy*r;
-        if(terrain.isBlocked(u,v)||localWall(u,v)||terrain.roofAt(u,v))return false;
+        if(terrain.isBlocked(u,v)||wall(u,v,!tank)||terrain.roofAt(u,v))return false;
       }
     }
     const ax=cy*s.width,az=-sy*s.width,dx=sy*s.length,dz=cy*s.length;
@@ -67,10 +72,10 @@ export function rideGround(terrain,walker){
     for(let i=0;i<=n;i++){
       const p=i*2/n-1;
       const xx=x+p*dx,zz=z+p*dz;
-      if(obstacle(xx+ax,zz+az)||obstacle(xx-ax,zz-az))return false;
+      if(obstacle(xx+ax,zz+az,tank)||obstacle(xx-ax,zz-az,tank))return false;
       if(i===0||i===n){
-        if(obstacle(xx,zz))return false;
-        if(s.width>1.3&&(obstacle(xx+ax*.5,zz+az*.5)||obstacle(xx-ax*.5,zz-az*.5)))return false;
+        if(obstacle(xx,zz,tank))return false;
+        if(s.width>1.3&&(obstacle(xx+ax*.5,zz+az*.5,tank)||obstacle(xx-ax*.5,zz-az*.5,tank)))return false;
       }
     }
     return true;
@@ -109,7 +114,7 @@ export function rideGround(terrain,walker){
     let best=null,cost=Infinity;
     const ox=origin.x,oz=origin.z;
     function candidate(x,z,yaw,r){
-      if(cost<r||obstacle(x,z))return;
+      if(cost<r||obstacle(x,z,s===rideTypes.tank))return;
       const sy=sin(yaw),cy=cos(yaw);
       if(!room(s,x,z,yaw,bed)||abs(bed.roll)>.51||abs(bed.pitch)>.49)return;
       const y=bed.y;
@@ -142,7 +147,7 @@ export function rideGround(terrain,walker){
     const roof=terrain.roofAt(x,z);
     if(roof)return roof.y;
     const y=floor??at(x,z);
-    return terrain.isBlocked(x,z)||localWall(x,z)?y+11:y;
+    return terrain.isBlocked(x,z)||wall(x,z)?y+11:y;
   };
   // Same threshold as high(x,z) > eye. The 11 m fallback is only
   // relevant when the camera is between terrain and obstruction heights.
@@ -151,7 +156,7 @@ export function rideGround(terrain,walker){
     const roof=terrain.roofAt(x,z);
     if(roof)return roof.y>eye;
     const y=at(x,z);
-    return y>eye||y+11>eye&&(terrain.isBlocked(x,z)||localWall(x,z));
+    return y>eye||y+11>eye&&(terrain.isBlocked(x,z)||wall(x,z));
   }
   function surface(p,center){
     const {x,z}=p;
@@ -174,7 +179,7 @@ export function rideGround(terrain,walker){
     const y=terrain.ground(x,z);
     return Math.max(y,terrain.roofAt(x,z)?.y??y);
   }
-  const api={at,room,spawn,high,obstacle,surface,occludes,trace,wreckFloor,radius:terrain.radius};
+  const api={at,room,spawn,high,shotHeight:(x,z)=>terrain.outside(x,z)?Infinity:Math.max(terrain.ground(x,z),isLake(x,z)||inCreek(x,z)?waterHeight(x,z):-Infinity),obstacle,surface,occludes,trace,wreckFloor,radius:terrain.radius};
   return api;
 }
 

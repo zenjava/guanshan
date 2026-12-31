@@ -1,3 +1,4 @@
+import {vegetationDamage} from '../../flora/application/vegetation-damage.js';
 import {recordPlant} from '../../../features/gallery/domain/catalogue.js';
 import * as T from 'three';
 import {isLake,inCreek} from '../../water/domain/watershed.js';
@@ -45,8 +46,9 @@ const nearLots=laneSurvey.map(([u,v,W,D,bearing,h,kind])=>{
  const turn=2*pi/3-bearing;
  return {x,z,w:scale*W,d:scale*D,h,turn,cos:cos(turn),sin:sin(turn),kind};
 });
-export function laneHomestead(x,z,margin=0){
- return nearLots.some(b=>{
+export function laneHomestead(x,z,margin=0,down){
+ return nearLots.some((b,i)=>{
+   if(down?.('lane '+i))return false;
    const X=x-b.x,Z=z-b.z;
    return abs(b.cos*X-b.sin*Z)<b.w*.5+margin&&abs(b.sin*X+b.cos*Z)<b.d*.5+margin;
  });
@@ -867,12 +869,16 @@ class CropBeds extends T.LOD{
  }
 }
 function finishCrops(){
- const green=cropMaterial(false),rush=cropMaterial(true);
+ const green=cropMaterial(false),rush=cropMaterial(true),damage=vegetationDamage(scene);
  const lots=Array.from(batches.values());
  for(const type of [0,1,3]){
     const beds=lots.filter(g=>g.type===type);
     recordPlant('bed-'+type,beds.reduce((n,g)=>n+g.rows.length,0));
     if(beds.length)scene.add(new CropBeds(type,beds,type===3?rush:green));
+    for(const {rows} of beds)for(const [m] of rows){
+      const p=m.elements,h=m.getMaxScaleOnAxis();
+      damage.addLow('crop',p[12],p[13],p[14],h,h*.78);
+    }
  }
  batches.clear();rootShading();
 }
@@ -2096,7 +2102,7 @@ function bendBuilding(b,ground){
 
 
 function laneCluster(ground,plan){
- for(const b of nearLots)bendBuilding(b,ground);
+ for(const [i,b] of nearLots.entries())buildStructure('lane '+i,()=>bendBuilding(b,ground));
  // The cropped house on the left has two parallel ridges flanking a narrow
  // skywell. Keep this court open and tie the eaves together only at its ends.
  const E=nearLots[3],W=nearLots[4];
@@ -2168,7 +2174,7 @@ function laneCluster(ground,plan){
 }
 
 function settlement(ground){
- for(let i=0;i<homes.length;i++)construct(homes[i],i);
+ for(let i=0;i<homes.length;i++)buildStructure('A'+String(i+1).padStart(2,'0'),()=>construct(homes[i],i));
  for(let i=0;i<571;i++){
    const x=between(-66,64),z=between(hillStart(x)+11,145);
    if(homes.some(b=>abs(b.x-x)<b.w*.5+1.43&&abs(b.z-z)<b.d*.5+2.1))continue;
@@ -2235,4 +2241,4 @@ export function* valleyStages({ground,creek,terrace,road,plan,path}){
  roofFaces.length=0;
  finishCrops();
 }
-import {markDeck} from '../../graphics/model.js';
+import {markDeck,buildStructure} from '../../graphics/model.js';

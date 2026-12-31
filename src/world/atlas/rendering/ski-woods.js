@@ -1,3 +1,4 @@
+import {vegetationDamage} from '../../flora/application/vegetation-damage.js';
 import * as T from 'three';
 import {air} from '../../weather/application/weather.js';
 import {tiles} from '../../graphics/surfaces.js';
@@ -116,6 +117,10 @@ function pool(parent,name,capacity,parts){
   };
 }
 function plant(parent,tile,route,stations,trees,stones){
+  let scene=parent;
+  while(scene.parent&&!scene.isScene)scene=scene.parent;
+  parent.updateWorldMatrix(true,false);
+  const damage=vegetationDamage(scene),root=new T.Vector3(),enabled=()=>parent.visible;
   const layout=plantMountain(route,{reserved:(x,z,r)=>reserveLift(stations,x,z,r)},trees,stones);
   const patches=[];
   for(const list of layout.patches.values()){
@@ -124,6 +129,10 @@ function plant(parent,tile,route,stations,trees,stones){
       // Adapt only the foot of a tree/rock to the triangle visible in
       // flight. Keep all XZ, height, species and yaw survey values intact.
       site.y=tile.height(site.x,site.z)-ridge.y;
+      if(site.kind==='tree'){
+        root.set(site.x,site.y,site.z).applyMatrix4(parent.matrixWorld);
+        damage.add({kind:'tree',x:root.x,y:root.y,z:root.z,h:site.height,crown:site.width*.68,enabled});
+      }
       patch.x+=site.x;patch.y+=site.y;patch.z+=site.z;
     }
     patch.x/=list.length;patch.y/=list.length;patch.z/=list.length;

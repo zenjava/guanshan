@@ -1,3 +1,4 @@
+import {vegetationDamage} from '../application/vegetation-damage.js';
 import * as T from 'three';
 import {tiles} from '../../graphics/surfaces.js';
 import {gustGLSL} from '../../weather/application/weather.js';
@@ -139,6 +140,7 @@ function carpet(scene,terrain,garden,air) {
 }
 
 function border(scene,terrain,garden,air,compact) {
+  const damage=vegetationDamage(scene);
   const {plot,route}=garden,{start,end,point,at,cherry,half}=route;
   const r=randomStream(plot.seed+3840), groups=[];
   for(let begin=start;begin<end;begin+=20){
@@ -187,6 +189,7 @@ function border(scene,terrain,garden,air,compact) {
         if(terrain.isBlocked(x,z)||roadOccupied(x,z,.48))continue;
         const y=terrain.ground(x,z)+.011;
         const h=height*r(.48,1.49),light=r(.78,1.29);
+        damage.addLow(buds?'flower':'grass',x,y,z,h*1.18,.13);
         const base=shade(0x526135,light),leaf=shade(tone,light);
         const blades=3+Math.floor(r(0,5));
         for(let k=0;k<blades;k++){

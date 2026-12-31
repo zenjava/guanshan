@@ -188,7 +188,7 @@ function treeRing(B,x,z){
   }
 }
 
-export function court(B,P,columns){
+export function court(B,P,columns,plant){
   const {detail,kind}=B;
   if(kind===3){
     pillar(B,-6.89,P.floor,29.02,4.33,false);
@@ -211,6 +211,7 @@ export function court(B,P,columns){
       if(!detail)continue;
       pine(B,u*side,v,h);
       treeRing(B,u*side,v);
+      plant?.(u*side,v,h);
     }
   }
 }

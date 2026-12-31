@@ -1,3 +1,4 @@
+import {buildingRanges} from '../../../world/village/application/building-damage.js';
 import {Box3, Matrix4} from 'three';
 
 const solid =
@@ -9,7 +10,7 @@ export function readWalkSurfaces(scene, region, trunks, a, b, c, accept) {
   scene.updateMatrixWorld(true);
   const bounds = new Box3(), identity = new Matrix4();
   let packed;
-  function add(m, i, j, k) {
+  function add(m, i, j, k,building) {
     if(packed){
       // Architectural batches are already in world space. Keep the
       // general path for local coordinates, glTF and packed attributes.
@@ -20,7 +21,7 @@ export function readWalkSurfaces(scene, region, trunks, a, b, c, accept) {
       b.fromBufferAttribute(pos, j).applyMatrix4(m.matrixWorld);
       c.fromBufferAttribute(pos, k).applyMatrix4(m.matrixWorld);
     }
-    accept(m.material.name === 'trim');
+    accept(m.material.name === 'trim',building);
   }
   scene.traverse((m) => {
     if (!m.isMesh || m.isInstancedMesh || !m.material || !m.geometry.attributes.position) return;
@@ -54,7 +55,13 @@ export function readWalkSurfaces(scene, region, trunks, a, b, c, accept) {
     packed=p.itemSize===3&&!p.normalized&&!p.isInterleavedBufferAttribute&&
       p.array instanceof Float32Array&&m.matrixWorld.equals(identity)?p.array:null;
     if (ids) {
-      for (let i = 0; i < ids.length; i += 3) add(m, ids[i], ids[i + 1], ids[i + 2]);
+      const spans=buildingRanges(m);
+      let n=0;
+      for(let i=0;i<ids.length;i+=3){
+        while(spans?.[n]?.end<=i)n++;
+        const span=spans?.[n];
+        add(m,ids[i],ids[i+1],ids[i+2],span?.start<=i?span.building:null);
+      }
     } else for (let i = 0; i < attributes.position.count; i += 3) add(m, i, i + 1, i + 2);
   });
 }

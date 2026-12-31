@@ -1,3 +1,4 @@
+import {vegetationDamage} from '../../flora/application/vegetation-damage.js';
 import * as T from 'three';
 import {arch} from '../rendering/door.js';
 import {makeGold} from '../rendering/statues/gold.js';
@@ -42,12 +43,17 @@ function upstream(terrain){
   return {height:terrain.ground(torrent.x,torrent.z)+datum,readings,
     steps:flights.map(f=>({drop:f.drop,duration:f.time,speed:f.impact,reach:f.reach}))};
 }
-function buildCourt(tile){
+function buildCourt(tile,plants){
   const {origin:p,group}=tile;
   const make=detail=>{
     const root=new T.Group();
     root.name=p.name+(detail?' · 院落':' · 远景');
-    const site=makeTemple(root,p,detail);
+    const enabled=()=>root.visible;
+    const site=makeTemple(root,p,detail,(u,v,h)=>{
+      const [x,y,z]=p.at(u,.2,v);
+      plants.add({kind:'tree',x,y,z,h,enabled});
+      plants.addLow('grass',x,y,z,.36,2.2,enabled);
+    });
     const statue=makeGold(root,reference?{...p,reference:true,inWorld:true}:p,detail);
     group.add(root);
     return {root,site,statue};
@@ -96,7 +102,8 @@ export async function makeAtlas(scene,terrain,step,samples,survey){
     }
   }
   const ground=terrain.ground,blocked=terrain.isBlocked,roof=terrain.roofAt;
-  const courts=tiles.filter(t=>t.origin.saint).map(buildCourt);
+  const plants=vegetationDamage(scene);
+  const courts=tiles.filter(t=>t.origin.saint).map(tile=>buildCourt(tile,plants));
   arch(tiles.find(t=>t.origin===cavern));
   const ski=skiCrossing(tiles.find(t=>t.origin===ridge));
   for(const tile of tiles)if(tile.origin===ridge||tile.origin===cavern){

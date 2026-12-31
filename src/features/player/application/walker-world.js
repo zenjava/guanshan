@@ -40,7 +40,8 @@ export function createWalkerWorld(scene, ground, isWet = () => false, isBlocked 
     ab = a.clone(),
     ac = a.clone(),
     n = a.clone();
-  function add(trim) {
+  const buildingTriangles=[];
+  function add(trim,building) {
     const x0 = Math.min(a.x, b.x, c.x),
       x1 = Math.max(a.x, b.x, c.x),
       y0 = Math.min(a.y, b.y, c.y),
@@ -56,6 +57,7 @@ export function createWalkerWorld(scene, ground, isWet = () => false, isBlocked 
     // Exclude mortar relief, decorative trim and very thin bevels.
     if (area2 < 0.0045 || (trim && area2 < 0.009)) return;
     const start = filled;
+    if(building)buildingTriangles[start/STRIDE]=building;
     if (start + STRIDE > data.length) {
       const old = data;
       data = new Float32Array(old.length * 2);
@@ -134,7 +136,7 @@ export function createWalkerWorld(scene, ground, isWet = () => false, isBlocked 
     for (let k = 0; k < bucket.length; k++) {
       const t = bucket[k];
       if (
-        data[t + 15] < cosSlope ||
+        buildingTriangles[t/STRIDE]?.down || data[t + 15] < cosSlope ||
         x < data[t + 9] ||
         x > data[t + 10] ||
         z < data[t + 11] ||
@@ -242,7 +244,7 @@ export function createWalkerWorld(scene, ground, isWet = () => false, isBlocked 
           for (let k = 0; k < bucket.length; k++) {
             const t = bucket[k],
               idx = t / STRIDE;
-            if (tags[idx] === query) continue;
+            if (tags[idx] === query || buildingTriangles[idx]?.down) continue;
             tags[idx] = query;
             blockTriangle(t, low, high);
           }
@@ -347,7 +349,7 @@ export function createWalkerWorld(scene, ground, isWet = () => false, isBlocked 
         for (let i = 0; i < bucket.length; i++) {
           const t = bucket[i],
             idx = t / STRIDE;
-          if (tags[idx] === query || data[t + 14] < yMin || data[t + 13] > yMax) continue;
+          if (tags[idx] === query || buildingTriangles[idx]?.down || data[t + 14] < yMin || data[t + 13] > yMax) continue;
           tags[idx] = query;
           a.fromArray(data, t);
           b.fromArray(data, t + 3);

@@ -1,3 +1,5 @@
+import {vegetationDamage,packedPlants,fallAngle,fallSeconds} from '../application/vegetation-damage.js';
+import {plantFallGLSL,tiltPlant} from './plant-fall.js';
 import {recordPlant} from '../../../features/gallery/domain/catalogue.js';
 import * as T from 'three';
 import {openGlade} from '../../../features/hunting/domain/wildlife-range.js';
@@ -24,7 +26,7 @@ import { landType, footprintRings, coverPixels } from '../../terrain/application
 // A single camera-oriented footprint per tree avoids crossed alpha planes
 // over the slopes. The centre remains half a tree height above the site.
 function canopyLight(material, night) {
-  material.vertexShader = plantWindGLSL+woodlandDetailGLSL+`
+  material.vertexShader = plantWindGLSL+woodlandDetailGLSL+plantFallGLSL+`
 attribute vec4 root;
 attribute vec4 species;
 attribute vec3 slopeNormal;
@@ -65,6 +67,7 @@ void main(){
    vec2 bend=motion*(.00675*root.w*min(7.3,uWind))*(position.y+.5)*(1.-smoothstep(266.,570.,d));
    p+=plantBend(vec3(bend.x,0.,bend.y),species.x<8.?1.:.92,uWet,0.);
  }
+ p=root.xyz+tiltPlant(p-root.xyz);
  gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
  vec2 coord=vec2(position.x*sign(width),position.y)+.5;
  // Stagger transitions between neighbouring crowns, never whole hills.
@@ -558,6 +561,49 @@ export function woodland(scene, ground) {
   const texture = tiles['forest-crowns'];
   if (!texture || !coverPixels()) return () => {};
   const { cells, nearby } = populate(terrainAt(scene, ground));
+  const damage=vegetationDamage(scene), shifted=new Map();
+  const locate=(x,z)=>x+'/'+z;
+  let fallingUntil=0;
+  function register(g,fill){
+    const roots=g.attributes.root.array;
+    const shade=g.attributes.fallPose;
+    let indexed,count=-1;
+    const lookup=i=>{
+      const k=i*4,a=shade.array;
+      return a[k+2]>0?{dx:a[k],dz:a[k+1],angle:a[k+2],start:a[k+3]}:null;
+    };
+    function write(i,fall){
+      shade.setXYZW(i,fall.dx,fall.dz,fall.angle,fall.start);
+      shade.addUpdateRange(i*4,4);shade.needsUpdate=true;
+    }
+    g.userData.getFall=lookup;
+    damage.addSource((x0,z0,x1,z1,visit,low,high)=>{
+      const bounds=g.boundingSphere,c=bounds.center,r=bounds.radius;
+      if(!g.instanceCount||c.x+r<x0||c.x-r>x1||c.z+r<z0||c.z-r>z1||c.y+r<low||c.y-r>high)return;
+      if(!indexed||count!==g.instanceCount){
+        count=g.instanceCount;indexed=packedPlants(roots,count);
+      }
+      indexed(x0,z0,x1,z1,i=>{
+        const k=i*4,x=roots[k],y=roots[k+1],z=roots[k+2],h=roots[k+3];
+        if(x<x0||x>x1||z<z0||z>z1||y<low||y>high)return;
+        visit({x,y,z,h,fall:lookup(i),getFall:()=>fill?shifted.get(locate(x,z)):lookup(i),setFall(fall){
+          if(fill)shifted.set(locate(x,z),fall);
+          write(i,fall);
+          fallingUntil=Math.max(fallingUntil,fall.start+fallSeconds);
+        }});
+      });
+    });
+    return ()=>{
+      indexed=null;
+      shade.array.fill(0);
+      shade.clearUpdateRanges();
+      for(let i=0;i<g.instanceCount;i++){
+        const k=i*4,fall=shifted.get(locate(roots[k],roots[k+2]));
+        if(fall)shade.setXYZW(i,fall.dx,fall.dz,fall.angle,fall.start);
+      }
+      if(g.instanceCount){shade.addUpdateRange(0,g.instanceCount*4);shade.needsUpdate=true}
+    };
+  }
   const hasModels = !!(
     tiles.canopy &&
     tiles.sapling &&
@@ -575,6 +621,7 @@ export function woodland(scene, ground) {
         ...air,
         crowns: { value: texture },
         uWoodDetail: detail,
+        plantTime: damage.clock,
         localFill: { value: fill ? 1 : 0 },
       },
       fragmentShader: fragment,
@@ -595,6 +642,9 @@ export function woodland(scene, ground) {
       geo.setAttribute(key, attr);
     }
     geo.instanceCount = data.roots.length / 4;
+    const poses=new T.InstancedBufferAttribute(new Float32Array((fill?12544:geo.instanceCount)*4),4);
+    geo.setAttribute('fallPose',poses.setUsage(T.DynamicDrawUsage));
+    geo.userData.refreshFalls=register(geo,fill);
     geo.boundingSphere = data.bounds.expandByScalar(23).getBoundingSphere(new T.Sphere());
     const mesh = new T.Mesh(geo, fill ? surface(true) : base);
     mesh.name = fill ? '观山村 · 行进林地' : '观山村 · 林地冠层';
@@ -610,6 +660,7 @@ export function woodland(scene, ground) {
   const models = hasModels ? closeTrees(scene, detail) : null;
   if(models)scene.userData.addWoodlandBelt=models.addBelt;
   const last = vec(Infinity, Infinity, Infinity);
+  let lastFallTime=-1,lastRevision=damage.revision;
   let gx = Infinity,
     gz = Infinity,
     previousFocus = 0;
@@ -621,7 +672,13 @@ export function woodland(scene, ground) {
     // matrices on every small movement of the lens.
     const focus=T.MathUtils.smoothstep(camera.projectionMatrix.elements[5],2.9,8.7);
     detail.value.y=focus;
-    if (last.distanceToSquared(p) < 2.25 && Math.abs(focus-previousFocus)<.044) return;
+    if(lastRevision!==damage.revision){
+      lastRevision=damage.revision;
+      fallingUntil=Math.max(fallingUntil,damage.clock.value+fallSeconds);
+    }
+    const falling=lastFallTime<fallingUntil&&fallingUntil>0;
+    if (!falling && last.distanceToSquared(p) < 2.25 && Math.abs(focus-previousFocus)<.044) return;
+    lastFallTime=damage.clock.value;
     previousFocus=focus;
     last.copy(p);
     const x = Math.round(p.x / 96) * 16,
@@ -630,9 +687,10 @@ export function woodland(scene, ground) {
       gx = x;
       gz = z;
       nearby(x, z, fill.geometry);
+      fill.geometry.userData.refreshFalls();
       fill.visible = fill.geometry.instanceCount > 0;
     }
-    models?.(groups, p);
+    models?.(groups, p, damage.clock.value);
   }
   return update;
 }
@@ -715,7 +773,7 @@ function nearbyBelt(tile,g,extent) {
     cell.bounds.expandByPoint(point);
     bounds.expandByPoint(point);
   }
-  return (camera,enqueue)=>{
+  return (camera,enqueue,time)=>{
     eye.copy(camera).applyMatrix4(inverse);
     if(bounds.distanceToPoint(eye)>extent)return;
     for(const cell of cells.values()){
@@ -735,7 +793,7 @@ function nearbyBelt(tile,g,extent) {
           normal.set(tile.height(x-.5,z)-tile.height(x+.5,z),1,
                      tile.height(x,z-.5)-tile.height(x,z+.5)).transformDirection(world);
         }
-        enqueue(point.x,point.y-h*.5,point.z,h,1.06,index,phase,kind[j+2],d2,normal,foot);
+        enqueue(point.x,point.y-h*.5,point.z,h,1.06,index,phase,kind[j+2],d2,normal,foot,g.userData.getFall(k/4),time);
       }
     }
   };
@@ -746,7 +804,7 @@ function nearbyBelt(tile,g,extent) {
 function closeTrees(scene, detail) {
   const capacity = 192;
   const shade = rootShade(scene, capacity * 4, detail);
-  const matrix = new T.Matrix4(),
+  const matrix = new T.Matrix4(), standing=new T.Matrix4(),
     color = new T.Color(),
     scale = vec(),
     point = vec();
@@ -853,24 +911,25 @@ function closeTrees(scene, detail) {
   }
   const extent=92,belts=[],normal=vec();
   let shadeCount=0;
-  function enqueue(x,y,z,height,spread,index,phase,gain,distance2,slope,foot=y){
+  function enqueue(x,y,z,height,spread,index,phase,gain,distance2,slope,foot=y,fall,time){
     const limit=woodLimit(detail.value,height,phase);
     const batch=batches[Math.floor(index/4)];
     const width=Math.abs(spread)*height;
     const yaw=(index%4)*1.667+phase*.52;
     matrix.makeRotationY(yaw).scale(scale.set(width,height,width)).setPosition(point.set(x,y,z));
+    if(fall)tiltPlant(matrix,standing.copy(matrix),fallAngle(fall,time),fall);
     color.setRGB(1+.21*phase,1+.052*phase,1-.146*phase).multiplyScalar(gain);
     if(distance2>(limit-10)**2)batch.tips.add(matrix,color,phase);
     if(distance2>=(limit+2)**2||batch.count>=capacity)return;
     const j=batch.count++;
     batch.phase.setX(j,phase);
-    shade.add(shadeCount++,x,foot,z,width,height,phase,slope);
+    if(!fall)shade.add(shadeCount++,x,foot,z,width,height,phase,slope);
     for(const mesh of batch.meshes){
       mesh.setMatrixAt(j,matrix);
       mesh.setColorAt(j,color);
     }
   }
-  function update(tiles, camera) {
+  function update(tiles, camera, time) {
     shadeCount=0;
     for (const batch of batches) {batch.count = 0;batch.tips.begin()}
     for (const group of tiles) {
@@ -889,10 +948,10 @@ function closeTrees(scene, detail) {
         const distance2=dx*dx+dy*dy+dz*dz;
         if (distance2 >= extent * extent) continue;
         normal.fromArray(g.attributes.slopeNormal.array,k*.75);
-        enqueue(x,y,z,height,traits[k+1],traits[k],traits[k+3],traits[k+2],distance2,normal);
+        enqueue(x,y,z,height,traits[k+1],traits[k],traits[k+3],traits[k+2],distance2,normal,y,g.userData.getFall(k/4),time);
       }
     }
-    for(const belt of belts)belt(camera,enqueue);
+    for(const belt of belts)belt(camera,enqueue,time);
     shade.finish(shadeCount);
     for (const { meshes, phase, count, tips } of batches) {
       tips.end();

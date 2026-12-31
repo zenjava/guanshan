@@ -1,6 +1,8 @@
+import {vegetationDamage} from '../application/vegetation-damage.js';
+import {fallVertices} from './plant-fall.js';
 import {recordPlant} from '../../../features/gallery/domain/catalogue.js';
 import * as T from 'three';
-import { quad, patch, rod, tint, pick, V, range, pi, tau, rnd, sides, mats } from '../../graphics/model.js';
+import { quad, patch, rod, tint, pick, V, range, pi, tau, rnd, sides, mats, scene, trackVertices, worldPoint } from '../../graphics/model.js';
 import { tiles, surface } from '../../graphics/surfaces.js';
 import { shootTexture } from './plant-textures.js';
 
@@ -88,6 +90,7 @@ function lamina(root, a, size, angle, shade, shape, roll, swell) {
   }
 }
 export function blade(x, y, z, a, size, angle, color) {
+  vegetationDamage(scene).addLow('vine',...worldPoint(x,y-size*.32,z),size*1.05,size*.85);
   lamina(V(x, y, z), a, size, angle, color, Math.floor(rnd() * 8), range(-0.65, 0.65), range(0.86, 1.32));
 }
 
@@ -181,6 +184,7 @@ function shoots(base, r, col, count, canopy) {
 }
 export function spray(x, y, z, r, col, flower = false, count = 32) {
   recordPlant('spray');
+  vegetationDamage(scene).addLow(flower?'flower':'shrub',...worldPoint(x,y-r*.51,z),r*1.19,r*.7);
   shoots(V(x, y - r * 0.51, z), r, col, count, false);
 }
 
@@ -224,7 +228,14 @@ function trunk(points, radii, color, n) {
     offset += length;
   }
 }
-export function tree(x, y, z, h) {
+export function tree(x,y,z,h) {
+  const sections=[];
+  const bark=trackVertices(()=>sections.push(trackVertices(()=>treeGeometry(x,y,z,h),'leaf')),'bark');
+  sections.push(bark);
+  const [X,Y,Z]=worldPoint(x,y,z);
+  vegetationDamage(scene).add({x:X,y:Y,z:Z,h,pose:fallVertices(sections,V(X,Y,Z))});
+}
+function treeGeometry(x, y, z, h) {
   recordPlant('tree');
   const base = V(x, y - 0.17, z),
     tip = V(x + range(-0.115, 0.115) * h, y + h * 0.775, z + range(-0.146, 0.127) * h);
@@ -322,6 +333,7 @@ const bladePoints=Array.from({length:4},()=>[0,0,0]);
 const bladeUV=Array.from({length:4},()=>[0,0]);
 export function turf(x, y, z, size, n = 12, golden = false) {
   recordPlant('turf');
+  vegetationDamage(scene).addLow('grass',...worldPoint(x,y,z),size*1.35,size*.47);
   const tone = range(0.76, 1.15);
   const stride=Math.abs(x)<35&&Math.abs(z)<36?1:2;
   for (let j = 0; j < n; j++) {

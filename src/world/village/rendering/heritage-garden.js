@@ -1,3 +1,5 @@
+import {vegetationDamage} from '../../flora/application/vegetation-damage.js';
+import {fallInstances} from '../../flora/rendering/plant-fall.js';
 import {recordPlant} from '../../../features/gallery/domain/catalogue.js';
 import * as T from 'three';
 import { tiles } from '../../graphics/surfaces.js';
@@ -619,7 +621,7 @@ export function plantHeritage({ scene, ground, terrain }) {
     finishCanola(exclude);
     return () => {};
   }
-  const templates = new Map(),
+  const damage=vegetationDamage(scene),templates = new Map(),
     batches = [];
   for (const area of areas) {
     const hill = area === areas[0],
@@ -628,7 +630,7 @@ export function plantHeritage({ scene, ground, terrain }) {
     const { geo, level } = hillside(scene, ground, area.box);
     const shade = groundCover(scene, geo, area);
     const groups = { bark: [], canopy: [], bush: [], grass: [], crop: [] };
-    const trees = [];
+    const trees = [],treeInstances=new Map();
     const clear = (x, z, r) =>
       !heritageOccupied(x, z, r) &&
       !roadOccupied(x, z, r) &&
@@ -659,7 +661,14 @@ export function plantHeritage({ scene, ground, terrain }) {
             ? new T.Color(0.69 + t, 1.26 + t, 0.84 - t)
             : new T.Color(0.9 + t, 1.23 + t, 0.89 - t);
       groups[type].push([mat, color.multiplyScalar(light * range(0.72, 1.2))]);
-      if (tree) groups.bark.push([mat, new T.Color(0.89, 0.99, 1.01)]);
+      if (tree){
+        groups.bark.push([mat, new T.Color(0.89, 0.99, 1.01)]);
+        const slots=[];
+        treeInstances.set(mat,slots);
+        damage.add({x,y:mat.elements[13],z,h,pose:fallInstances(mat,slots,.9)});
+      }else if(type!=='bark'){
+        damage.addLow(bush?'shrub':type,x,mat.elements[13],z,h,scale*.62);
+      }
       shade(x, z, (tree ? 0.53 : 0.98) * scale, tree ? 0.92 : bush ? 0.84 : 0.58);
     }
     for (const [cx, cz, rx, rz, n] of area.groves) {
@@ -751,6 +760,7 @@ export function plantHeritage({ scene, ground, terrain }) {
       for (const [i, [matrix, color]] of plants.entries()) {
         mesh.setMatrixAt(i, matrix);
         mesh.setColorAt(i, color);
+        treeInstances.get(matrix)?.push({mesh,index:i});
       }
       mesh.name = area.label + ' · ' + kind;
       mesh.customDepthMaterial = depth;

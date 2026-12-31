@@ -1,3 +1,4 @@
+import {vegetationDamage} from '../../../world/flora/application/vegetation-damage.js';
 import {bindKeyboard,watchFocus} from '../../../engine/platform/browser/input.js';
 import {createRideModel as motorcycle} from '../rendering/ride-motorcycle.js';
 import {createRideModel as horse} from '../rendering/ride-horse.js';
@@ -26,7 +27,9 @@ export const rideIds=Object.keys(makers);
 const clamp=x=>Math.max(-1,Math.min(1,x));
 
 export function createRides({scene,camera,walker,terrain,canvas,air,notice,boost,onExit,audioWorld,wildlife,birds,arena,water}){
-  const ground=rideGround(terrain,walker),cache=new Map();
+  const plants=vegetationDamage(scene);
+  const ground=rideGround(terrain,walker,plants,scene),cache=new Map();
+  let previousTank;
   const keys=new Set(),touch=new Set();
   let ui,driver,current,restore,origin,heading,back,waiting,ascent,cancelSelection;
   let selected=rideIds[0],stickX=0,stickY=0,picking=false;
@@ -437,8 +440,15 @@ export function createRides({scene,camera,walker,terrain,canvas,air,notice,boost
       input.throttle=stopping?0:clamp(forward+stickY||(touch.has('ShiftLeft')&&!input.lift?1:0));
       input.autoland=selected==='jet'&&stopping;
       input.brake=stopping||pressed('KeyX')||selected!=='dragon'&&selected!=='jet'&&pressed('Space');
+      const tank=selected==='tank';
+      if(tank){
+        previousTank??=state.position.clone();
+        previousTank.copy(state.position);
+      }
+      const headingBefore=state.heading;
       advance(dt,input,Math.max(air?.uWet?.value||0,air?.uRain?.value||0));
       if(state.crash){updateCrash(dt,state,model,spec);return}
+      if(tank&&state.grounded)plants.crush(previousTank,state.position,headingBefore,state.heading,spec);
       if(!stopping&&selected==='dragon'&&input.lift<0&&state.position.y<lake.y+1.92&&
           isLake(state.position.x,state.position.z,-5)&&water('dragon-dive'))return;
       if(stopping){

@@ -1,3 +1,4 @@
+import {buildingDamage} from '../../village/application/building-damage.js';
 // Walk and drop on the very same triangles that are visible. The outer DSM
 // mesh uses variable radial spacings, so sampling the original raster alone
 // can put the soles on either side of the display mesh at long range.
@@ -28,6 +29,7 @@ const inside=(x,z,ring)=>{
  return hit;
 };
 export function mapGround(scene,base,prepared){
+ const {down,footprintDown}=buildingDamage(scene);
  const hills=scene.getObjectByName('真实高程 · 观山村山脊与林地');
  const near=154,plots=new Map(),blocks=new Map(),extra=new Map(),meshes=[];
  // Secondary bins for dense road and hillside patches. Preserve insertion
@@ -151,12 +153,12 @@ export function mapGround(scene,base,prepared){
  function isBlocked(x,z){
   if(inCover(x,z))return true;
   if(!Number.isFinite(x+z)||outside(x,z))return true;
-  if(heritageBlocked(x,z,.16)||courtBlocked(x,z,.16)||schoolBlocked(x,z,.16))return true;
+  if(heritageBlocked(x,z,.16,down)||courtBlocked(x,z,.16)||schoolBlocked(x,z,.16,down))return true;
   const rings=blocks.get(id(cell(x),cell(z)));
-  if(rings)for(const ring of rings)if(inside(x,z,ring))return true;
-  if(x>47&&laneHomestead(x,z,.18))return true;
+  if(rings)for(const ring of rings)if(!footprintDown(ring)&&inside(x,z,ring))return true;
+  if(x>47&&laneHomestead(x,z,.18,down))return true;
   if(z>95&&z<150)for(const h of far){
-    if(Math.abs(x-h.point[0])<h.size[0]*.48&&z>h.point[2]-.25&&z<h.point[2]+h.size[1]*.84)return true;
+    if(!down(h.id)&&Math.abs(x-h.point[0])<h.size[0]*.48&&z>h.point[2]-.25&&z<h.point[2]+h.size[1]*.84)return true;
   }
   return false;
  }

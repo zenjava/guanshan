@@ -1,3 +1,4 @@
+import {buildStructure} from '../../graphics/mesh-core.js';
 import {recordPlant,samplePlant} from '../../../features/gallery/domain/catalogue.js';
 import * as T from 'three';
 import {heritageTerrain,heritageOccupied,heritagePlots} from '../../village/rendering/heritage-ground.js';
@@ -374,15 +375,15 @@ function* landscape(jobs) {
     for(const args of prepared.letters)prepareLettering(...args);
     for(const group of prepared.groups){
       for(const [id,...args] of group.gates)entrance(heritagePlots.find(h=>h.id===id),...args);
-      for(const [mat,packet,roofs] of group.meshes)attachGeometry(mat,unpackGeometry(packet),roofs);
+      for(const [mat,packet,roofs,structures] of group.meshes)attachGeometry(mat,unpackGeometry(packet),roofs,structures);
       yield [group.name];
     }
   }else yield* buildHeritage({ground,entrance,flush});
   buildHeritageNeighbors({ground});
   origin();flush();
   yield ['houses',.761];
-  buildLeftbank({ground});
-  buildNeighbor({ground});
+  buildStructure('C01',()=>buildLeftbank({ground}));
+  buildStructure('neighbor',()=>buildNeighbor({ground}));
   flush();
   yield ['forecourt'];
   for (let i = 0; i < 137; i++) {

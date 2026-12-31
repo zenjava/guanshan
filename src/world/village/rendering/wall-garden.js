@@ -1,3 +1,4 @@
+import {vegetationDamage} from '../../flora/application/vegetation-damage.js';
 import {recordPlant} from '../../../features/gallery/domain/catalogue.js';
 import * as T from 'three';
 import {scene, V,rod} from '../../graphics/model.js';
@@ -44,6 +45,7 @@ export function wallGarden(){
  }
  function runner(x,y,z,length,slope,color,deep){
   recordPlant('ivy');
+  const damage=vegetationDamage(scene);
   const phase=vary(0,6.28),dx=vary(-.57,.59);
   const steps=Math.max(5,Math.floor(length/vary(.067,.115)));
   let prev=V(x,y,z);
@@ -51,6 +53,7 @@ export function wallGarden(){
   for(let i=1;i<=steps;i++){
     const t=i/steps,shift=.13*(sin(phase+t*8.3)-sin(phase))+dx*t;
     const a=V(x+shift,y-length*t,z+shift*slope+.043+.036*sin(t*13.1+phase));
+    damage.addLow('vine',a.x,a.y-.14,a.z,.28,.25);
     const thick=.0038*(1.32-.76*t);
     rod(prev.toArray(),a.toArray(),thick,color,thick*.91,4,false);
     const s=i%2?-1:1;

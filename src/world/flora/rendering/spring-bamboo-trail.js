@@ -1,3 +1,4 @@
+import {vegetationDamage} from '../application/vegetation-damage.js';
 import * as T from 'three';
 import { tiles } from '../../graphics/surfaces.js';
 
@@ -149,7 +150,7 @@ function plants() {
   return {fallen,fern,grass,shoot};
 }
 
-function instances(group,g,count,name,air,breeze=false) {
+function instances(group,g,count,name,air,breeze=false,register) {
   const mat=new T.MeshStandardMaterial({
     vertexColors:!!g.getAttribute('color'),side:T.DoubleSide,roughness:.77
   });
@@ -182,6 +183,7 @@ function instances(group,g,count,name,air,breeze=false) {
   return (x,y,z,angle,r,tint,light=1,sx=1,sy=1)=>{
     if(mesh.count>=count)return;
     m.makeRotationY(angle).scale(scale.set(r*sx,r*sy,r)).setPosition(x,y,z);
+    register?.(x,y,z,r*sy,r*sx);
     mesh.setMatrixAt(mesh.count,m);
     mesh.setColorAt(mesh.count++,c.setHex(tint).multiplyScalar(light));
   };
@@ -195,9 +197,11 @@ export function bambooTrail(scene,terrain,route,stems,air) {
   group.name='四川竹海 · 林下';
   group.add(sandstone(route,air));
   const g=plants();
-  const fern=instances(group,g.fern,485,'蕨 · 羽叶',air,true);
-  const grass=instances(group,g.grass,882,'箬草 · 林缘',air,true);
-  const shoot=instances(group,g.shoot,70,'春笋 · 箨片',air);
+  const damage=vegetationDamage(scene),enabled=()=>group.visible;
+  const register=kind=>(x,y,z,h,w)=>damage.addLow(kind,x,y,z,h*.62,w*.62,enabled);
+  const fern=instances(group,g.fern,485,'蕨 · 羽叶',air,true,register('fern'));
+  const grass=instances(group,g.grass,882,'箬草 · 林缘',air,true,register('grass'));
+  const shoot=instances(group,g.shoot,70,'春笋 · 箨片',air,false,register('shoot'));
   const rock=instances(group,new T.DodecahedronGeometry(1,0),673,'青苔与风化碎石',air);
   const fallen=instances(group,g.fallen,4470,'枯竹叶 · 路肩',air);
   const colors=[0xb39b55,0xb48c4a,0x88703d,0xb9a15b,0x92713d,0x86863e];

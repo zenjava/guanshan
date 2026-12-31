@@ -40,6 +40,7 @@ export function roofSampler(scene) {
       for(let n=0;n<row.length;n+=3){
         const {p,ix}=patches[row[n]],i=row[n+1];
         const a=3*ix[i],b=3*ix[i+1],c=3*ix[i+2];
+        if(a===b||a===c||b===c)continue;
         const u=x-p[a],v=z-p[a+2],bx=p[b]-p[a],bz=p[b+2]-p[a+2],cx=p[c]-p[a],cz=p[c+2]-p[a+2];
         const inv=1/(bx*cz-bz*cx);
         const s=(cz*u-cx*v)*inv,t=(bx*v-bz*u)*inv;
