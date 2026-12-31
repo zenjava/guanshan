@@ -21,8 +21,8 @@ const ammoBox = () =>
   );
 const ignored = 'input,select,textarea,[contenteditable=true]';
 
-// Geometry, input and depth tests belong to a single visitor. The scenery stays
-// untouched. The wildlife controller owns animal movement and all hit decisions.
+// Geometry, input and depth tests belong to a single visitor. Target systems
+// own their movement and resolve hits from the shared projectile sweep.
 export function createEquipment({
   scene,
   renderer,
@@ -31,6 +31,7 @@ export function createEquipment({
   flight,
   wildlife,
   birds,
+  people,
   terrain,
   canvas,
   render,
@@ -43,7 +44,7 @@ export function createEquipment({
 }) {
   const ui = makeHud(),
     gear = makeGear(),
-    fx = makeProjectiles({ scene, camera, terrain, walker, wildlife, birds, duel, settle });
+    fx = makeProjectiles({ scene, camera, terrain, walker, wildlife, birds, duel, people, settle });
   const {blade,grip,disposeGeometry}=mountGear(gear,walker.weaponSocket);
   const rack = racks();
   const modelFor = id => formById.has(id) ? rack.get(id) : gear[id];
@@ -219,6 +220,10 @@ export function createEquipment({
     if (result.duel && result.hit) {
       note(result.name + (result.hp > 0 ? ' · 剩余 ' + result.hp : ' · 已淘汰'), 0.82);
       impact = 0.2;
+      ui.showHit(true);
+    } else if (result.fallen) {
+      note('击中' + result.name + ' · 已倒地', 1.35);
+      impact = 0.29;
       ui.showHit(true);
     } else if (result.hit) {
       score = result.score ?? score + 1;

@@ -57,7 +57,7 @@ const camera = new T.PerspectiveCamera(39, 1, 0.055, 7200),
   clamp = T.MathUtils.clamp;
 const handoff=cameraHandoff(camera);
 const lens=inspector(camera,canvas,(u,v)=>render.pick(u,v));
-let drawVillageScene,gallery,guide,equipment,wildlife,plantTick,loot,duel,hosts,drawShadows,drawArena,drawRide,basketball,starOrigin,starReturn;
+let drawVillageScene,gallery,guide,equipment,wildlife,people,plantTick,loot,duel,hosts,drawShadows,drawArena,drawRide,basketball,starOrigin,starReturn;
 let fireworks,danger,rides,journey,activities,battleSkills,atlas,journeys;
 let world,court;
 const gated=()=>activities?.active||journeys?.active||world?.occupied||danger?.active||picker?.active||dialog.open||!$('#light').hidden;
@@ -709,6 +709,7 @@ function drawVillage(dt){
   if(firstVillageFrame)performance.mark('guanshan:simulate');
   simulateWorld(mode===5?walker:null);
   wildlife.update(dt,elapsed);
+  people.update(elapsed,!duel.active,mode===5&&!duel.active&&!flight.active&&!rides.active);
   plantTick?.(elapsed,camera);
   landscapes(dt);
   updateDoors(dt,camera,walker);
@@ -954,7 +955,7 @@ async function startVillage(loading,boot,jobs){
     hash:()=>location.hash,replace:url=>history.replaceState(null,'',url),
     skills:dt=>battleSkills.update(dt),advance:timeline.advance,
   };
-  ({world,duel,equipment,rides,journey}=createWorldSystems({
+  ({world,duel,equipment,rides,journey,people}=createWorldSystems({
     scene,camera,canvas,renderer,render,terrain,air,walker,flight,wildlife,birds,basketball,
   },{
     ...sessionPorts,audio:audioWorld,pacing,pauseWorld,goHunt,drawCourt,
@@ -1036,7 +1037,7 @@ async function startVillage(loading,boot,jobs){
       sky:{hour:climate.state.hour,day:climate.state.day,sun:climate.state.sun.alt,moon:climate.state.moon?.alt,cloud:climate.state.cloud,wind:climate.state.wind,night:air.uNight.value,lamp:air.uLamp.value,moonPower:air.uMoonPower.value,
         meteor:air.uMeteorHead.value.w,fireworks:fireworks?.active?fireworks.elapsed:null,
         display:fireworks?.mode,drones:fireworks?.droneCount},strike:danger.status,
-      basketball:basketball?.status,ride:rides?.status,realm:journey?.status,
+      basketball:basketball?.status,ride:rides?.status,realm:journey?.status,people:people.status,
       comparison:registration.id,hosts:hosts.status,gates:gateState(),facing:point(camera.getWorldDirection(V())),mode,time:timeline.elapsed,match,active:flight.active,site:guide.id,stance:walker.stance,gear:equipment.status,duel:duel.status,wildlife:wildlife.status,birds:birds.inspect(),pitch:walker.viewPitch,scopeFov:walker.scopeFov,flying:flight.state,
       locked:!!walker.viewLocked,viewYaw:walker.viewYaw,character:point(walker.position),speed:point(walker.velocity),heading:walker.heading,running:walker.running,
       roof:walker.onRoof,jumping:walker.airborne,under:terrain.roofAt(walker.position.x,walker.position.z),

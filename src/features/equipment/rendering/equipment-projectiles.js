@@ -12,8 +12,8 @@ const V=()=>new T.Vector3();
 const {min,max,ceil}=Math;
 const eps=1e-5;
 
-export function makeProjectiles({scene,camera,terrain,walker,wildlife,birds,duel,settle}){
- const effects=makeTrails(scene,camera),moving=[],layers=[wildlife,birds,duel].filter(Boolean);
+export function makeProjectiles({scene,camera,terrain,walker,wildlife,birds,duel,people,settle}){
+ const effects=makeTrails(scene,camera),moving=[],layers=[wildlife,birds,duel,people].filter(Boolean);
  const forward=V(),prior=V(),sweepEnd=V(),next=V();
  function first(query){
    let best=null;

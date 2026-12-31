@@ -1,4 +1,5 @@
 import {createEquipment} from '../../features/equipment/application/equipment.js';
+import {createVillagePeople} from '../../features/people/application/village-people.js';
 import {createArena} from '../../features/arena/application/arena.js';
 import {createRides, rideIds} from '../../features/rides/application/rides.js';
 import {createSkyJourney} from '../../features/sky/application/sky-journey.js';
@@ -13,9 +14,10 @@ export function createWorldSystems({scene, camera, canvas, renderer, render, ter
   walker, flight, wildlife, birds, basketball}, village) {
   const {walk, snapshot, notice, pauseWorld, audio, hash, replace} = village;
   const shared = {scene, camera, canvas, terrain, walker, notice};
+  const people = createVillagePeople(shared);
   const duel = createArena({...shared, flight, enterWalk:walk, rememberView:snapshot, pauseWorld,
     borrowMount:temporary => rides.suspend(temporary)});
-  const equipment = createEquipment({...shared, renderer, render, flight, wildlife, birds, duel,
+  const equipment = createEquipment({...shared, renderer, render, flight, wildlife, birds, duel, people,
     enterWalk:walk, goHunt:village.goHunt, goBirds:village.goBirds,
     blocked:() => village.gearBlocked() || journey.active || rides.active || duel.mounted});
   const rides = createRides({...shared, air, audioWorld:audio, wildlife, birds,
@@ -45,5 +47,5 @@ export function createWorldSystems({scene, camera, canvas, renderer, render, ter
   });
   const systems = {basketball, journey, duel, rides, equipment, flight};
   const world = createWorldModes(systems, {...village, directMatch, rideRoute});
-  return {world, duel, rides, journey, equipment};
+  return {world, duel, rides, journey, equipment, people};
 }
