@@ -3,7 +3,7 @@ import {prepareWater} from '../water/rendering/gpu.js';
 import {stairLight} from '../village/rendering/street-light.js';
 import {peachLens} from '../../features/tour/rendering/peach-lens.js';
 // Reconstruct view space geometry from the depth buffer for soft contact shadows.
-export function atmosphere(renderer, camera, scene, lamp, closeFocus) {
+export function atmosphere(renderer, camera, scene, lamp, closeFocus, stormFrame) {
   const target = new T.WebGLRenderTarget(1, 1, { depthTexture: new T.DepthTexture(1, 1), type:T.HalfFloatType,samples: 4 });
   target.texture.colorSpace = T.LinearSRGBColorSpace;
   const post = new T.Scene(),
@@ -14,6 +14,7 @@ export function atmosphere(renderer, camera, scene, lamp, closeFocus) {
       depth: { value: target.depthTexture },
       inv: { value: camera.projectionMatrixInverse },
       px: { value: new T.Vector2() },
+      stormTime: { value: -1 },
     },
     vertexShader: `varying vec2 tc;
  void main(){tc=uv;gl_Position=vec4(position.xy,0.,1.);}`,
@@ -21,6 +22,17 @@ export function atmosphere(renderer, camera, scene, lamp, closeFocus) {
  uniform sampler2D pic,depth;
  uniform mat4 inv;
  uniform vec2 px;
+ uniform float stormTime;
+ // Independent venues have their own sky and depth pass. Draw two moving
+ // curtains of rain without modifying their saved weather or lighting.
+ float rainStreak(vec2 uv,float scale,float speed){
+   vec2 cell=vec2(uv.x+.135*uv.y,uv.y)*vec2(scale,scale*.21);
+   cell.y+=speed*stormTime+fract(sin(floor(cell.x)*12.9898)*43758.5453);
+   float seed=fract(sin(dot(floor(cell),vec2(12.9898,78.233)))*43758.5453);
+   vec2 drop=fract(cell);
+   float line=1.-smoothstep(.01,.075,abs(drop.x-(.12+.76*seed)));
+   return line*(1.-smoothstep(.02,.46,abs(drop.y-.5)))*seed;
+ }
  vec3 point(vec2 uv){
  vec4 p=inv*vec4(uv*2.-1.,texture2D(depth,uv).x*2.-1.,1.);
  return p.xyz/p.w;
@@ -46,6 +58,12 @@ export function atmosphere(renderer, camera, scene, lamp, closeFocus) {
  }
  // stair-glow
  vec3 col=orig*max(.36,1.-o*.111);
+ if(stormTime>=0.){
+   vec2 uv=tc*vec2(px.y/px.x,1.);
+   float rain=rainStreak(uv,108.,7.)+.65*rainStreak(uv,183.,9.3);
+   col=mix(col*vec3(.42,.48,.58),vec3(.13,.16,.21),.65*smoothstep(12.,220.,-p.z));
+   col+=rain*vec3(.26,.32,.43);
+ }
  // Filmic highlight rolloff in linear light, then sRGB output.
  col=max(col,vec3(.0));
  col=col * .96;
@@ -96,6 +114,7 @@ export function atmosphere(renderer, camera, scene, lamp, closeFocus) {
   }
   let flower;
   const draw=(view=camera,source=scene,visibility) => {
+    material.uniforms.stormTime.value=stormFrame?.(source,view) ?? -1;
     const { width, height } = renderer.domElement;
     target.setSize(width, height);
     material.uniforms.px.value.set(1 / width, 1 / height);

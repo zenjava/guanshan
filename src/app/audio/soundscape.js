@@ -122,7 +122,7 @@ export function soundWorld({camera,walker,flight,terrain,creek}){
    const {x,z,distance,delay,intensity}=detail;
    const t=ctx.currentTime;
    if(!ready)await loading;
-   if(!climate.target.storm||!ready)return;
+   if(!climate.conditions.storm||!ready)return;
    const amp=clamp(1.18/(.75+distance/1200),.32,1.21)*(.6+.4*intensity);
    const hz=clamp(13000/(1+distance/730),1950,13500);
    const rate=.92+.135*Math.random();
@@ -133,7 +133,7 @@ export function soundWorld({camera,walker,flight,terrain,creek}){
  let lastCloudStep=-1;
  function step(dt,paused=false,journey=null){
    if(!ready||ctx.state!=='running'||session.muted)return;
-   mixer.updateScheduled(climate.target.storm);
+   mixer.updateScheduled(climate.conditions.storm);
    if(journey){
      // The island camera is local to its own scene. Do not place the river,
      // birds or ground-level showers at those local coordinates.

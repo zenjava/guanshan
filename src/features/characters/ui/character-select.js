@@ -12,7 +12,7 @@ export function walkerCharacterControls(panel) {
       body.in-arena #walker-character{display:none}
     </style>
     <select id="walker-avatar" class="glass character-choice" aria-label="人物造型">
-      ${Object.entries(characters).map(([id, {name}]) => `<option value="${id}">${name}</option>`).join('')}
+      ${Object.entries(characters).map(([id, {name, shortcut}]) => `<option value="${id}">${name}${shortcut ? '（' + shortcut + '）' : ''}</option>`).join('')}
     </select>
     <select id="walker-animal" class="glass character-choice" aria-label="七十二变" hidden>
       <option value="">七十二变</option>

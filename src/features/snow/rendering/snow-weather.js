@@ -3,6 +3,7 @@ import { cloudNoise, createSnowSky, createValleyClouds } from './snow-weather-sk
 import { createFlurries, createSpindrift } from './snow-weather-flakes.js';
 import { createPowder } from './snow-weather-powder.js';
 import {createNearIce} from './snow-crystal.js';
+import {climate} from '../../../world/weather/application/weather.js';
 
 // A repeatable field keeps gusts and cloud banks aligned on repeated descents.
 function randomSource(seed) {
@@ -88,8 +89,10 @@ export function createSnowWeather(context) {
       travel.lerp(motion, 1 - Math.exp(-12 * dt));
     } else travel.setScalar(0);
     last.copy(camera.position);
-    status.flakes = flurries.update(overcast);
-    status.crystals=ice.update(overcast);
+    env.summonedStorm = climate.stormOverride;
+    const fallingSnow = env.summonedStorm ? null : overcast;
+    status.flakes = flurries.update(fallingSnow);
+    status.crystals=ice.update(fallingSnow);
     spindrift.update(state);
     status.spray = powder.update(dt, state);
   }

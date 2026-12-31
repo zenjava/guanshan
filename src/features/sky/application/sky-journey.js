@@ -490,6 +490,9 @@ export function createSkyJourney({canvas,camera,renderer,scene,render,flight,rid
   }
   return {start,update,key,reset,get active(){return active()},get climb(){return velocity},
     clearSkillInput,castSkill,
+    lightningTarget(stage, from, damage) {
+      return leg === 'city' && stage === sky.scene ? city.lightningTarget(from, damage) : null;
+    },
     castBlade(index){if(leg==='city'&&city.interactive)city.action('art-'+index)},
     get skillContext(){
       if(leg==='city')return city.skillContext;

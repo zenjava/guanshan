@@ -9,6 +9,19 @@ const kinds = { masked: '蒙面黑衣人', civilian: '普通人' };
 const disappearAfter = 30;
 const refreshInterval = 0.75;
 const keepWithin = 125;
+const scenePeople = new WeakMap();
+
+export function nearestMaskedTarget(scene, from) {
+  let nearest, distance = Infinity;
+  for (const system of scenePeople.get(scene) ?? []) {
+    const candidate = system(from);
+    if (candidate && candidate.distance < distance) {
+      nearest = candidate;
+      distance = candidate.distance;
+    }
+  }
+  return nearest;
+}
 
 export function createMapPeople({ scene, camera, landingAt, clear, damageClear = clear, preferred, playerPosition, id = 'village', perKind = 4 }) {
   const group = sceneLayer('地图人物');
@@ -138,6 +151,24 @@ export function createMapPeople({ scene, camera, landingAt, clear, damageClear =
     }
   }
 
+  function lightningTarget(from) {
+    let nearest, distance = Infinity;
+    forEachMasked(person => {
+      const d = person.point.distanceToSquared(from);
+      if (d < distance) { nearest = person; distance = d; }
+    });
+    if (!nearest) return null;
+    const { id, point } = nearest;
+    return {
+      distance,
+      strike: () => hit({ kind:'lightning', id, point, direction:directionOfHit.subVectors(point,from) })?.point,
+    };
+  }
+
+  const systems = scenePeople.get(scene) ?? new Set();
+  scenePeople.set(scene, systems);
+  systems.add(lightningTarget);
+
   const exposed = (from, point) => !damageClear || damageClear(from,point,ray);
 
   function blast(kind, from, radius) {
@@ -175,7 +206,7 @@ export function createMapPeople({ scene, camera, landingAt, clear, damageClear =
   return {
     update, trace, hit, forEachMasked, exposed, blast, blade, strikeForm,
     arrive() { pendingArrival = true; },
-    dispose() { group.removeFromParent(); people.clear(); },
+    dispose() { systems.delete(lightningTarget); group.removeFromParent(); people.clear(); },
     get status() {
       return [...people.values()].filter(person => person.map === activeMap)
         .map(({ id, kind, position, downAt }) => ({ id, kind, position: position.toArray(), downAt }));

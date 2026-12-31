@@ -229,7 +229,7 @@ export function createNearIce({scene,env,camera},uniforms) {
   const wrap=x=>x-5*Math.floor((x+2.5)/5);
   return {
     update(weather){
-      const total=Math.round(count*(.71*weather.x+.29*weather.y));
+      const total=weather ? Math.round(count*(.71*weather.x+.29*weather.y)) : 0;
       if(total&&!geometries.length)make();
       const wind=uniforms.advection.value,t=env.time,drop=uniforms.fallOffset.value;
       const proj=camera.projectionMatrix.elements;

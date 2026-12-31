@@ -34,7 +34,7 @@ async function gardenViews(lily,step,camera,terrain){
 
 // Only CPU samplers block geometry. The caller awaits the remaining material
 // uploads after wiring actors, before the first frame.
-export async function buildLandscape({boot, renderer, camera, sun, hemi, jobs, danger}) {
+export async function buildLandscape({boot, renderer, camera, sun, hemi, jobs, danger, strikeEnemy}) {
   const {step}=boot;
   let elevation,samples,survey;
   const materials=await textures(async buffer=>{
@@ -51,7 +51,7 @@ export async function buildLandscape({boot, renderer, camera, sun, hemi, jobs, d
     }
   });
   await step('tiles',.7,'正在搭建番仔楼');
-  const changeSky=weather(scene,renderer,sun,hemi,{ground,camera,danger});
+  const atmosphere=weather(scene,renderer,sun,hemi,{ground,camera,danger,strikeEnemy});
   performance.mark('guanshan:weather');
   mountFanzai();
   // Warm the actual landing view while geometry is still being generated.
@@ -75,7 +75,7 @@ export async function buildLandscape({boot, renderer, camera, sun, hemi, jobs, d
   await step('heritage',.883);
   const spring=await gardenViews(lily,step,camera,terrain);
   const fujianTick=await plantFujian({scene,terrain},step);
-  return {changeSky,terrain,atlas,plantTick(t,view){
+  return {...atmosphere,terrain,atlas,plantTick(t,view){
     plantTick(t,view);
     fujianTick(view);
   },spring,materials};

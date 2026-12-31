@@ -449,6 +449,17 @@ export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear,p
     staffTrigger(source,down,cancelled){return weapons.staffTrigger(source,down,cancelled||!interactive())},
     cancelStaffInput:weapons.cancelStaffInput,
     castPalm:hero.castPalm, people,
+    lightningTarget(from, damage) {
+      if (overlay || phase !== 'fight' || combat.status.phase !== 'fight') return null;
+      return {
+        distance: opponent.position.distanceToSquared(from),
+        strike() {
+          const point = opponent.position.clone();
+          point.y += 1.1;
+          return combat.strike(damage, true, '#ace1ff') ? point : null;
+        },
+      };
+    },
     backdrop(dt,t,near){palace.update(dt,t);if(near)for(const m of masters.values())m.update(dt,t,m.body,camera.position.distanceToSquared(m.group.position))},
     get interactive(){return interactive()},
     get skillContext(){

@@ -205,6 +205,15 @@ export function createSnowHud({run,race,route,env,lift,act,state,training}){
    const value=key+text;
    if(el.dataset.current!==value){el.innerHTML=icon(key)+'<span>'+text+'</span>';el.dataset.current=value}
  }
+ const weatherButtons=[by('weather','.sn-tools'),by('weather','.sn-prefs')];
+ let shownWeather;
+ function weatherLabel(){
+   const key=env.summonedStorm?'thunderstorm':env.weather;
+   if(key===shownWeather)return;
+   shownWeather=key;
+   for(const button of weatherButtons)setIcon(button,env.summonedStorm?'storm':key,
+     env.summonedStorm?'雷暴天气':conditions[key]);
+ }
  let lastUpdate=-10;
  function sync(){
    lastUpdate=-10;
@@ -259,7 +268,7 @@ export function createSnowHud({run,race,route,env,lift,act,state,training}){
    }
    by('skip').disabled=run.skip;
    by('skip').title=run.skip?'正在进站，请稍候':'直达下一站';
-   setIcon(by('weather','.sn-tools'),env.weather,conditions[env.weather]);
+   weatherLabel();
    const open=!!panel,planMap=panel==='map';
    toggle(overlay,open);toggle(sheet,planMap);toggle(pause,!planMap);
    for(const el of root.children)if(el!==overlay)el.inert=open;
@@ -291,7 +300,6 @@ export function createSnowHud({run,race,route,env,lift,act,state,training}){
      toggle(id('help'),!sprint);toggle(id('fast-help'),sprint);
      const label=run.view==='high'?'高位视角':run.view==='helmet'?'第一人称':'跟随视角';
      setIcon(by('view','.sn-prefs'),'view',label);
-     setIcon(by('weather','.sn-prefs'),env.weather,conditions[env.weather]);
      setIcon(by('mute','.sn-prefs'),run.muted?'mute':'sound',run.muted?'已静音':'声音开');
      set(by('assist','.sn-prefs'),'辅助 '+(assist?'开':'关'));
    }
@@ -323,6 +331,7 @@ export function createSnowHud({run,race,route,env,lift,act,state,training}){
    }
  }
  function update(p,force){
+   weatherLabel();
    if(!force&&env.time-lastUpdate<1/24)return;
    lastUpdate=env.time;
    const {phase,plan,sprint}=run,active=phase==='slide',moving=active||phase==='braking';

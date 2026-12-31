@@ -742,6 +742,24 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     trace,
     hit,
     strike,
+    lightningTarget(from, damage) {
+      if (!active || mode || pre || intermission) return null;
+      let nearest, distance = Infinity;
+      for (const enemy of red.people) {
+        if (!enemy.hp) continue;
+        const d = enemy.p.distanceToSquared(from);
+        if (d < distance) { nearest = enemy; distance = d; }
+      }
+      if (!nearest) return null;
+      return {
+        distance,
+        strike() {
+          const point = nearest.p.clone();
+          point.y += 1.3 - .36 * nearest.low;
+          return red.hurt(nearest, damage).hit ? point : null;
+        },
+      };
+    },
     strikeForm,
     castStaff,
     castErlang,

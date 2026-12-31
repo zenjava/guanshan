@@ -2,6 +2,7 @@ import {createSpellDock} from '../ui/spell-dock.js';
 import { makeSkillPicker } from '../ui/skill-picker.js';
 import { currentSkySkill, skyRemaining, tickSkySkills, readSkySkills, PALM_ARTS } from '../storage/sky-skills.js';
 import { createOutdoorSkills } from './outdoor-skills.js';
+import { thunderstorm } from '../../characters/domain/characters.js';
 
 // These two scenes already own their combat input and damage queues. All
 // other playable scenes use the same travelling cast controller.
@@ -9,7 +10,7 @@ const canCast=mode=>!!mode&&mode!=='arena'&&mode!=='fight';
 const mounted=new Set(['ride','dragon','dragon-hunt','range']);
 const separateClock=new Set(['lake','deep','ski','lookout','court','cave','raft','race','drift']);
 export function createBattleSkills({scene,camera,canvas,walker,terrain,wildlife,birds,people,
-  equipment,notice,session}){
+  equipment,notice,session,summonStorm}){
   const {getMode,getStage,timers}=session;
   const picker=makeSkillPicker(restore,castBlade);
   let from='',outdoor,lastMode='',timer=0,feedbackTime=0;
@@ -73,8 +74,14 @@ export function createBattleSkills({scene,camera,canvas,walker,terrain,wildlife,
       return true;
     }
     if(e.ctrlKey||e.metaKey||e.altKey||e.isComposing||e.target?.isContentEditable||
-      /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName)||
-      (e.code!=='KeyO'&&e.code!=='KeyY'))return false;
+      /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName))return false;
+    if(e.code==='KeyZ' && walker.avatar==='thor'){
+      if(!session.weatherAllowed())return false;
+      e.preventDefault();e.stopImmediatePropagation();
+      if(!e.repeat && summonStorm(thunderstorm.seconds))notice(thunderstorm.name+' · '+thunderstorm.seconds+' 秒');
+      return true;
+    }
+    if(e.code!=='KeyO'&&e.code!=='KeyY')return false;
     const mode=getMode();
     if(!mode||(e.code==='KeyY'&&!canCast(mode)))return false;
     e.preventDefault();e.stopImmediatePropagation();

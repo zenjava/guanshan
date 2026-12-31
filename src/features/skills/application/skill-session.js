@@ -3,11 +3,11 @@
 export function createSkillSession({world, activities, journeys, duel, rides, journey,
   equipment, walker, flight, pauseWorld, focus, blocked, villageMode, scene, camera}) {
   let alreadyPaused = false;
-  function getMode() {
+  function getMode(allowHiddenHud = false) {
     if (blocked() || duel.lobby.visible) return '';
     if (journeys.active) return journeys.cave.skillContext;
     if (activities.active) return activities.skillContext;
-    return world.skillContext ?? villageMode();
+    return world.skillContext ?? villageMode(allowHiddenHud);
   }
   function getStage(mode) {
     if (journeys.cave.active) return journeys.cave.skillStage;
@@ -54,6 +54,7 @@ export function createSkillSession({world, activities, journeys, duel, rides, jo
   }
   return {
     getMode, getStage, pause, resume, castBlade,
+    weatherAllowed:() => !duel.frozen && !equipment.open && !!getMode(true),
     timers:duel.bladeSkills,
     get provider() { return rides.spellProvider },
     hint(message) {

@@ -37,8 +37,8 @@ export function createMatchLobby({start,cancel}){
     <div class="match-line"><h3>出战方式</h3><div role="group" aria-label="出战方式">
       <button data-choice="foot">${icon(footIcon)}步战</button><button data-choice="dragon">${icon(dragonIcon)}骑龙</button></div></div>
     <div class="match-line match-characters"><h3>角色造型</h3><div role="group" aria-label="角色造型">
-      ${Object.entries(characters).map(([id, {name, ability}]) =>
-        `<button data-avatar="${id}"><strong>${name}</strong>${ability ? `<small>${ability}</small>` : ''}</button>`).join('')}</div></div>
+      ${Object.entries(characters).map(([id, {name, ability, shortcut}]) =>
+        `<button data-avatar="${id}"><strong>${name}</strong>${ability ? `<small>${ability}${shortcut ? '、' + shortcut : ''}</small>` : ''}</button>`).join('')}</div></div>
     <div class="match-line"><h3>同场人数</h3><div role="group" aria-label="同场人数">
       ${MATCH_SIZES.map(n=>`<button data-n="${n}">${n===WORLD_OPPONENTS?'全图 ':''}${n+1} 人</button>`).join('')}</div></div>
     <div class="match-line match-rules"><h3>对局模式</h3><div role="group" aria-label="对局模式">

@@ -197,12 +197,13 @@ export function controls(climate, lightning) {
     run.querySelector('path').setAttribute('d', active ? 'M6 3V15M12 3V15' : 'M5 3L15 9 5 15Z');
     run.title = active ? '暂停昼夜推移' : '连续推移昼夜';
   }
-  let nightLabel = false, windLabel;
+  let nightLabel = false, stormLabel = false, windLabel;
   function weatherLabel() {
     nightLabel = state.sun.alt < -4;
     trigger.classList.toggle('isNight', nightLabel);
     buttons[0].textContent = nightLabel ? '晴夜' : '晴天';
-    trigger.querySelector('span').textContent = buttons[preset].textContent + ' · ' + windLabel;
+    stormLabel = climate.stormOverride;
+    trigger.querySelector('span').textContent = stormLabel ? '雷暴天气 · 暴雨' : buttons[preset].textContent + ' · ' + windLabel;
   }
   function clockLabel() {
     const value = format(target.hour);
@@ -338,7 +339,7 @@ export function controls(climate, lightning) {
       time.value = target.hour;
       clockLabel();
     }
-    if (nightLabel !== (state.sun.alt < -4)) weatherLabel();
+    if (nightLabel !== (state.sun.alt < -4) || stormLabel !== climate.stormOverride) weatherLabel();
     if (!panel.hidden && state.time - last > 0.164) readings();
   };
 }

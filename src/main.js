@@ -1,4 +1,4 @@
-import {createVillagePeople} from './features/people/application/village-people.js';
+import {createVillagePeople,nearestMaskedTarget} from './features/people/application/village-people.js';
 import {buildingDamage} from './world/village/application/building-damage.js';
 import {vegetationDamage} from './world/flora/application/vegetation-damage.js';
 import {villageVisibility} from './world/graphics/village-visibility.js';
@@ -29,6 +29,7 @@ import {createWorldSystems} from './app/routing/world-systems.js';
 import {createSkillSession} from './features/skills/application/skill-session.js';
 import {createCourtPresence} from './features/basketball/application/court-presence.js';
 import {createBattleSkills} from './features/skills/application/battle-skills.js';
+import {thunderstorm} from './features/characters/domain/characters.js';
 import {directMatch} from './features/arena/domain/arena-layouts.js';
 import {isLake} from './world/water/domain/watershed.js';
 import {createBasketball} from './features/basketball/application/basketball.js';
@@ -948,13 +949,23 @@ async function startVillage(loading,boot,jobs){
   document.fonts?.load('40px brush', '观山村番仔楼').catch(()=>{});
   const closeups=new Set(['peach-flower','sakura-flower','lily']);
   const focusDistance=()=>mode===0&&lens.active&&(gallery?.active||closeups.has(guide?.id))?distance:0;
-  const view=createVillageRenderer({canvas,camera,scene,boot,lamp:air.uLamp,focusDistance});
+  let stormFrame;
+  const view=createVillageRenderer({canvas,camera,scene,boot,lamp:air.uLamp,focusDistance,
+    stormFrame:(stage,lens)=>stormFrame?.(stage,lens)});
   const {hemi}=view;
   resizeDevice=view.resize;
   ({render,renderer,sun,pacing}=view);
   await step('renderer',.64,'正在准备村庄材质');
-  const landscape=await buildLandscape({boot,renderer,camera,sun,hemi,jobs,danger:()=>danger});
-  ({changeSky,terrain,atlas,plantTick,spring}=landscape);
+  const landscape=await buildLandscape({boot,renderer,camera,sun,hemi,jobs,danger:()=>danger,
+    strikeEnemy(stage, from) {
+      const opponent = stage === scene ? duel?.lightningTarget(from,thunderstorm.damage)
+        : journey?.lightningTarget(stage,from,thunderstorm.damage);
+      const masked = nearestMaskedTarget(stage,from);
+      const target = opponent && (!masked || opponent.distance <= masked.distance) ? opponent : masked;
+      return target?.strike();
+    },
+  });
+  ({changeSky,stormFrame,terrain,atlas,plantTick,spring}=landscape);
   plantDamage.configure(terrain.ground,air);
   drawShadows=shadowRegion(scene,renderer,sun);
   const visibility=villageVisibility(scene,atlas.mountains);
@@ -1057,13 +1068,14 @@ async function startVillage(loading,boot,jobs){
     world,activities,journeys,duel,rides,journey,equipment,walker,flight,pauseWorld,scene,camera,
     focus:()=>canvas.focus({preventScroll:true}),
     blocked:()=>danger.active||picker.active||dialog.open,
-    villageMode(){
+    villageMode(allowHiddenHud){
       if(equipment.open||guide.open||!lightPanel.hidden||
-        !weatherPanel.hidden||!soundPanel.hidden||document.body.classList.contains('clean'))return '';
+        !weatherPanel.hidden||!soundPanel.hidden||(!allowHiddenHud&&document.body.classList.contains('clean')))return '';
       return mode===5&&walker.active?(flight.active?'fly':'hunt'):'scenic';
     },
   });
-  battleSkills=createBattleSkills({scene,camera,canvas,walker,terrain,wildlife,birds,people,equipment,notice,session});
+  battleSkills=createBattleSkills({scene,camera,canvas,walker,terrain,wildlife,birds,people,equipment,notice,session,
+    summonStorm:landscape.summonStorm});
   hosts=createHeritageHosts({scene,camera,walker,terrain,canvas,guide,duel,equipment,flight,enterWalk});
   loot=lootUi({camera,walker,canvas,wildlife,equipment,notice});
   for(const key of ['crouch','prone'])$('#'+key).onclick=()=>{
@@ -1079,6 +1091,7 @@ async function startVillage(loading,boot,jobs){
       ...activities.inspect(),
       atlas:atlas.status(),cave:journeys.cave.active?journeys.cave.status():null,skills:battleSkills.status,
       sky:{hour:climate.state.hour,day:climate.state.day,sun:climate.state.sun.alt,moon:climate.state.moon?.alt,cloud:climate.state.cloud,wind:climate.state.wind,night:air.uNight.value,lamp:air.uLamp.value,moonPower:air.uMoonPower.value,
+        storm:climate.state.storm,rainRate:climate.state.rainRate,summoned:climate.stormOverride,
         meteor:air.uMeteorHead.value.w,fireworks:fireworks?.active?fireworks.elapsed:null,
         display:fireworks?.mode,drones:fireworks?.droneCount},strike:danger.status,
       basketball:basketball?.status,ride:rides?.status,realm:journey?.status,people:people.status,

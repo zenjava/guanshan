@@ -124,7 +124,7 @@ export function createFlurries({ scene, env }, uniforms, random) {
   mesh.renderOrder = 26;
   scene.add(mesh);
   function update(weather) {
-    geometry.instanceCount = Math.round(count * (.003 + .612 * weather.x + .385 * weather.y));
+    geometry.instanceCount = weather ? Math.round(count * (.003 + .612 * weather.x + .385 * weather.y)) : 0;
     return geometry.instanceCount;
   }
   return { update, dispose() { scene.remove(mesh); geometry.dispose(); material.dispose(); } };

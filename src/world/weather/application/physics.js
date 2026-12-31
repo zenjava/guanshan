@@ -10,6 +10,8 @@ const DEG = Math.PI / 180,
   clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 const approach = (x, q, rate, dt, epsilon = 0.0001) =>
   Math.abs(q - x) < epsilon ? q : x + (q - x) * (1 - Math.exp(-rate * dt));
+const rainIntensity = rate => 0.751 * clamp((rate / 1.9) ** 0.455) + 0.249 * clamp((rate / 20) ** 0.64);
+const downpour = { cloud: 1, storm: 1, rate: 20, wind: 5.8 };
 // NOAA fractional-year approximation. The day is illustrative. The model axes
 // are registered to the satellite image in site.js, with +Z toward the forecourt.
 // https://gml.noaa.gov/grad/solcalc/solareqns.PDF
@@ -48,6 +50,7 @@ export function createClimate() {
   const dx = Math.cos(DEG * defaults.angle),
     dz = Math.sin(DEG * defaults.angle);
   const target = { ...defaults };
+  let conditions = target;
   const state = {
     ...defaults,
     time: 0,
@@ -119,6 +122,14 @@ export function createClimate() {
     );
   }
   forceSun();
+  // Keep the selected forecast live beneath a temporary storm, including
+  // edits to the weather panel and the independently advancing day clock.
+  function setStormOverride(on) {
+    conditions = on ? downpour : target;
+    Object.assign(state, {cloud:conditions.cloud, storm:conditions.storm, wind:conditions.wind,
+      rainRate:conditions.rate, rain:rainIntensity(conditions.rate)});
+    forceSun();
+  }
   // Keep the target beside the previous clock reading when a gesture passes
   // midnight. The settled hour always stays in [0,24), including during easing.
   function setHour(hour, snap = false) {
@@ -144,10 +155,10 @@ export function createClimate() {
       v.day += days;
       v.hour -= days * 24;
     }
-    v.cloud = approach(v.cloud, target.cloud, 2.75, h, 0.002);
-    v.storm = approach(v.storm, target.storm, 2.81, h, 0.001);
-    v.rainRate = approach(v.rainRate, target.rate, 2.83, h, 0.0075);
-    v.rain = 0.751 * clamp((v.rainRate / 1.9) ** 0.455) + 0.249 * clamp((v.rainRate / 20) ** 0.64);
+    v.cloud = approach(v.cloud, conditions.cloud, 2.75, h, 0.002);
+    v.storm = approach(v.storm, conditions.storm, 2.81, h, 0.001);
+    v.rainRate = approach(v.rainRate, conditions.rate, 2.83, h, 0.0075);
+    v.rain = rainIntensity(v.rainRate);
     forceSun();
     v.temperature = approach(
       v.temperature,
@@ -168,7 +179,7 @@ export function createClimate() {
       (v.angle + (Math.abs(direction) < 0.005 ? direction : direction * (1 - Math.exp(-3.6 * h))) + 360) %
       360;
     const previouslyMoving = !!v.wind;
-    v.wind = target.wind < 0.001 ? 0 : approach(v.wind, target.wind, 8.5, h, 0.0005);
+    v.wind = conditions.wind < 0.001 ? 0 : approach(v.wind, conditions.wind, 8.5, h, 0.0005);
     if (v.wind > 0) v.windClock += h * (0.73 + 0.21 * v.wind);
     v.gust = 1 + 0.147 * Math.sin(v.windClock * 0.872) + 0.084 * Math.cos(2.017 * v.windClock);
     v.gust +=
@@ -205,10 +216,14 @@ export function createClimate() {
     forceSun();
     field.resetWater();
     field.initialize();
+    if (conditions === downpour) setStormOverride(true);
   }
   return {
     state,
     target,
+    get conditions() { return conditions; },
+    get stormOverride() { return conditions === downpour; },
+    setStormOverride,
     field,
     initialize,
     setHour,

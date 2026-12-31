@@ -90,7 +90,7 @@ function weatherMap(data) {
   return map;
 }
 
-export function weather(scene, renderer, sun, hemi, { ground, camera, danger } = {}) {
+export function weather(scene, renderer, sun, hemi, { ground, camera, danger, strikeEnemy } = {}) {
   const { field, state } = climate;
   const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   state.reducedSkyMotion = !!reduced?.matches;
@@ -106,12 +106,12 @@ export function weather(scene, renderer, sun, hemi, { ground, camera, danger } =
   hydroUniforms.cloudMap.value=dome.material.uniforms.cloudMap.value;
   const meteors = meteorShower(camera,air);
   const pools = forecourtWater(scene, dome);
-  const lightning = lightningSystem(scene, climate, air, { ground, camera, danger });
+  const lightning = lightningSystem(scene, climate, air, { ground, camera, danger, strikeEnemy });
   const panel = controls(climate, lightning),
     lighting = skyLighting(scene, renderer, sun, hemi, air);
   const rain = rainSystem(scene, climate, { ground, camera, air });
   let revision = field.revision, flowRevision = field.flowRevision;
-  return (t, dt, aerial, waterUpdated=false) => {
+  function changeSky(t, dt, aerial, waterUpdated=false) {
     panel(dt);
     climate.tick(dt);
     air.uWindClock.value = state.windClock;
@@ -132,10 +132,29 @@ export function weather(scene, renderer, sun, hemi, { ground, camera, danger } =
       }
       revision = field.revision;
     }
-    lightning.update();
+    if (!climate.stormOverride) lightning.update();
     lighting(state, aerial);
     if(state.night || air.uMeteorHead.value.w) meteors.update(dt,state);
     pools.visible = state.wet > 0.026;
     rain();
+  }
+  function switchStorm(on) {
+    climate.setStormOverride(on);
+    lightning.clear();
+    panel(0);
+  }
+  return {
+    changeSky,
+    summonStorm(seconds) {
+      if (climate.stormOverride) return false;
+      switchStorm(true);
+      setTimeout(() => switchStorm(false), seconds * 1000);
+      return true;
+    },
+    stormFrame(stage, lens) {
+      if (!climate.stormOverride) return -1;
+      lightning.stormFrame(stage, lens);
+      return stage === scene ? -1 : performance.now() * .001 % 1000;
+    },
   };
 }

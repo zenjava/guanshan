@@ -248,14 +248,16 @@ export function lightningSystem(
   {
     camera,
     danger,
+    strikeEnemy,
     ground = () => 0,
     deliver = (detail) => lightningCue.emit(detail),
     clock = () => performance.now() * 0.001,
   } = {},
 ) {
-  const { state, target } = climate;
+  const { state } = climate;
   const arc = arcMesh(scene, air);
-  const view = camera || new T.PerspectiveCamera(55, 1, 0.055, 7200);
+  const villageView = camera || new T.PerspectiveCamera(55, 1, 0.055, 7200);
+  let source = scene, view = villageView;
   const preference = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   let soft = !!preference?.matches;
   preference?.addEventListener?.('change', (e) => {
@@ -273,15 +275,21 @@ export function lightningSystem(
   let needsFrame = false;
   const gap = () => Math.max(0, 3.25 - (elapsed - at));
   function strike(manual = false, person = null) {
-    if (!target.storm || gap() > 0.0001) return false;
+    if (!climate.conditions.storm || gap() > 0.0001) return false;
+    const summoned = climate.stormOverride;
+    const point = summoned ? strikeEnemy?.(source, view.position) : person;
+    if (summoned && !point) {
+      scheduled = elapsed + .5;
+      return false;
+    }
     const panel = globalThis.document?.getElementById('climate');
     const right =
       panel && !panel.hidden && innerWidth >= 760
         ? clamp((2 * panel.getBoundingClientRect().left) / innerWidth - 1.156, -0.05, 0.64)
         : 0.64;
-    const channel = person ? {
-      root:person.clone(),
-      head:vector(person.x+19*(random()-.5),Math.max(person.y+52,157+random()*27),person.z+19*(random()-.5)),
+    const channel = point ? {
+      root:point.clone(),
+      head:vector(point.x+19*(random()-.5),Math.max(point.y+52,157+random()*27),point.z+19*(random()-.5)),
       eye:view.getWorldPosition(vector()),
       inCloud:false,
     } : chooseStrike(
@@ -308,13 +316,14 @@ export function lightningSystem(
         strokes.push({points:leader(root,foot,4,.205,random),power:.51+random()*.34});
       }
     }
+    if (arc.mesh.parent !== source) source.add(arc.mesh);
     arc.write(strokes);
     air.uStrikeCloud.value.copy(head);
     air.uStrikePoint.value.copy(root);
     at = elapsed;
     needsFrame = true;
     const delay = distance / speedOfSound(state.temperature);
-    last = { x: root.x, y: root.y, z: root.z, distance, delay, intensity, person:!!person };
+    last = { x: root.x, y: root.y, z: root.z, distance, delay, intensity, person:!!person, hostile:summoned };
     first = false;
     const charged = clamp(state.rainRate / 20, 0, 1);
     scheduled = elapsed + 7.25 - 1.55 * charged + random() * (6.6 - 1.8 * charged);
@@ -329,8 +338,19 @@ export function lightningSystem(
     scheduled = elapsed + 1.17;
   }
   function trigger() {
-    if (!active && target.storm) begin();
+    if (!active && climate.conditions.storm) begin();
     return strike(true);
+  }
+  function clear() {
+    if (active) danger?.()?.cancel();
+    active = needsFrame = false;
+    last = null;
+    scheduled = Infinity;
+    arc.mesh.visible = false;
+    air.uFlash.value = state.flash = 0;
+    if (arc.mesh.parent !== scene) scene.add(arc.mesh);
+    source = scene;
+    view = villageView;
   }
   function update() {
     // Let real-time sound and light stay in step on slower devices. Paused maps,
@@ -339,18 +359,9 @@ export function lightningSystem(
       wall = now - lastWall;
     elapsed += wall >= 0 && wall < 3.25 ? wall : 0;
     lastWall = now;
-    if (!target.storm) {
-      if(active)danger?.()?.cancel();
-      active = false;
-      needsFrame = false;
-      last = null;
-      scheduled = Infinity;
-      arc.mesh.visible = false;
-      air.uFlash.value = state.flash = 0;
-      return;
-    }
+    if (!climate.conditions.storm) return clear();
     if (!active) begin();
-    const direct=danger?.()?.prepare(Math.max(0,Math.min(wall,.12)),scheduled-elapsed,gap(),random);
+    const direct=!climate.stormOverride && danger?.()?.prepare(Math.max(0,Math.min(wall,.12)),scheduled-elapsed,gap(),random);
     if (direct?.isVector3 && gap()===0) strike(false,direct);
     else if (!direct && elapsed >= scheduled && gap() === 0) strike();
     // Even a slow renderer sees the first stroke. Preserve the single peak
@@ -364,7 +375,13 @@ export function lightningSystem(
     arc.mesh.visible = state.flash > 0.001;
   }
   return {
-    update,
+    update, clear,
+    stormFrame(stage, lens) {
+      if (stage !== source) clear();
+      source = stage;
+      view = lens;
+      update();
+    },
     trigger,
     get remaining() {
       return gap();

@@ -3,7 +3,7 @@ import * as T from 'three';
 import {atmosphere} from '../../world/graphics/atmosphere.js';
 import {arenaPacing} from '../../features/arena/application/arena-pacing.js';
 
-export function createVillageRenderer({canvas, camera, scene, boot, lamp, focusDistance}) {
+export function createVillageRenderer({canvas, camera, scene, boot, lamp, focusDistance, stormFrame}) {
   const {renderer, resize} = createDevice(canvas);
   boot.connect(renderer);
   const pacing = arenaPacing(renderer.getContext());
@@ -17,6 +17,6 @@ export function createVillageRenderer({canvas, camera, scene, boot, lamp, focusD
   Object.assign(sun.shadow.camera, { left: -25, right: 25, bottom: -25, top: 25, near: 1, far: 94 });
   sun.shadow.normalBias = 0.011;
   sun.shadow.bias = -0.000092;
-  const render = atmosphere(renderer, camera, scene, lamp, focusDistance);
+  const render = atmosphere(renderer, camera, scene, lamp, focusDistance, stormFrame);
   return {renderer, render, pacing, sun, hemi, resize};
 }
