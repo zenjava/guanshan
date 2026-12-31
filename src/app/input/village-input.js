@@ -25,11 +25,11 @@ export function bindVillageKeys(state, {$,dialog,keys,run,reset,flightToggle,tog
     state.world?.key(e,owner);
   }
   function down(e) {
-    if(state.activities?.active||state.journeys?.active||$('main').hidden||$('main').inert||keyboardField(e))return;
     if (!$('#light').hidden) {
       if (e.key === 'Escape') $('#light').click();
       return;
     }
+    if(state.activities?.active||state.journeys?.active||$('main').hidden||$('main').inert||keyboardField(e))return;
     if (e.key === 'Escape' && state.match >= 0 && !document.body.classList.contains('clean')) {
       setMode(0);
       return;
