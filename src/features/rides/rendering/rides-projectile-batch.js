@@ -1,7 +1,7 @@
 import {
   AdditiveBlending, BufferAttribute, DataTexture, DoubleSide, DynamicDrawUsage,
   InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter,
-  Mesh, NormalBlending, RedFormat, ShaderMaterial,
+  Mesh, MirroredRepeatWrapping, NormalBlending, RedFormat, ShaderMaterial,
 } from 'three';
 
 // One draw for translucent smoke and cores, one for light. The vertices for
@@ -14,22 +14,24 @@ const vertexShader = `
   varying vec2 uv0;
   varying vec4 ink;
   varying float mode;
+  varying float phase;
   void main(){
     vec4 a=viewMatrix*vec4(startSize.xyz,1.);
     vec4 b=viewMatrix*vec4(endSize.xyz,1.);
     float t=position.y*.5+.5;
     mode=style.x;
+    phase=style.y;
     ink=vec4(hue.rgb,mix(hue.a,style.z,t));
     uv0=position.xy;
     vec4 center=a;
-    if(mode>2.5){
+    if(mode>2.5&&mode<4.5){
       center=mix(a,b,t);
       vec2 ray=b.xy*max(.001,-a.z)-a.xy*max(.001,-b.z);
       vec2 normal=length(ray)<.00001?vec2(1.,0.):normalize(vec2(-ray.y,ray.x));
       // Keep a fine, subpixel fringe on distant streaks. The two end
       // points retain their own depths, so buildings can interrupt a trail.
       float width=mix(startSize.w,endSize.w,t);
-      center.xy+=normal*position.x*max(width,-center.z*.00079);
+      center.xy+=normal*position.x*(mode<3.5?max(width,-center.z*.00079):width);
     }else{
       float c=cos(style.y),s=sin(style.y);
       vec2 xy=mat2(c,s,-s,c)*position.xy;
@@ -45,6 +47,10 @@ const fragmentShader = `
   varying vec2 uv0;
   varying vec4 ink;
   varying float mode;
+  varying float phase;
+  float turbulence(vec2 uv){
+    return texture2D(billow,uv).r*.72+texture2D(billow,uv*1.83+vec2(.32,.61)).r*.28;
+  }
   void main(){
     float r2=dot(uv0,uv0);
     vec3 rgb=ink.rgb;
@@ -64,9 +70,28 @@ const fragmentShader = `
       rgb=rgb*(.44+.38*h+1.19*pow(1.-h,2.))+
         vec3(.62,1.23,1.48)*pow(h,12.)+vec3(1.45,1.13,.58)*glint;
       f=1.-smoothstep(.88,1.,r2);
-    }else{
+    }else if(mode<3.5){
       f=1.-abs(uv0.x);
       f*=f;
+    }else if(mode<4.5){
+      float t=uv0.y*.5+.5;
+      float d=turbulence(vec2(uv0.x*.31+.46,t*.71+phase));
+      float edge=abs(uv0.x+(d-.45)*.38);
+      f=(1.-smoothstep(.15,.96,edge))*(.38+.78*d);
+      f*=smoothstep(0.,.16,t)*(1.-smoothstep(.48,1.,t));
+      float hot=(1.-smoothstep(.04,.62,edge))*(1.-t)*(.42+.75*d);
+      rgb=mix(rgb,vec3(2.55,1.48,.44),hot);
+    }else{
+      float d=turbulence(uv0*.36+.5+vec2(.09*sin(phase),.11*cos(phase)));
+      float edge=1.-smoothstep(.15,1.,r2);
+      if(mode<5.5){
+        float body=d*edge;
+        f=smoothstep(.08,.56,body)*edge;
+        rgb=mix(rgb,vec3(1.96,.61,.08),smoothstep(.26,.72,body)*.86);
+      }else{
+        f=smoothstep(.10,.65,d)*edge;
+        rgb*=.61+.64*d+.28*uv0.y;
+      }
     }
     gl_FragColor=vec4(rgb,ink.a*f);
   }
@@ -141,6 +166,9 @@ function layer(parent,map,capacity,additive){
   return {
     sprite:(p,r,col,alpha,mode=0,angle=0)=>write(mode,p,p,r,r,col,alpha,alpha,angle),
     line:(p,q,r,col,alpha,beta=alpha,s=r)=>write(3,p,q,r,s,col,alpha,beta,0),
+    flame:(base,tip,width,taper,col,alpha,phase)=>write(4,base,tip,width,taper,col,alpha,alpha*.52,phase),
+    fireball:(p,r,col,alpha,phase)=>write(5,p,p,r,r,col,alpha,alpha,phase),
+    smoke:(p,r,col,alpha,phase)=>write(6,p,p,r,r,col,alpha,alpha,phase),
     reset(){next=0;mesh.visible=false},
     flush,
   };
@@ -148,5 +176,6 @@ function layer(parent,map,capacity,additive){
 
 export function projectileLayers(parent){
   const map=vaporMask();
+  map.wrapS=map.wrapT=MirroredRepeatWrapping;
   return {vapor:layer(parent,map,768,false),light:layer(parent,map,3072,true)};
 }

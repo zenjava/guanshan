@@ -3,6 +3,7 @@ import { vec3 } from '../../../engine/spatial/coordinates.js';
 import { sceneLayer } from '../../../engine/rendering/scene-queries.js';
 import {projectileLayers} from '../rendering/rides-projectile-batch.js';
 import {projectileRig} from '../rendering/rides-projectile-rig.js';
+import {createRideBlastPainter, rideBlastDuration} from '../rendering/rides-blast.js';
 
 const {sin,cos,PI,min,max,abs,sqrt}=Math;
 const V = vec3;
@@ -10,7 +11,7 @@ const X=V(1,0,0), Y=V(0,1,0), Z=V(0,0,1);
 const TAU=2*PI, steps=64;
 const pearl=[1.64,2.32,2.19],sun=[2.76,1.84,.82],fire=[2.6,.52,.054];
 const gold=[2.21,1.12,.19],jade=[.049,1.21,1.04],azure=[.04,.34,1.43],teal=[.003,.28,.29];
-const dust=[.38,.29,.194],ash=[.119,.112,.106],cloud=[.576,.577,.562];
+const cloud=[.576,.577,.562];
 const valid=p=>Number.isFinite(p?.x)&&Number.isFinite(p.y)&&Number.isFinite(p.z);
 
 // Cinematic times for this game. The charge/deployment time is included.
@@ -83,6 +84,7 @@ function position(s){
 
 function painter(parent){
   const {vapor,light}=projectileLayers(parent),rig=projectileRig(parent);
+  const blast=createRideBlastPainter(vapor,light);
   const a=V(),b=V(),p=V(),q=V(),r=V(),u=V(),dir=V();
   function at(out,center,ux,uy,t,radius){
     return out.copy(center).addScaledVector(ux,cos(t)*radius).addScaledVector(uy,sin(t)*radius);
@@ -98,17 +100,16 @@ function painter(parent){
       a.copy(b);
     }
   }
-  function sparks(s,center,age,life,size,qi,ground){
+  function qiSparks(s,center,age,life,size){
     const f=clamp(age/life,0,1),alpha=(1-f)**1.3;
     for(let j=0;j<26;j++){
       const phase=s.spin+j*2.4,k=.33+.67*(j*47%29)/29;
-      const h=ground ? .06+.94*(j/26) : j/13-.95;
+      const h=j/13-.95;
       dir.set(cos(phase)*sqrt(1-h*h),h,sin(phase)*sqrt(1-h*h));
       const distance=size*k*(1-(1-f)**2);
       p.copy(center).addScaledVector(dir,distance);
       q.copy(center).addScaledVector(dir,distance*(.57+.39*f));
-      if(!qi){p.y-=size*.34*f*f;q.y-=size*.27*f*f}
-      const tint=j%3===0?gold:(qi?jade:fire);
+      const tint=j%3===0?gold:jade;
       light.line(p,q,size*.011,tint,alpha,alpha*.08,size*.004);
       light.sprite(p,size*.019,tint,alpha*1.4);
     }
@@ -222,36 +223,20 @@ function painter(parent){
   }
   function impact(s){
     const age=s.age-s.duration,f=age/s.linger;
-    const qi=s.kind==='qi',tank=s.kind==='tank';
-    const size=s.scale*(qi?2.68:tank?2.95:4.33);
+    if(s.kind!=='qi'){blast(s,age);return}
+    const size=s.scale*2.68;
     const center=s.end;
     const spread=1-(1-f)**3,alpha=(1-f)**1.8;
     const core=1-smoothstep(f,.03,.39);
-    const col=qi?jade:fire;
-    light.sprite(center,size*(.53+spread*1.95),col,1.05*alpha);
-    light.sprite(center,size*(.52+spread*.48),qi?pearl:sun,1.43*core);
-    if(qi){
-      ring(center,s.side,s.up,size*spread,size*.032,jade,alpha,s.spin+f,TAU,.154);
-      ring(center,s.side,s.up,size*spread*.79,size*.018,gold,alpha,s.spin-f);
-      u.copy(s.up).addScaledVector(s.dir,.85).normalize();
-      ring(center,s.side,u,size*spread*1.18,size*.022,azure,alpha,s.spin+f*3,4.38);
-    }else{
-      for(let i=0;i<15;i++){
-        const phase=s.spin+i*2.4;
-        const h=(tank ? .035 : -.27)+.61*(i%5)/5;
-        p.copy(center);
-        p.x+=cos(phase)*spread*size*.69;
-        p.z+=sin(phase)*spread*size*.69;
-        p.y+=size*(spread*h+f*f*.44);
-        const radius=size*(.086+.384*spread);
-        vapor.sprite(p,radius,(i%3)?ash:dust,alpha*.72,1,phase+f*.67);
-        if(core>0)light.sprite(p,radius,(i%2)?fire:sun,core*.81);
-      }
-      ring(center,s.side,s.up,size*spread*.82,size*.031,gold,.68*alpha);
-    }
+    light.sprite(center,size*(.53+spread*1.95),jade,1.05*alpha);
+    light.sprite(center,size*(.52+spread*.48),pearl,1.43*core);
+    ring(center,s.side,s.up,size*spread,size*.032,jade,alpha,s.spin+f,TAU,.154);
+    ring(center,s.side,s.up,size*spread*.79,size*.018,gold,alpha,s.spin-f);
+    u.copy(s.up).addScaledVector(s.dir,.85).normalize();
+    ring(center,s.side,u,size*spread*1.18,size*.022,azure,alpha,s.spin+f*3,4.38);
     r.copy(center);r.y+=.109;
-    ring(r,X,Z,size*spread*1.18,size*.047,qi?jade:sun,alpha*.74);
-    sparks(s,center,age,s.linger*.88,size*1.61,qi,tank);
+    ring(r,X,Z,size*spread*1.18,size*.047,jade,alpha*.74);
+    qiSparks(s,center,age,s.linger*.88,size*1.61);
   }
   return {
     paint(s){
@@ -302,7 +287,7 @@ export function createRideProjectiles(scene){
   function burst(point,direction){
     const s=vacant.pop()||slot();
     s.burst=true;s.hit=true;s.jet=false;s.kind='ground';
-    s.age=s.duration=0;s.linger=1.55;
+    s.age=s.duration=0;s.linger=rideBlastDuration('crash');s.groundImpact=true;
     s.end.copy(point);
     s.scale=2.2;s.spin=(++serial*2.399963)%TAU;
     basis(s,s.dir.copy(direction));
@@ -317,7 +302,8 @@ export function createRideProjectiles(scene){
     s.kind=kind;s.duration=duration;s.burst=false;
     s.jet=kind==='air'||kind==='ground';
     s.delay=kind==='qi'?.16:0;
-    s.linger=kind==='qi' ? .66 : kind==='tank' ? .99 : 1.21;
+    s.linger=kind==='qi' ? .66 : rideBlastDuration(kind);
+    s.groundImpact=kind==='ground'||kind==='tank';
     s.origin.copy(from);s.start.copy(from);s.end.copy(to);
     if(s.jet){
       if(valid(rail))s.release.copy(rail);
