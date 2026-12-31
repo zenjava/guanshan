@@ -71,6 +71,19 @@ export function inCover(x, z, r = 0.255) {
     if (x > p.left - r && x < p.right + r && z > p.near - r && z < p.far + r) return true;
   return false;
 }
+export function flightClearance(x, z, r) {
+  let top = -Infinity;
+  for (const p of obstacles) {
+    if (p.bound && !p.overhead && x > p.left-r && x < p.right+r && z > p.near-r && z < p.far+r) {
+      top = max(top, p.bound.max.y);
+    }
+  }
+  return top;
+}
+export function fieldExtent() {
+  return arenaSite.whole ? { x:0, z:0, radius:villageRadius, heading:PI/4 } :
+    { x:X, z:Z, radius:hypot(arenaSite.wide,arenaSite.deep), heading:Math.atan2(arenaSite.wide,arenaSite.deep) };
+}
 const ray = spatialRay(),
   contact = V();
 export function coverDepth(origin, dir, far) {

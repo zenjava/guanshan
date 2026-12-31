@@ -1,9 +1,11 @@
 import { vec3 } from '../../../engine/spatial/coordinates.js';
-import {attackCue} from '../../../engine/resources/audio-events.js';
+import {attackCue,duelCue} from '../../../engine/resources/audio-events.js';
 import {inputScope} from '../../../engine/platform/browser/input.js';
-import { formById } from '../domain/forms.js';
+import { formById, goldenStaff } from '../domain/forms.js';
+import { advanceFormSkill, formZoneContains, startFormSkill } from '../domain/form-skills.js';
 import { racks } from '../rendering/armoury/models.js';
 import { glint } from '../rendering/armoury/trail.js';
+import { formSkillEffects } from '../rendering/form-skill-effects.js';
 import { openCabinet } from '../ui/drawer.js';
 import {mountGear} from '../rendering/gear-mount.js';
 import { makeGear } from '../rendering/equipment-models.js';
@@ -47,6 +49,7 @@ export function createEquipment({
     fx = makeProjectiles({ scene, camera, terrain, walker, wildlife, birds, duel, people, settle });
   const {blade,grip,disposeGeometry}=mountGear(gear,walker.weaponSocket);
   const rack = racks();
+  const areas = formSkillEffects(scene, (x,z)=>terrain.ground(x,z));
   const modelFor = id => formById.has(id) ? rack.get(id) : gear[id];
   const cabinet = openCabinet(ui,renderer,modelFor,equip);
   let form = null, melee = null, streak = null, held = null;
@@ -217,7 +220,12 @@ export function createEquipment({
   function settle(shot, result) {
     const { id, kind: weapon, position, elapsed } = shot;
     resolved++;
-    if (result.duel && result.hit) {
+    if (shot.form && result.targets.length > 1) {
+      if (!result.duel) score = result.score ?? score + result.targets.length;
+      note('命中 ' + result.targets.length + ' 个目标', 1.32);
+      impact = .29;
+      ui.showHit(true);
+    } else if (result.duel && result.hit) {
       note(result.name + (result.hp > 0 ? ' · 剩余 ' + result.hp : ' · 已淘汰'), 0.82);
       impact = 0.2;
       ui.showHit(true);
@@ -233,7 +241,7 @@ export function createEquipment({
     } else if (result.protected) {
       note('仅供观赏 · ' + (result.name || '村中动物'));
     } else if (weapon === 'knife') {
-      note('目标不在身边', 0.81);
+      note(shot.form ? '范围内没有命中目标' : '目标不在身边', 0.81);
     } else if (!ammo[weapon] && kind === weapon) {
       note('已用完 · 打开装备补给', 1.55);
     }
@@ -248,16 +256,18 @@ export function createEquipment({
       distance: position ? shot.origin.distanceTo(position) : null,
       travelled: shot.distance,
       point: position?.toArray() || null,
+      ...(shot.form ? { form:shot.form, targets:result.targets } : {}),
     };
     window.dispatchEvent(new CustomEvent('guanshan-impact', { detail: { ...last } }));
     sync();
   }
   // The sight ray determines the convergence point. Only the later swept
-  // projectile can score a ranged hit. A knife remains a contact action.
+  // projectile can score a ranged hit. The mountain knife uses contact.
   function cancelContact() {
     if (melee) resolved++;
     melee = null;
     streak?.clear();
+    areas.clear();
   }
   function contact(id, elapsed, reach) {
     const origin = camera.getWorldPosition(vec3());
@@ -268,16 +278,56 @@ export function createEquipment({
     const result = (duel?.active ? duel.strike(query) : wildlife.strike(query)) || { hit: false };
     settle({kind,id,origin,position:result.point || point,distance:0,elapsed},result);
   }
+  function huntArea(cast, pulse) {
+    const source = cast.origin.clone(), ray = vec3();
+    source.y += .95;
+    const hits = [];
+    function strike(target, id, point) {
+      if (Math.abs(point.y - source.y) > 1.65 ||
+          !pulse.zones.some(zone => formZoneContains(cast, zone, point))) return;
+      ray.subVectors(point, source);
+      const distance = ray.length();
+      if (distance > .01) {
+        ray.divideScalar(distance);
+        if (walker.clearance(source, ray, distance) < distance - .09) return;
+        for (let step = .35; step < distance - .1; step += .35) {
+          const x = source.x + ray.x * step, z = source.z + ray.z * step;
+          if (terrain.ground(x,z) > source.y + ray.y * step) return;
+        }
+      }
+      const result = target.hit({ kind:'knife', id, point, direction:ray });
+      if (result.hit) hits.push(result);
+    }
+    for (const animal of wildlife.animals) {
+      if (animal.huntable && animal.alive && animal.root.visible) strike(wildlife, animal.id, animal.point);
+    }
+    birds?.forEachPrey((id, name, point) => strike(birds, id, point));
+    return hits;
+  }
+  function finishForm(cast, elapsed, strikes = [...cast.hits.values()]) {
+    const first = strikes.at(-1);
+    settle({ kind:'knife', id:cast.id, form:cast.form.id, origin:cast.origin,
+      position:first?.point ?? null, distance:0, elapsed },
+    { ...first, hit:!!first, score:wildlife?.score, targets:strikes.map(hit => hit.id) });
+  }
   function advanceForm(dt) {
     const t = walker.attackPhase;
     if (t >= 0 || melee) {
       held.userData.swing?.(t);
       if (!streak) streak = glint(scene);
       streak.update(dt,held,form,t);
-      if (melee && (t >= form.impact || t < 0)) {
-        const {id} = melee;
-        melee = null;
-        contact(id, (t<0 ? 1 : t)*form.seconds, form.reach);
+      if (melee) {
+        const cast = melee, phase = t < 0 ? 1 : t;
+        const done = advanceFormSkill(cast, phase, pulse => {
+          areas.show(cast, pulse);
+          duelCue.emit({ name:'weapon-impact', form:form.id });
+          const strikes = duel?.active ? duel.strikeForm(cast, pulse) : huntArea(cast, pulse);
+          for (const result of strikes) cast.hits.set(result.id, result);
+        });
+        if (done) {
+          melee = null;
+          finishForm(cast, phase * form.seconds);
+        }
       }
     } else {
       if (held.userData.swing && held.userData.lastPhase >= 0) held.userData.swing(-1);
@@ -290,14 +340,23 @@ export function createEquipment({
     const spec = arsenal[kind];
     if (spec.capacity && !ammo[kind]) return;
     const draw = walker.draw;
-    if (walker.strike() === false) return;
+    const ultimate = form === goldenStaff && duel?.active;
+    if (ultimate) {
+      const cast = { id:fired+1, form, origin:walker.position.clone() };
+      if (!duel.castStaff(result => {
+        if (result) finishForm(cast, result.elapsed, result.hits);
+        else resolved++;
+      })) return;
+    } else if (walker.strike() === false) return;
     const id = ++fired;
     if (spec.capacity && !duel?.infiniteAmmo) ammo[kind]--;
-    cooldown = form?.seconds ?? spec.delay;
-    cursor(true);
-    attackCue.emit({ kind, id, form:form?.id });
-    if (form) {
-      melee = {id};
+    if (!ultimate) cooldown = form?.seconds ?? spec.delay;
+    if (!ultimate) cursor(true);
+    attackCue.emit({ kind, id, form:form?.id, ultimate });
+    if (ultimate) {
+      aim(false);
+    } else if (form) {
+      melee = { ...startFormSkill(form, walker.position, walker.heading), id, hits:new Map() };
       if (autoLower > 0) autoLower = form.seconds+.06;
     } else if (kind === 'knife') {
       contact(id,0);
@@ -655,6 +714,8 @@ export function createEquipment({
     }
     fx.update(dt);
     if (form) advanceForm(dt);
+    areas.update(dt);
+    cursor(form === goldenStaff && duel?.active ? duel.staffCooldown > 0 : cooldown > 0);
     if (aiming && kind === 'sniper') ui.scale?.(walker.scopeFov || camera.fov);
     if (aiming && !walker.aiming) aim(false);
     if (aiming) {
@@ -719,6 +780,12 @@ export function createEquipment({
       attackCue.emit({kind,id,scene:'sky'});
       return true;
     },
+    spendForm(){
+      if (!form || cooldown > 0) return false;
+      cooldown = form.seconds;
+      attackCue.emit({kind, form:form.id, scene:'sky'});
+      return true;
+    },
   };
   return {
     travellingGear,
@@ -760,7 +827,7 @@ export function createEquipment({
     },
     needsSightSample(elapsedMs) {
       // Only the imminent shot reads the previous frame's exact depth.
-      if (melee) return walker.attackPhase + elapsedMs*.001/form.seconds >= form.impact;
+      if (form) return false;
       return (pending || repeating) && cooldown * 1000 <= elapsedMs &&
         (aimFrames > 0 || aimAge + elapsedMs * .001 >= .118);
     },

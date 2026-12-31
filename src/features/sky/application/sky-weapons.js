@@ -2,6 +2,9 @@ import { clamp } from '../../../engine/core/scalars.js';
 import { vec3 } from '../../../engine/spatial/coordinates.js';
 import {duelCue} from '../../../engine/resources/audio-events.js';
 import {formById} from '../../equipment/domain/forms.js';
+import {advanceFormSkill,formZoneContains,startFormSkill} from '../../equipment/domain/form-skills.js';
+import {formSkillEffects} from '../../equipment/rendering/form-skill-effects.js';
+import {glint} from '../../equipment/rendering/armoury/trail.js';
 import {createSwordArts} from '../../skills/rendering/immortal-sword.js';
 import {makeProjectiles} from '../../equipment/rendering/equipment-projectiles.js';
 
@@ -16,19 +19,27 @@ const effect=(name,index)=>duelCue.emit({name,index});
 export function skyWeapons({scene,camera,gear,player,opponent,combat,palace,grip,sword,people,pick}){
   const hero=player.position,foe=opponent.position;
   const delta=V(),forward=V(),sight=V();
-  let arts,fx,aiming=false,fighting=false,aim=0,draw=0,kick=0,swipe=0;
+  const areas=formSkillEffects(scene,(x,z)=>palace.floorAt(x,z));
+  let arts,fx,trail,formCast,formPhase=-1,aiming=false,fighting=false,aim=0,draw=0,kick=0,swipe=0;
   let shots=0,hits=0,impacts=0,delay=0,pending=0,shortNotice='',messageTime=0,engaged=false;
   let triggered=false,active=false;
   const say=(str,time=1.1)=>{shortNotice=str;messageTime=time};
   const ranged=()=>!!gear.specs[gear.kind]?.capacity;
+  const usesGear=()=>ranged()||!!gear.form;
   const available=()=>active&&(!fighting||combat.canUseGear);
   function clear(){
     fx?.reset();arts?.clear();
+    clearForm();
     aiming=fighting=engaged=triggered=false;
     swipe=kick=draw=aim=pending=delay=messageTime=0;
     shortNotice='';
     if(gear.model)gear.model.visible=true;
     sword.visible=false;
+  }
+  function clearForm(){
+    formCast=null;formPhase=-1;
+    if(trail){trail.dispose();trail=null}
+    areas.clear();
   }
   function enter(){clear();gear.attach(grip);shots=hits=impacts=0;active=true}
   function leave(){clear();gear.detach();active=false}
@@ -36,6 +47,7 @@ export function skyWeapons({scene,camera,gear,player,opponent,combat,palace,grip
     const item=formById.has(slot)?slot:gear.slots[slot];
     if(!active||!item)return;
     gear.select(item);
+    clearForm();
     pending=draw=kick=swipe=0;aiming=false;triggered=false;
     say(gear.form?.name||gear.specs[gear.kind]?.name||'已收起装备',.72);
   }
@@ -101,6 +113,7 @@ export function skyWeapons({scene,camera,gear,player,opponent,combat,palace,grip
       else target.copy(foe);
     }
     if(!fighting)player.heading=yaw;
+    clearForm();
     pending=0;swipe=.48;draw=0;aiming=false;
     effect('art',index);say(skillNames[j],.65);
     (arts??=createSwordArts({scene,camera})).cast(index,origin,direction,target,()=>{
@@ -111,6 +124,15 @@ export function skyWeapons({scene,camera,gear,player,opponent,combat,palace,grip
       if(lands)combat.strike([32,48,72][j],true,index===3?'#ffcd76':'#98fff0');
       else say('对手已离开剑阵',.8);
     });
+  }
+  function beginForm(yaw){
+    if(!gear.spendForm())return;
+    const form=gear.form;
+    if(!fighting)player.heading=yaw;
+    formCast=startFormSkill(form,hero,player.heading);
+    formCast.age=0;
+    formPhase=0;
+    say(form.action,.9);
   }
   function action(id,yaw){
     const [op,key]=id.split('-');
@@ -133,12 +155,19 @@ export function skyWeapons({scene,camera,gear,player,opponent,combat,palace,grip
     messageTime=max(0,messageTime-dt);swipe=max(0,swipe-dt);
     kick*=Math.exp(-14*dt);delay=max(0,delay-dt);
     const kind=gear.kind,bow=kind==='bow',gun=ranged();
+    if(formCast&&fighting&&combat.status.phase!=='fight')clearForm();
+    if(formCast){
+      formCast.age+=dt;
+      formPhase=min(1,formCast.age/formCast.form.seconds);
+    }
     if(trigger&&available()&&!swipe){
       if(gun){
         if(!gear.ammo[kind])say('弹药已用完 · T 补给',.65);
         else if(gear.cooldown<.14)pending=.56;
+      }else if(gear.form){
+        if(!triggered&&!formCast)beginForm(yaw);
       }else if(!fight&&kind==='sword')cast(1,yaw);
-      else if(!fight&&kind==='knife'&&!triggered){swipe=gear.form?.seconds||.48;player.heading=yaw}
+      else if(!fight&&kind==='knife'&&!triggered){swipe=.48;player.heading=yaw}
     }
     triggered=!!trigger;
     pending=max(0,pending-dt);
@@ -147,20 +176,16 @@ export function skyWeapons({scene,camera,gear,player,opponent,combat,palace,grip
     if(!fight&&(aimWanted||swipe))player.heading=yaw;
     draw=bow&&aimWanted&&!gear.cooldown?min(1,draw+dt*3.9):0;
     engaged=!!(pending&&available()&&aim>.78&&(!bow||draw>=.98)&&!gear.cooldown);
-    const customSword=swipe>0&&kind!=='knife'||kind==='none'&&fight;
+    const customSword=swipe>0&&(kind!=='knife'||!!gear.form)||kind==='none'&&fight;
     sword.visible=customSword;
     if(gear.model)gear.model.visible=!customSword;
     grip.visible=player.defeat===0&&(customSword||kind!=='none');
     pose.kind=customSword||kind==='sword'?'knife':kind;
     pose.aim=aim;pose.kick=kick;pose.draw=draw;
     pose.locked=fight||aimWanted;
-    if (gear.form && kind==='knife') {
-      // The palace referee resolves the existing three-strike combo at .48.
-      // Retime the contact key so the grip agrees with that shared rule.
-      const t=player.attack, key=gear.form.impact;
+    if (gear.form && !customSword) {
       pose.form=gear.form;
-      pose.phase=fight && t>0 ? (t<=.48 ? t*key/.48 : key+(t-.48)*(1-key)/.52)
-        : swipe>0 ? 1-swipe/gear.form.seconds : -1;
+      pose.phase=formPhase;
       pose.swing=sin(PI*max(0,pose.phase));
       gear.model.userData.swing?.(pose.phase);
     } else if(swipe)pose.swing=sin(PI*swipe/.48);
@@ -172,10 +197,25 @@ export function skyWeapons({scene,camera,gear,player,opponent,combat,palace,grip
   function afterPose(dt){
     if(engaged)projectile();
     arts?.update(dt);fx?.update(dt);
+    areas.update(dt);
+    if(!formCast)return;
+    const {form}=formCast;
+    trail??=glint(scene);
+    trail.update(dt,gear.model,form,formPhase);
+    advanceFormSkill(formCast,formPhase,pulse=>{
+      areas.show(formCast,pulse);
+      duelCue.emit({name:'weapon-impact',form:form.id});
+      if(!fighting||combat.status.phase!=='fight')return;
+      if(pulse.zones.some(zone=>formZoneContains(formCast,zone,foe))){
+        if(combat.strike(pulse.damage*.61,pulse.damage>=56,'#'+form.color.toString(16).padStart(6,'0')))hits++;
+      }else say('对手避开了'+form.action,.8);
+    });
+    if(formPhase>=1){formCast=null;formPhase=-1;trail.clear()}
   }
   return {
     enter,leave,clear,update,afterPose,action,
-    get ranged(){return ranged()},get aiming(){return aiming&&ranged()},
+    get ranged(){return ranged()},get usesGear(){return usesGear()},get aiming(){return aiming&&ranged()},
+    get formHeading(){return formCast?.heading},
     get status(){return {
       kind:gear.kind,form:gear.form?.id||null,aiming,ammo:gear.ammo,shots,hits,impacts,visible:grip.visible,
       cooldown:gear.cooldown,skills:gear.skills.cooldown,casts:gear.skills.count,

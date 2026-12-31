@@ -2,13 +2,14 @@ import { clamp, smoothstep } from '../../../engine/core/scalars.js';
 import { vec3 } from '../../../engine/spatial/coordinates.js';
 import {dragonHud} from '../ui/dragon-hud.js';
 import {hasPointerLock,watchVisibility} from '../../../engine/platform/browser/input.js';
-import { arenaSite, atField, confineStep } from './arena-field.js';
+import { arenaSite, atField, confineStep, flightClearance } from './arena-field.js';
 import { setArenaRider } from '../input/arena-look.js';
 import { createRideProjectiles } from '../../rides/application/rides-projectiles.js';
 
 const { x: X, z: Z } = arenaSite;
 const { sin, cos, max, min, hypot, atan2, exp } = Math;
-const reach = 65, reload = .96, minHeight = 4.35, maxHeight = 18;
+const reach = 65, reload = .96, minHeight = .85, maxHeight = 18;
+const bodyClearance = 1.1;
 const eyeHeight = 3.64, eyeForward = pitch => .88 + 3.88*smoothstep(pitch,.35,1);
 const vector = () => vec3();
 
@@ -145,6 +146,10 @@ export function createArenaDragon({ scene, terrain, camera, walker, canvas, red,
     }
     return true;
   }
+  function coverTop(x,z){
+    const cover=flightClearance(x,z,bodyClearance);
+    return arenaSite.whole ? max(cover,terrain.roofAt(x,z)?.y??-Infinity) : cover;
+  }
   function move(dt){
     const down=(a,b)=>Number(pressed(a)||pressed(b));
     const stick=walker.flightStick(),yaw=walker.viewYaw;
@@ -163,9 +168,18 @@ export function createArenaDragon({ scene, terrain, camera, walker, canvas, red,
       velocity.x+=(dx-velocity.x)*gain;velocity.z+=(dz-velocity.z)*gain;
       velocity.y+=(dy-velocity.y)*rise;
       confineStep(p,velocity,h,1.4);
-      p.x+=velocity.x*h;p.z+=velocity.z*h;
+      const x=p.x+velocity.x*h,z=p.z+velocity.z*h;
+      const floor=terrain.ground(x,z);
       const next=height+velocity.y*h;
-      height=clamp(next,minHeight,maxHeight);
+      if(floor+max(height,next)>=coverTop(x,z)+minHeight){
+        p.x=x;p.z=z;
+      }else{
+        velocity.x=velocity.z=0;
+        overEdge=true;
+      }
+      const ground=terrain.ground(p.x,p.z);
+      const lower=clamp(coverTop(p.x,p.z)+minHeight-ground,minHeight,maxHeight);
+      height=clamp(next,lower,maxHeight);
       if(height!==next){velocity.y=0;overEdge=true}
     }
     overEdge=overEdge||!atField(p.x,p.z,-1.41);

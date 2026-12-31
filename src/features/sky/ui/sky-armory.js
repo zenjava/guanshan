@@ -1,4 +1,4 @@
-import {forms, formById} from '../../equipment/domain/forms.js';
+import {forms, formById, goldenStaff} from '../../equipment/domain/forms.js';
 import { arsenal,gearIcon } from '../../equipment/ui/equipment-hud.js';
 
 const titles=['横斩','七剑','天剑'],letters=['Q','E','X'];
@@ -102,7 +102,7 @@ export function createSkyArmory(el,press){
     set(sight.firstElementChild,s.aiming?'收镜':s.kind==='sniper'?'开镜':'瞄准');
     if(sight.getAttribute('aria-pressed')!==String(s.aiming))sight.setAttribute('aria-pressed',String(s.aiming));
     if(spec)set(shot.firstElementChild,spec.action);
-    set(shot.lastElementChild,s.cooldown>0?s.cooldown.toFixed(1)+'s':'按住');
+    set(shot.lastElementChild,s.cooldown>0?s.cooldown.toFixed(1)+'s':s.form?'点击':'按住');
     for(let i=0;i<3;i++){
       const b=saber.children[i],d=s.skills[i];
       set(b.lastElementChild,d>.001?d.toFixed(1)+'s':letters[i]);
@@ -122,8 +122,8 @@ export function createSkyArmory(el,press){
 
 export function armoryList(state){
   const options=Object.entries(arsenal).map(([id,s])=>`<button class="arm-option" type="button" data-act="slot-${s.slot}" aria-pressed="${id===state.kind&&!state.form}"><kbd>${s.slot}</kbd>${gearIcon(id)}<span>${s.name}</span><small>${s.capacity?state.ammo[id]+' / '+s.capacity:id==='sword'?'剑法三式':'近身'}</small></button>`).join('');
-  const catalogue = '<details class="sky-forms"><summary>十八般兵器</summary><div>'+forms.map(f =>
-    '<button type="button" data-act="form-'+f.id+'" aria-pressed="'+(state.form===f.id)+'">'+f.name+'<small>'+f.action+'</small></button>'
-  ).join('')+'</div></details>';
-  return options+catalogue+'<p class="kit-help">数字 1–5 切换装备，T 补给。Q 横斩，E 七剑，X 天剑。擂台上按 J 攻击，K 闪避，L 施法。</p>';
+  const card = f => '<button type="button" data-act="form-'+f.id+'" title="'+f.skill.description+'" aria-pressed="'+(state.form===f.id)+'">'+f.name+'<small>'+f.action+'</small></button>';
+  const catalogue = '<details class="sky-forms"><summary>十八般兵器</summary><div>'+forms.map(card).join('')+'</div></details>';
+  const relic = '<details class="sky-forms"><summary>神兵</summary><div>'+card(goldenStaff)+'</div></details>';
+  return options+catalogue+relic+'<p class="kit-help">数字 1–5 切换装备，T 补给。Q 横斩，E 七剑，X 天剑。擂台上按 J 攻击，K 闪避，L 施法。</p>';
 }

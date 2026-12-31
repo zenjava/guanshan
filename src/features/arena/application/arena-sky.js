@@ -255,7 +255,7 @@ export function createArenaSky({ scene, camera, walker, terrain, mounted, red, a
       launch(skill,first,origin);
       announce(skill.name + ' · ' + first.name,.78);
     }
-    sound('art',{index:soundIndex(skill.id)});
+    sound('art',{index:soundIndex(skill.id),skill:skill.id});
     s.casts++;
     return true;
   }
@@ -285,7 +285,7 @@ export function createArenaSky({ scene, camera, walker, terrain, mounted, red, a
     while (pending.length && pending[0].time <= elapsed) {
       const hit = pending.shift();
       if (hit.roster !== red.people) continue;
-      sound('land',{index:soundIndex(hit.skill.id)});
+      sound('land',{index:soundIndex(hit.skill.id),skill:hit.skill.id});
       hit.impact();
     }
     fx.update(dt,null,shieldPoint(),s.shieldTime);

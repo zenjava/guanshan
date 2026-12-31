@@ -14,9 +14,8 @@ export function dragonHud(reload){
       #arena-dragon button{touch-action:none;border:1px solid #a4ead16b;border-radius:50%;background:var(--dark);padding:0;color:#e8fff4;letter-spacing:.02em;height:50px;font-size:13px;user-select:none;-webkit-user-select:none}
       #arena-dragon button[data-active]{box-shadow:inset 0 0 0 2px #a5fbe3}
       #arena-dragon .weapons{grid-template-columns:50px 50px 82px}
-      #arena-dragon .weapons .burst{grid-column:3}
       #arena-dragon .weapons :is([data-control=KeyZ],[data-control=KeyB]){border-color:#f8d28e;color:#ffe7b5}
-      #arena-dragon .burst{grid-area:1 / 2 / 3 / 3;height:82px;align-self:end;display:grid;align-content:center;justify-items:center;gap:3px;border:1px solid #fde2a3;color:#fff1c7;font-size:15px;font-weight:600;background:radial-gradient(at 42% 10%,#216960,#103e38 65%,#092623);box-shadow:inset 0 0 0 3px #0d2a27,0 3px 18px #0b2d37aa}
+      #arena-dragon .burst{grid-area:1 / 3 / 3 / 4;height:82px;align-self:end;display:grid;align-content:center;justify-items:center;gap:3px;border:1px solid #fde2a3;color:#fff1c7;font-size:15px;font-weight:600;background:radial-gradient(at 42% 10%,#216960,#103e38 65%,#092623);box-shadow:inset 0 0 0 3px #0d2a27,0 3px 18px #0b2d37aa}
       #arena-dragon .burst small{font-size:11px;font-weight:400;color:#c4ffea}
       #arena-dragon .burst[data-loading]{background:conic-gradient(#0f4a42 var(--charge),#0b211ee6 0)}
       #arena-dragon .reticle{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:32px;height:32px;border:1px solid #dbfff380;box-shadow:0 0 3px #051b18b3;border-radius:50%}

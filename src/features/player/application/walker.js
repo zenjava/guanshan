@@ -478,7 +478,8 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt 
     }
     range = clamp(range * factor, 1.68, 7.25);
   }
-  function jump() {
+  let jumpImpulse = 3.48;
+  function jump(power = 3.48) {
     if (!active || flying || airborne || jumpCooldown > 0) return false;
     if (portrait) togglePortrait(false);
     stance = 'stand';
@@ -496,7 +497,9 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt 
       velocity.x = x * push;
       velocity.z = z * push;
     }
-    velocity.y = pose.low > 0 ? 0 : 3.48;
+    jumpImpulse = power;
+    if (power !== 3.48) velocity.x = velocity.z = 0;
+    velocity.y = pose.low > 0 ? 0 : jumpImpulse;
     airborne = true;
     airtime = 0;
     return true;
@@ -508,7 +511,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt 
       visitor.animate(dt, position, heading, 0, wind, false, false, 0, 0, pose);
       return;
     }
-    if (airtime === 0) velocity.y = 3.48;
+    if (airtime === 0) velocity.y = jumpImpulse;
     const len = dir.length();
     airtime += dt;
     if (len > 0.03) {
@@ -959,7 +962,8 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt 
     get onRoof() {
       return !!world?.onRoof && !flying && !airborne;
     },
-    jump,
+    jump: () => jump(),
+    vault: () => jump(12.8),
     get airborne() {
       return airborne;
     },

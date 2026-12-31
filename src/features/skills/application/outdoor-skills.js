@@ -10,7 +10,7 @@ const valid = p => p?.isVector3 && Number.isFinite(p.x + p.y + p.z);
 function sound(skill, name) {
   const index = skill.id === 'lei' || skill.id === 'ziya' || skill.id === 'rulai' ? 3 :
     skill.id === 'nezha' || skill.id === 'xianglong' ? 2 : 1;
-  duelCue.emit({ name, index });
+  duelCue.emit({ name, index, skill:skill.id });
 }
 
 // Animals have one authoritative alive/down transition, not a second copy of

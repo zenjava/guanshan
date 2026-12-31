@@ -748,7 +748,7 @@ checkWalk();
     if (process.argv.includes('ui')) {
       for (let i = 0; i < 3; i++) {
         await el('.pin').nth(i).click();
-        assert(await el('dialog').isVisible());
+        assert(await el('dialog:has(#visit)').isVisible());
         await click('#visit');
         await shot('detail-' + i);
         await mode(0);

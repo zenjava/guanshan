@@ -275,7 +275,7 @@ export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear,p
     pose.low=combat.status.dodging?.76:0;
     pose.forward=fight?input.forward:1;
     pose.side=fight?-input.side:0;
-    if(interactive())weapons.update(dt,time,phase==='fight',input.trigger||phase==='fight'&&input.attack&&weapons.ranged,yaw,pitch,pose);
+    if(interactive())weapons.update(dt,time,phase==='fight',input.trigger||phase==='fight'&&input.attack&&weapons.usesGear,yaw,pitch,pose);
     else if(phase!=='walk'&&phase!=='fight')grip.visible=false;
     if(player.defeat>0){
       hero.struck(player.position,player.heading,player.defeat,player.defeat,0);
@@ -283,7 +283,7 @@ export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear,p
       flightPose.copy(player.position);
       if(fight)flightPose.y=.018;
       const twist=player.attack?.54*sin((player.attack-.43)*PI*2)*swing:0;
-      hero.animate(dt,flightPose,player.heading+twist,player.speed,wind,needsReset,player.speed>4.5,
+      hero.animate(dt,flightPose,(weapons.formHeading ?? player.heading)+twist,player.speed,wind,needsReset,player.speed>4.5,
         -.12*swing+.17*player.hit,0,pose);
       hero.group.rotation.x+=.18*player.hit;
       if(interactive())weapons.afterPose(dt);
@@ -394,7 +394,7 @@ export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear,p
   }
   function battleHud(){
     hud.battle(combat.status,weapons.ranged?gear.specs[gear.kind].action:gear.form?.action||'攻击',
-      weapons.ranged?gear.cooldown:combat.status.attackCd);
+      weapons.usesGear?gear.cooldown:combat.status.attackCd);
   }
   function clearSkillInput(){
     input.side=input.forward=0;
@@ -408,7 +408,7 @@ export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear,p
     const z=cos(yaw)*input.forward+sin(yaw)*input.side;
     if(phase==='walk'&&!overlay)move(dt,x,z);
     if(phase==='fight'&&!overlay){
-      combat.update(dt,{x,z,ranged:weapons.ranged,attack:input.attack||input.trigger,cast:input.cast,dodge:input.dodge});
+      combat.update(dt,{x,z,gearAttack:weapons.usesGear,attack:input.attack||input.trigger,cast:input.cast,dodge:input.dodge});
       if(phase==='fight')battleHud();
     }
     if(overlay&&(phase==='fight'||phase==='walk'))return;

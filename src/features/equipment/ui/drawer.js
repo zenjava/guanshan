@@ -1,4 +1,4 @@
-import { forms, formById } from '../domain/forms.js';
+import { forms, goldenStaff } from '../domain/forms.js';
 import { inspectionStand } from '../rendering/armoury/stand.js';
 
 const css = `
@@ -78,7 +78,7 @@ const sidearms=[
   {id:'rifle',name:'步枪',action:'开火'},
   {id:'sniper',name:'狙击枪',action:'开镜'},
 ];
-const entries = [...forms,...sidearms];
+const groups = [forms, [goldenStaff], sidearms];
 const chevron='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12m-6-6 6 6-6 6"/></svg>';
 
 export function openCabinet(ui,renderer,modelFor,equip){
@@ -102,27 +102,27 @@ export function openCabinet(ui,renderer,modelFor,equip){
         </div>
       </div>
       <div id="arsenal-rail">
-        <div id="arsenal-tabs"><button>十八般兵器 <small>18</small></button><button>随身兵器 <small>04</small></button></div>
+        <div id="arsenal-tabs"><button>十八般兵器 <small>18</small></button><button>神兵</button><button>随身兵器 <small>04</small></button></div>
         <div id="arsenal-list"></div>
       </div>
     </div>`);
   const view=query('#arsenal-view'),back=query('#arsenal-back'),list=query('#arsenal-list');
   const tabs=[...query('#arsenal-tabs').children];
   const optical=query('#arsenal-optics').querySelectorAll('button');
-  let stand, selected=0, held, tab=-1;
-  function pick(index){
-    selected=index;
-    const info=entries[index], model=modelFor(info.id), which=index<forms.length?0:1;
+  let stand, selected, held, tab=-1;
+  function pick(info, which){
+    selected=info;
+    const model=modelFor(info.id);
     if (tab!==which) {
       tab=which;
       tabs.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===tab)));
       list.replaceChildren();
-      for(const item of (tab ? sidearms : forms)){
+      for(const item of groups[tab]){
         const b=document.createElement('button');
         b.dataset.form=item.id;
         b.dataset.held=String(held===item.id);
         b.innerHTML=item.name+'<small>'+item.action+'</small>';
-        b.onclick=()=>pick(entries.indexOf(item));
+        b.onclick=()=>pick(item,tab);
         list.append(b);
       }
     }
@@ -130,8 +130,8 @@ export function openCabinet(ui,renderer,modelFor,equip){
     query('.case-title b').textContent=info.name;
     query('.case-title em').textContent=model.name.split(' · ')[1]||'';
     query('#arsenal-info strong').textContent=info.action;
-    query('#arsenal-info small').textContent=tab?'随身兵器 · 数字 '+(index-forms.length+1)+' 快捷切换':
-      (info.grip?'双手':'单手')+' · 左键出招 · '+info.seconds.toFixed(2)+' 秒';
+    query('#arsenal-info small').textContent=info.skill ? info.skill.description :
+      '随身兵器 · 数字 '+(sidearms.indexOf(info)+1)+' 快捷切换';
     const use=query('#arsenal-use');
     use.firstChild.data=held===info.id?'已装备':'装备';
     use.setAttribute('aria-label','装备'+info.name);
@@ -143,7 +143,9 @@ export function openCabinet(ui,renderer,modelFor,equip){
     pouch.classList.add('is-cabinet');
     view.hidden=back.hidden=false;
     title.textContent='观山兵器谱';
-    pick(formById.has(id)?forms.indexOf(formById.get(id)):0);
+    const which=groups.findIndex(group=>group.some(item=>item.id===id));
+    const index=which<0?0:which;
+    pick(groups[index].find(item=>item.id===id)||forms[0],index);
     pouch.scrollTop=0;
     back.focus({preventScroll:true});
   }
@@ -156,11 +158,10 @@ export function openCabinet(ui,renderer,modelFor,equip){
     entry.focus({preventScroll:true});
   }
   back.onclick=close;
-  tabs[0].onclick=()=>pick(0);
-  tabs[1].onclick=()=>pick(forms.length);
+  tabs.forEach((tab,index)=>{tab.onclick=()=>pick(groups[index][0],index)});
   optical[0].onclick=()=>stand.magnify(1/1.55);
   optical[1].onclick=()=>stand.magnify(1.55);
   optical[2].onclick=()=>stand.reset();
-  query('#arsenal-use').onclick=()=>equip(entries[selected].id);
+  query('#arsenal-use').onclick=()=>equip(selected.id);
   return {open,close,get active(){return !view.hidden},dispose:close};
 }

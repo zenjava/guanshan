@@ -13,6 +13,7 @@ import {falls,inlet,waterway,spring,springStart,springLip} from '../../world/wat
 import {upperJoin,lowerJoin} from '../../world/water/domain/creek-course.js';
 import {createCourtSound} from '../../features/basketball/audio/basketball-sound.js';
 import {fireworkSound} from '../../features/fireworks/audio/firework-sound.js';
+import {playSkillSound} from './skill-sound.js';
 const clamp=(v,l=0,h=1)=>Math.max(l,Math.min(h,v));
 const {sqrt,hypot,exp}=Math;
 const smooth=(a,b,v)=>{const k=clamp((v-a)/(b-a));return k*k*(3-2*k)};
@@ -45,24 +46,39 @@ export function soundWorld({camera,walker,flight,terrain,creek}){
    const n=play(kind,action,gain,kind==='bow'?.03:-.04,rate*(.975+Math.random()*.047));
    if(n){lastAction=kind;actionCount++}
  }
+ function skillSound(detail){
+   if(!session.audible)return;
+   function playNow(){
+     if(!session.audible||ctx.state!=='running')return;
+     playSkillSound(mixer,detail);
+     if(!detail.impact){
+       lastAction=detail.form||detail.skill||'art-'+(detail.index??1);
+       actionCount++;
+     }
+   }
+   if(ctx?.state==='running'){playNow();return}
+   unlock();
+   if(!mixer)return;
+   const queued=performance.now();
+   ctx.resume().then(()=>{if(performance.now()-queued<420)playNow()}).catch(()=>{});
+ }
  attackCue.listen(detail=>{
     const k=detail?.kind;if(!effects[k]||session.muted)return;
+    if(detail.form){skillSound(detail);return}
     if(!ready){unlock();const now=performance.now();loading?.then(()=>{if(performance.now()-now<360)soundAction(k)});return}
     soundAction(k);
  });
  duelCue.listen(detail=>{
+    if(detail.name==='art'||detail.name==='weapon-impact'||detail.name==='land'){
+      skillSound({...detail,impact:detail.name!=='art'});
+      return;
+    }
     if(!ready||session.muted)return;
-    const {name,x,z,index}=detail;
+    const {name,x,z}=detail;
     const pan=Number.isFinite(x)?panTo(x,z):0;
     if(name==='red'){
       const d=hypot(x-camera.position.x,z-camera.position.z);
       play('rifle',action,clamp(.24/(.84+.037*d),.058,.27),pan,.88+Math.random()*.12,6800,0,1.1);
-    }else if(name==='art'){
-      play('wind',action,1.18,0,index===3?1.66:2.44,9110,1.95,index===3?2:.77);
-      play('knife',action,.35,-.06,index===2?1.24:.89);
-      if(index===2)for(let i=0;i<3;i++)play('knife',action,.18,i*.55-.55,1.46+i*.12,7200,0,.45,.08+i*.086);
-    }else if(name==='land'&&index===3){
-      play('thunder',action,.54,0,1.42,4580,.098,1.98);
     }else if(name==='tag'||name==='hit'){
       play('boots',action,name==='hit'?1.26:.87,pan,1.15,2900,1.03,.32);
     }

@@ -1,3 +1,5 @@
+import { formSkills } from './form-skills.js';
+
 // Original village routines. Angles are authored in degrees in the visitor's
 // frame (+Z ahead, +Y up). Grip positions are in cm relative to the shoulder
 // line. Two-handed forms key the midpoint and the support-hand separation.
@@ -13,7 +15,7 @@ function form(id, name, action, seconds, impact, reach, tip, grip, color, keys) 
     const u = (value - a[column]) / (b[0] - a[0]), v = (c[column] - value) / (c[0] - b[0]);
     return u * v > 0 ? 2 * u * v / (u + v) : 0;
   }));
-  return {id, name, action, seconds, impact, reach, tip, grip, color, frames, tangents};
+  return {id, name, action, seconds, impact, reach, tip, grip, color, frames, tangents, skill: formSkills[id]};
 }
 
 export const forms = [
@@ -93,7 +95,12 @@ export const forms = [
   ]),
 ];
 
-export const formById = new Map(forms.map(x => [x.id, x]));
+export const goldenStaff = form('jingubang', '如意金箍棒', '擎天镇山', .94, .61, 2.2, 1.35, .42, 0xffba49, [
+  [28,-33,0,-7,-25,34,8], [.23,21,-97,-19,-8,17,30,-17],
+  [.42,5,-121,-17,-5,23,37,-8], [.61,0,40,10,-4,-23,56,13],
+  [.78,-11,53,25,-13,-32,45,11],
+]);
+export const formById = new Map([...forms, goldenStaff].map(x => [x.id, x]));
 const rad = Math.PI / 180;
 export function sampleForm(form, phase, out) {
   const {frames, tangents} = form;

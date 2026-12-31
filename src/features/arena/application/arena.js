@@ -3,7 +3,7 @@ import { vec3 } from '../../../engine/spatial/coordinates.js';
 import {duelCue} from '../../../engine/resources/audio-events.js';
 import {bindKeyboard,focusCanvas,isHidden} from '../../../engine/platform/browser/input.js';
 import {arenaSurface} from '../ui/arena-surface.js';
-import { atField, arenaSite, fieldSelector, inCover } from './arena-field.js';
+import { atField, arenaSite, fieldExtent, fieldSelector, inCover } from './arena-field.js';
 import { isBrook } from '../../../world/terrain/application/valley.js';
 import { matchOptions, matchHash, MATCH_RULES, CLASSIC } from '../domain/arena-layouts.js';
 import { createMatchLobby } from '../ui/arena-lobby.js';
@@ -14,9 +14,12 @@ import { createSwordArts } from '../../skills/rendering/immortal-sword.js';
 import { duelUi } from '../ui/arena-ui.js';
 import { createArenaDragon } from './arena-dragon.js';
 import { createMapPeople } from '../../people/application/village-people.js';
+import { formZoneContains } from '../../equipment/domain/form-skills.js';
+import { arenaStaffEffect } from '../rendering/arena-staff.js';
 const V = vec3;
 const { sin, cos, hypot, min, max, atan2 } = Math;
 const delay = [1.05, 3.1, 6.4];
+const staffDelay = 14;
 const sound = (name, info) =>
   duelCue.emit({ name, ...info });
 export function createArena({ scene, terrain, camera, walker, enterWalk, rememberView, flight, notice, canvas, pauseWorld,borrowMount }) {
@@ -61,7 +64,9 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     sky = null,
     ack = 0,
     wave = 1,
-    intermission = 0;
+    intermission = 0,
+    staff = null,
+    staffCooldown = 0;
   const cooldown = [0, 0, 0],
     count = [0, 0, 0];
   const surrounding = arenaGarden({ scene, terrain });
@@ -79,8 +84,10 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     camera,
     onHit(a, loss) {
       if (!active || mode) return;
-      announce(a.name + (a.hp ? '  −' + loss : ' · 已淘汰'), 0.69);
-      sound('tag', { x: a.p.x, z: a.p.z });
+      if (staff?.landedFor !== 0) {
+        announce(a.name + (a.hp ? '  −' + loss : ' · 已淘汰'), 0.69);
+        sound('tag', { x: a.p.x, z: a.p.z });
+      }
       if (red.remaining === 0) {
         intermission = 4;
         sound('finish', { win: true });
@@ -187,6 +194,8 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     mounted?.detach();
     mounted = null;
     arts?.clear();
+    clearStaff();
+    staffCooldown = 0;
     clearSky();
     red.clear();
     walker.setCombat(false);
@@ -310,6 +319,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     if (mode) return;
     mode = 'loss';
     mounted?.clear();
+    clearStaff();
     clearSky();
     ack = 1;
     gear.releaseMouse();
@@ -471,6 +481,72 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     const q = trace({ ...query, distance: min(query.distance + 0.08, 9), previous: 1, progress: 1 });
     return q ? { ...hit({ ...query, id: q.id }), point: q.point } : { hit: false };
   }
+  function strikeForm(cast, pulse) {
+    if (!active || mode || intermission || mounted) return [];
+    const start = cast.origin.clone(), ray = V(), chest = V(), hits = [];
+    start.y += 1.15;
+    for (const a of red.people) {
+      if (!a.hp || Math.abs(a.p.y - cast.origin.y) > 1.55 ||
+          !pulse.zones.some(zone => formZoneContains(cast, zone, a.p))) continue;
+      chest.copy(a.p);
+      chest.y += 1.15 - .36 * a.low;
+      ray.subVectors(chest, start);
+      const distance = ray.length();
+      if (distance > .01 && red.clearance(start, ray.multiplyScalar(1/distance), distance) < distance - .055) continue;
+      hits.push({ ...red.hurt(a, pulse.damage), point:chest.clone() });
+    }
+    return hits;
+  }
+  function castStaff(finish) {
+    if (!active || mode || mounted || intermission || staff) return false;
+    if (staffCooldown > 0) {
+      announce('擎天镇山 · 冷却 ' + Math.ceil(staffCooldown) + ' 秒', .9);
+      return false;
+    }
+    if (!walker.vault()) return false;
+    const { x, z, radius, heading } = fieldExtent(), first = walker.firstPerson;
+    const centre = V(x, terrain.ground(x,z), z);
+    const model = gear.travellingGear.model;
+    const effect = arenaStaffEffect(scene, model, centre, radius, heading, (u,v)=>terrain.ground(u,v));
+    model.visible = false;
+    walker.setCombatView(false);
+    walker.strike();
+    staffCooldown = staffDelay;
+    staff = { effect, model, finish, first, age:0, landedFor:null, hits:0 };
+    announce('擎天镇山 · 腾空蓄力', 2.85);
+    return true;
+  }
+  function clearStaff() {
+    if (!staff) return;
+    const { effect, model, first, finish } = staff;
+    staff = null;
+    effect.dispose();
+    model.visible = true;
+    walker.setCombatView(first);
+    finish?.(null);
+  }
+  function updateStaff(dt) {
+    staffCooldown = max(0, staffCooldown - dt);
+    if (!staff) return;
+    staff.age += dt;
+    if (staff.landedFor !== null) staff.landedFor += dt;
+    else if (staff.age > .08 && !walker.airborne) {
+      staff.landedFor = 0;
+      sound('weapon-impact', { form:'jingubang', ultimate:true });
+      const hits = [];
+      for (const a of red.people) {
+        if (a.hp) hits.push({ ...red.hurt(a, 160), point:a.p.clone() });
+      }
+      staff.hits = hits.length;
+      const { finish, age } = staff;
+      staff.finish = null;
+      announce('擎天镇山 · 震击全场 · 命中 ' + hits.length, 1.5);
+      finish({ elapsed:age, hits });
+    }
+    if (!staff) return;
+    staff.effect.update(staff.age, walker.position, staff.landedFor);
+    if (staff.landedFor !== null && staff.landedFor >= .67) clearStaff();
+  }
   function update(dt, t, suspend) {
     surrounding(t, camera,arenaSite.custom);
     const p = walker.position;
@@ -484,6 +560,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     if (arts && delta > 0) arts.update(delta);
     if (sky && !mode && delta > 0) sky.update(delta);
     if (active && !paused) {
+      if (!mode) updateStaff(dt);
       flash = max(0, flash - dt * 2.3);
       // Do not let the opposing team start firing while a direct desktop
       // visit is still waiting for its first eligible browser gesture.
@@ -586,6 +663,9 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     trace,
     hit,
     strike,
+    strikeForm,
+    castStaff,
+    get staffCooldown(){return staffCooldown},
     update,
     announce,
     keepRoute,
@@ -626,6 +706,8 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
         shots: red.shots.length,
         art: [...count],
         swordCue: arts?.current ?? null,
+        staff: { cooldown:staffCooldown, phase:staff ? staff.landedFor === null ? 'airborne' : 'impact' : 'ready',
+          ...(staff && { radius:staff.effect.radius, length:staff.effect.length, hits:staff.hits }) },
         ...(sky?.status ? { sky: { ...sky.status } } : {}),
         cooldown: [...cooldown],
         targets: red.people.map((a) => ({
