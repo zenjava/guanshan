@@ -1,4 +1,4 @@
-import { forms, goldenStaff } from '../domain/forms.js';
+import { divineWeapons, forms, goldenStaff } from '../domain/forms.js';
 import { inspectionStand } from '../rendering/armoury/stand.js';
 
 const css = `
@@ -78,7 +78,7 @@ const sidearms=[
   {id:'rifle',name:'步枪',action:'开火'},
   {id:'sniper',name:'狙击枪',action:'开镜'},
 ];
-const groups = [forms, [goldenStaff], sidearms];
+const groups = [forms, divineWeapons, sidearms];
 const chevron='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12m-6-6 6 6-6 6"/></svg>';
 
 export function openCabinet(ui,renderer,modelFor,equip){

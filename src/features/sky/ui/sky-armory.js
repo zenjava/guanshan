@@ -1,4 +1,4 @@
-import {forms, formById, goldenStaff} from '../../equipment/domain/forms.js';
+import {divineWeapons, forms, formById, goldenStaff} from '../../equipment/domain/forms.js';
 import { arsenal,gearIcon } from '../../equipment/ui/equipment-hud.js';
 
 const titles=['横斩','七剑','天剑'],letters=['Q','E','X'];
@@ -125,6 +125,6 @@ export function armoryList(state){
   const options=Object.entries(arsenal).map(([id,s])=>`<button class="arm-option" type="button" data-act="slot-${s.slot}" aria-pressed="${id===state.kind&&!state.form}"><kbd>${s.slot}</kbd>${gearIcon(id)}<span>${s.name}</span><small>${s.capacity?state.ammo[id]+' / '+s.capacity:id==='sword'?'剑法三式':'近身'}</small></button>`).join('');
   const card = f => '<button type="button" data-act="form-'+f.id+'" title="'+f.skill.description+'" aria-pressed="'+(state.form===f.id)+'">'+f.name+'<small>'+(f===goldenStaff?'五段普攻 · 蓄力':f.action)+'</small></button>';
   const catalogue = '<details class="sky-forms"><summary>十八般兵器</summary><div>'+forms.map(card).join('')+'</div></details>';
-  const relic = '<details class="sky-forms"><summary>神兵</summary><div>'+card(goldenStaff)+'</div></details>';
+  const relic = '<details class="sky-forms"><summary>神兵</summary><div>'+divineWeapons.map(card).join('')+'</div></details>';
   return options+catalogue+relic+'<p class="kit-help">数字 1–5 切换装备，T 补给。Q 横斩，E 七剑，X 天剑。擂台上按 J 攻击，K 闪避，L 施法。</p>';
 }

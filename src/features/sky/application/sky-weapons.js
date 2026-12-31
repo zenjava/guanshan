@@ -216,7 +216,7 @@ export function skyWeapons({scene,camera,gear,player,opponent,combat,palace,grip
     trail??=glint(scene);
     trail.update(dt,gear.model,form,formPhase);
     advanceFormSkill(formCast,formPhase,pulse=>{
-      areas.show(formCast,pulse);
+      areas.show(formCast,pulse,gear.model);
       duelCue.emit({name:'weapon-impact',form:form.id,formSound:form.skill.sound});
       if(!fighting||combat.status.phase!=='fight')return;
       if(pulse.zones.some(zone=>formZoneContains(formCast,zone,foe))){

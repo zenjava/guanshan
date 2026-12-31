@@ -136,7 +136,14 @@ export const staffUltimateMotion = staffMove(goldenStaff.action, 3.42, .76, gold
   [.76,18,21,14,0,-31,56,16], [.91,15,40,18,-7,-35,38,12],
 ]);
 
-export const formById = new Map([...forms, goldenStaff].map(x => [x.id, x]));
+const thunderHammer = form('mjolnir', '雷神之锤', '雷霆重击', .88, .56, 1.86, .79, 0, 0x78caff, [
+  [-25,-39,18,-28,-32,28,3], [.22,-34,-94,12,-26,8,25,-14],
+  [.37,-17,-119,-16,-24,23,30,-9], [.56,0,31,-6,-10,-17,54,18],
+  [.72,11,58,8,-5,-39,34,24], [.84,-8,28,17,-18,-34,27,10],
+]);
+
+export const divineWeapons = [goldenStaff, thunderHammer];
+export const formById = new Map([...forms, ...divineWeapons].map(x => [x.id, x]));
 const rad = Math.PI / 180;
 export function sampleForm(form, phase, out) {
   const {frames, tangents} = form;

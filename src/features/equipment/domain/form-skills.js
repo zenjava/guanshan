@@ -41,6 +41,7 @@ export const formSkills = {
   guai: skill('先拂身后，再回身扫前', [1.41, 560], pulse(-.16, 27, fan(2.75, 156, 180)), pulse(0, 39, fan(3.25, 124))),
   liuxing: skill('甩出流星锤，沿线追击并在远处炸开', [.83, 375], pulse(0, 39, line(5.5, .86)), pulse(.19, 58, circle(6.3, 2.45))),
   jingubang: skill('点按普攻接续五段棍法，长按松手打出蓄力重击。真人 CS 可按 N 震击全场。', [.58, 146], pulse(0, 80, circle(3.2, 3.3)), pulse(.23, 46, circle(3.2, 5.9, 0, 3.3))),
+  mjolnir: skill('挥锤引下闪电，击中前方圆形范围内的目标', [.69, 232], pulse(0, 72, circle(2.65, 2.4))),
 };
 
 export function startFormSkill(form, origin, heading) {

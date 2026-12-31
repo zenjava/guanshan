@@ -327,7 +327,7 @@ export function createEquipment({
       if (melee) {
         const cast = melee, phase = t < 0 ? 1 : t;
         const done = advanceFormSkill(cast, phase, pulse => {
-          areas.show(cast, pulse);
+          areas.show(cast, pulse, held);
           duelCue.emit({ name:'weapon-impact', form:move.id, formSound:move.skill.sound });
           const strikes = duel?.active ? duel.strikeForm(cast, pulse) : huntArea(cast, pulse);
           for (const result of strikes) cast.hits.set(result.id, result);
