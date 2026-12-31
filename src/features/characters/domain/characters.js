@@ -1,6 +1,7 @@
 import { gameSpecies } from '../../hunting/domain/wildlife-range.js';
 
-export const thunderstorm = { name: '雷暴天气', seconds: 30, damage: 72 };
+export const heroCooldowns = { wukong: 24, thor: 16, zoro: 12 };
+export const thunderstorm = { name: '雷暴天气', seconds: 30, damage: 72, bolts: 10, reach: 55, lightRadius: 10 };
 
 export const characters = {
   default: { name: '默认访客', ability: '', weapon: 'rifle' },

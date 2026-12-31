@@ -23,14 +23,14 @@ function waveGeometry(width, thickness) {
   return geometry;
 }
 
-function craterMesh(center, floor) {
+function craterMesh(center, floor, carveGround) {
   const positions = [], colors = [], index = [];
   const color = new Color(), slices = 80, rings = 12;
   for (let ring = 0; ring <= rings; ring++) {
     const r = craterRadius * ring / rings;
     for (let i = 0; i < slices; i++) {
       const a = i * tau / slices, x = r * Math.cos(a), z = r * Math.sin(a);
-      const y = floor(center.x + x, center.z + z) - craterDepthAt(r);
+      const y = floor(center.x + x, center.z + z) - (carveGround ? craterDepthAt(r) : 0);
       positions.push(x, y - center.y + .018, z);
       const seam = Math.sin(6 * a + 2.3 * r) * Math.sin(11 * a - 1.14 * r);
       color.setHex(seam > .75 ? 0x865034 : r > 4.4 ? 0x4c362a : 0x271d19)
@@ -53,11 +53,12 @@ function craterMesh(center, floor) {
   return mesh;
 }
 
-export function erlangEffects(scene, terrain) {
+export function erlangEffects(scene, terrain, craters = arenaCraters, carveGround = true) {
   const group = new Group();
   group.name = '法天象地';
   scene.add(group);
-  const { light, vapor } = projectileLayers(group);
+  const projectiles = projectileLayers(group);
+  const { light, vapor } = projectiles;
   const blue = waveGeometry(1.55, .28), white = waveGeometry(1.33, .083);
   const glow = new MeshBasicMaterial({color:0x37bfff, opacity:.72, transparent:true,
     blending:AdditiveBlending, depthWrite:false, side:DoubleSide, toneMapped:false});
@@ -108,12 +109,12 @@ export function erlangEffects(scene, terrain) {
   }
 
   function syncCuts() {
-    count.value = arenaCraters.length;
-    arenaCraters.forEach(({ center }, i) => centers.value[i].set(center.x, center.y, center.z, 0));
+    count.value = craters.length;
+    craters.forEach(({ center }, i) => centers.value[i].set(center.x, center.y, center.z, 0));
   }
   function crater(center) {
-    cutGround();
-    const mesh = craterMesh(center, floor);
+    if (carveGround) cutGround();
+    const mesh = craterMesh(center, floor, carveGround);
     patchMaterial(mesh.material, `
       float here = distance(erlangWorld.xz, erlangOrigin.xz);
       for (int i = 0; i < ${craterLimit}; i++) {
@@ -169,5 +170,10 @@ export function erlangEffects(scene, terrain) {
     mesh.geometry.dispose();
     mesh.material.dispose();
   }
-  return { syncCuts, crater, removeCrater, wave, fly, burn, flush };
+  function dispose() {
+    group.removeFromParent();
+    projectiles.dispose();
+    for (const resource of [blue,white,glow,core]) resource.dispose();
+  }
+  return { syncCuts, crater, removeCrater, wave, fly, burn, flush, dispose };
 }

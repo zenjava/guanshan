@@ -11,16 +11,28 @@ const refreshInterval = 0.75;
 const keepWithin = 125;
 const scenePeople = new WeakMap();
 
-export function nearestMaskedTarget(scene, from) {
-  let nearest, distance = Infinity;
+export function nearestMaskedTarget(scene, from, excluded, range = Infinity) {
+  let nearest, distance = range ** 2;
   for (const system of scenePeople.get(scene) ?? []) {
-    const candidate = system(from);
+    const candidate = system.lightningTarget(from, excluded);
     if (candidate && candidate.distance < distance) {
       nearest = candidate;
       distance = candidate.distance;
     }
   }
   return nearest;
+}
+
+export function forEachSceneEnemy(scene, visit) {
+  for (const system of scenePeople.get(scene) ?? []) {
+    system.forEachMasked(person => visit({
+      id:person.id, p:person.position,
+      get hp() { return person.downAt === null ? 1 : 0; },
+      exposed:from => system.exposed(from,person.point),
+      hurt:from => system.hit({kind:'skill',id:person.id,point:person.point,
+        direction:vec3().subVectors(person.point,from)}),
+    }));
+  }
 }
 
 export function createMapPeople({ scene, camera, landingAt, clear, damageClear = clear, preferred, playerPosition, id = 'village', perKind = 4 }) {
@@ -151,25 +163,26 @@ export function createMapPeople({ scene, camera, landingAt, clear, damageClear =
     }
   }
 
-  function lightningTarget(from) {
+  function lightningTarget(from, excluded) {
     let nearest, distance = Infinity;
     forEachMasked(person => {
+      if (excluded?.has(person)) return;
       const d = person.point.distanceToSquared(from);
       if (d < distance) { nearest = person; distance = d; }
     });
     if (!nearest) return null;
     const { id, point } = nearest;
     return {
-      distance,
+      id: nearest, distance,
       strike: () => hit({ kind:'lightning', id, point, direction:directionOfHit.subVectors(point,from) })?.point,
     };
   }
 
   const systems = scenePeople.get(scene) ?? new Set();
   scenePeople.set(scene, systems);
-  systems.add(lightningTarget);
-
   const exposed = (from, point) => !damageClear || damageClear(from,point,ray);
+  const system = {lightningTarget, forEachMasked, exposed, hit};
+  systems.add(system);
 
   function blast(kind, from, radius) {
     let count = 0;
@@ -206,7 +219,7 @@ export function createMapPeople({ scene, camera, landingAt, clear, damageClear =
   return {
     update, trace, hit, forEachMasked, exposed, blast, blade, strikeForm,
     arrive() { pendingArrival = true; },
-    dispose() { systems.delete(lightningTarget); group.removeFromParent(); people.clear(); },
+    dispose() { systems.delete(system); group.removeFromParent(); people.clear(); },
     get status() {
       return [...people.values()].filter(person => person.map === activeMap)
         .map(({ id, kind, position, downAt }) => ({ id, kind, position: position.toArray(), downAt }));

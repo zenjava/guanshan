@@ -854,6 +854,11 @@ export function createEquipment({
   sync();
   // Transfer the actual equipped meshes to the island visitor's hand. The
   // inventory is never copied, so a round spent upstairs stays spent.
+  function tickWeapon(dt) {
+    if(cooldown<=0)return;
+    cooldown=Math.max(0,cooldown-dt);
+    if(!cooldown)cursor(false);
+  }
   const travellingGear = {
     slots:keys, specs:arsenal, skills:duel.bladeSkills,
     get kind(){return kind}, get ammo(){return ammo}, get cooldown(){return cooldown},
@@ -867,25 +872,23 @@ export function createEquipment({
     },
     select:selectGear,
     reload(){replenish(true)},
+    tickWeapon,
     tick(dt){
-      if(cooldown>0){
-        cooldown=Math.max(0,cooldown-dt);
-        if(!cooldown)cursor(false);
-      }
+      tickWeapon(dt);
       duel.bladeSkills.tick(dt);
     },
-    spend(id){
+    spend(id, scene = 'sky'){
       const spec=arsenal[kind];
       if(!spec?.capacity||!ammo[kind]||cooldown>0)return false;
       ammo[kind]--;cooldown=spec.delay;
       // Shot and impact counters stay with the scene simulating the shot.
-      attackCue.emit({kind,id,scene:'sky'});
+      attackCue.emit({kind,id,scene});
       return true;
     },
-    spendForm(move = form){
+    spendForm(move = form, scene = 'sky'){
       if (!form || cooldown > 0) return false;
       cooldown = move.seconds;
-      attackCue.emit({kind, form:form.id, formSound:move.skill.sound, scene:'sky'});
+      attackCue.emit({kind, form:form.id, formSound:move.skill.sound, scene});
       return true;
     },
   };

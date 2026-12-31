@@ -1,5 +1,5 @@
 import { vec3 } from '../../../engine/spatial/coordinates.js';
-import { animalForms, cloneCount, thunderRadius } from '../../characters/domain/characters.js';
+import { animalForms, cloneCount, heroCooldowns, thunderRadius } from '../../characters/domain/characters.js';
 import { wukongCloneMeshes } from '../../characters/rendering/wukong-clones.js';
 import { formById } from '../../equipment/domain/forms.js';
 import { formSkillEffects } from '../../equipment/rendering/form-skill-effects.js';
@@ -16,9 +16,8 @@ const slashes = [-.28, .28, 0].map((angle, i) => ({
 }));
 const slam = { zones: [{ kind: 'circle', radius: thunderRadius }] };
 const cloneLife = 15;
-const delays = { wukong: 24, thor: 16, zoro: 12 };
 
-export function arenaCharacters({ scene, terrain, walker, opponents, announce, strikeForm, sound }) {
+export function arenaCharacters({ scene, terrain, walker, opponents, announce, strikeForm, sound, travel = false }) {
   const clones = [], motion = worldArenaTerrain(terrain), targetRay = vec3(), from = vec3(), to = vec3();
   const effects = formSkillEffects(scene, (x, z) => terrain.ground(x, z));
   let cloneMeshes, cloneAge = 0, cooldown = 0, cast, hits = 0;
@@ -31,6 +30,7 @@ export function arenaCharacters({ scene, terrain, walker, opponents, announce, s
     return transform(animals[(animals.indexOf(walker.animal) + 1) % animals.length]);
   }
   function groundFrom(p, x, z) {
+    if (travel) return terrain.ground(x,z);
     if (!atField(x, z, -.25) || inCover(x, z, .23)) return NaN;
     return arenaSite.whole ? motion.step(p, x, z) : terrain.ground(x, z);
   }
@@ -39,11 +39,12 @@ export function arenaCharacters({ scene, terrain, walker, opponents, announce, s
     cloneAge = 0;
     for (let i = 0; i < cloneCount; i++) {
       const p = walker.position.clone();
-      const angle = walker.heading + i / cloneCount * 2 * Math.PI;
-      for (const radius of [i % 2 ? 2.9 : 1.8, 1.2, .54]) {
+      const angle = walker.heading + (travel ? i * 2.399963 : i / cloneCount * 2 * Math.PI);
+      const spread = travel ? 3.6 + Math.sqrt(i / cloneCount) * 9 : i % 2 ? 2.9 : 1.8;
+      for (const radius of [spread, travel ? 3.4 : 1.2, .54]) {
         const x = p.x + Math.sin(angle) * radius, z = p.z + Math.cos(angle) * radius;
         const y = groundFrom(p, x, z);
-        if (!Number.isFinite(y) || !openPath(p, { x, z }, .23)) continue;
+        if (!Number.isFinite(y) || (!travel && !openPath(p, { x, z }, .23))) continue;
         p.set(x, y, z);
         break;
       }
@@ -108,13 +109,14 @@ export function arenaCharacters({ scene, terrain, walker, opponents, announce, s
       to.copy(enemy.p).y += 1.05;
       const span = targetRay.subVectors(to, from).length();
       const blocked = Math.abs(p.y - enemy.p.y) > 1.34 ||
-        (span > .02 && opponents.clearance(from, targetRay.multiplyScalar(1 / span), span) < span - .055);
+        (travel ? enemy.exposed && !enemy.exposed(from) :
+          span > .02 && opponents.clearance(from, targetRay.multiplyScalar(1 / span), span) < span - .055);
       if (blocked) {
         approach(clone, enemy, dt);
       } else if (clone.strikeIn <= 0) {
         clone.swing = 0;
         clone.strikeIn = .86 + (clone.preference > 0 ? .14 : 0);
-        if (opponents.hurt(enemy, 15).hit) hits++;
+        if (opponents.hurt(enemy, 15, from).hit) hits++;
       }
     }
     cloneMeshes.update(clones, cloneAge);
@@ -125,7 +127,7 @@ export function arenaCharacters({ scene, terrain, walker, opponents, announce, s
   }
   function start(gear) {
     const id = walker.avatar;
-    if (!delays[id] || cooldown > 0 || cast || !opponents.remaining) return false;
+    if (!heroCooldowns[id] || cast || (!travel && (cooldown > 0 || !opponents.remaining))) return false;
     if (id === 'wukong') summon();
     else {
       const form = id === 'thor' ? goldenSlam : cyclone;
@@ -133,7 +135,7 @@ export function arenaCharacters({ scene, terrain, walker, opponents, announce, s
       walker.characterCast(id === 'zoro');
       cast = { form, age: 0, next: 0, origin: walker.position.clone(), heading: walker.heading };
     }
-    cooldown = delays[id];
+    cooldown = heroCooldowns[id];
     hits = 0;
     return true;
   }
@@ -142,7 +144,7 @@ export function arenaCharacters({ scene, terrain, walker, opponents, announce, s
     cast.origin.y = terrain.ground(cast.origin.x, cast.origin.z);
     for (const enemy of opponents.people) {
       if (!enemy.hp || distanceXZ(cast.origin, enemy.p) > thunderRadius) continue;
-      if (opponents.hurt(enemy, enemy.hp).hit) hits++;
+      if (opponents.hurt(enemy, enemy.hp, cast.origin).hit) hits++;
     }
     effects.show(cast, slam, gear.model);
     sound('weapon-impact', { form: 'mjolnir', formSound: [.56, 140], ultimate: true });
@@ -182,10 +184,16 @@ export function arenaCharacters({ scene, terrain, walker, opponents, announce, s
     stopCast();
     effects.clear();
     cooldown = hits = 0;
-    walker.transform('');
+    if (!travel) walker.transform('');
   }
-  return { clear, start, transform, nextAnimal, update,
+  function dispose() {
+    clear();
+    cloneMeshes?.dispose();
+    cloneMeshes = null;
+  }
+  return { clear, dispose, start, transform, nextAnimal, update,
     get casting() { return !!cast; },
+    get active() { return !!cast || clones.length > 0; },
     get cooldown() { return cooldown; },
     get status() { return { avatar: walker.avatar, animal: walker.animal, clones: clones.length, cooldown, hits,
       casting: !!cast }; },

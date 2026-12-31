@@ -67,8 +67,11 @@ export function bindVillageKeys(state, {$,dialog,keys,run,reset,flightToggle,tog
     handlers[action]();
   }
   return bindKeyboard({capture,down,release:e=>{
-    if (!sceneMenu.key(e)) state.activities?.key(e);
-  },up:e=>keys.delete(shortcuts.control(e,'view')),blur:resetInput});
+    if (!sceneMenu.key(e) && !state.battleSkills?.release(e)) state.activities?.key(e);
+  },up:e=>keys.delete(shortcuts.control(e,'view')),blur(){
+    state.battleSkills?.cancelInput();
+    resetInput();
+  }});
 }
 
 export function bindVillagePointer(canvas,surfaces,gestures,{blocked,frozen,aiming,armed,stop,zoom,focus}) {

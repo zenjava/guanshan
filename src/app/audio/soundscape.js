@@ -119,7 +119,7 @@ export function soundWorld({camera,walker,flight,terrain,creek}){
  }
  lightningCue.listen(async detail=>{
    if(!ctx||session.muted||panel.hidden())return;
-   const {x,z,distance,delay,intensity}=detail;
+   const {x,z,distance,delay,intensity,hostile}=detail;
    const t=ctx.currentTime;
    if(!ready)await loading;
    if(!climate.conditions.storm||!ready)return;
@@ -127,7 +127,7 @@ export function soundWorld({camera,walker,flight,terrain,creek}){
    const hz=clamp(13000/(1+distance/730),1950,13500);
    const rate=.92+.135*Math.random();
    const delta=Math.max(0,t+delay-ctx.currentTime);
-   const hit=play('thunder',environment,2.6*amp,panTo(x,z)*.67,rate,hz,.074,9.38,delta);
+   const hit=play('thunder',environment,(hostile?1.35:2.6)*amp,panTo(x,z)*.67,rate,hz,.074,hostile?1.45:9.38,delta);
    if(hit){lastThunder=hit.at;counter++;}
  });
  let lastCloudStep=-1;

@@ -8,12 +8,13 @@ const {outputFiles} = buildSync({
     export {lightningSystem} from './src/world/weather/application/climate-lightning.js';
     export {createMapPeople,nearestMaskedTarget} from './src/features/people/application/village-people.js';
     export {thunderstorm} from './src/features/characters/domain/characters.js';
+    export {createThorStorm} from './src/features/characters/application/thor-storm.js';
   `},
   write:false, bundle:true, platform:'node', format:'cjs', external:['three'],
 });
 const fixture = {exports:{}};
 new Function('module','exports','require',outputFiles[0].text)(fixture,fixture.exports,require);
-const {createClimate,lightningSystem,createMapPeople,nearestMaskedTarget,thunderstorm} = fixture.exports;
+const {createClimate,lightningSystem,createMapPeople,nearestMaskedTarget,thunderstorm,createThorStorm} = fixture.exports;
 const scene = new Scene(), sky = new Scene(), camera = new PerspectiveCamera();
 let position = 0;
 const people = createMapPeople({scene,camera,landingAt:() => new Vector3(++position * 5,0,0)});
@@ -26,7 +27,7 @@ const air = {uFlash:{value:0},uStrikeCloud:{value:new Vector3()},uStrikePoint:{v
 let wall = 0, dangers = 0;
 const events = [], skyEnemy = new Vector3(7,1.1,8);
 const lightning = lightningSystem(scene,climate,air,{
-  camera, clock:() => wall, deliver:event => events.push(event),
+  camera, clock:() => wall, deliver:event => events.push({...event,at:wall}),
   danger:() => ({prepare(){dangers++;},cancel(){},hit(){assert.fail('skill struck its caster');}}),
   strikeEnemy:(stage,from) => stage === sky ? skyEnemy : nearestMaskedTarget(stage,from)?.strike(),
 });
@@ -52,9 +53,11 @@ assert.equal(events.length,4);
 frame(scene,10);
 assert.equal(lightning.trigger(),false);
 assert.equal(events.length,4,'no random strike when the scene has no enemies');
-frame(sky,2);
+frame(sky,4.2);
 assert.deepEqual(air.uStrikePoint.value.toArray(),skyEnemy.toArray());
-assert.equal(events.length,5);
+const sustained = events.slice(4);
+assert.equal(sustained.length,4);
+for(let i=1;i<sustained.length;i++) assert(Math.abs(sustained[i].at-sustained[i-1].at-1)<.0001);
 const snow = new Scene();
 const mountainPeople = createMapPeople({
   scene:snow, camera, landingAt:() => new Vector3(-5,0,0), perKind:1,
@@ -75,3 +78,61 @@ climate.target.storm=1;
 for(let i=0;i<100;i++){wall+=.1;lightning.update();}
 assert(dangers>0 && events.some(e=>!e.hostile),'ordinary thunderstorms resume their own targeting');
 console.log('即时暴雨、天气恢复、黑衣人筛选、跨场景定向落雷和自然雷雨回归通过');
+
+const castScene = new Scene();
+const victims = Array.from({length:12},(_,id) => ({
+  id, hits:0, point:new Vector3(id + 3,1.2,4),
+}));
+let now=0, thunders=0;
+const storm = createThorStorm({
+  clock:() => now,
+  thunder:() => thunders++,
+  target(stage,from,excluded,range) {
+    assert.equal(stage,castScene);
+    assert.equal(range,55);
+    const victim = victims.find(victim => !excluded.has(victim.id));
+    if (!victim) return null;
+    return {id:victim.id,strike() { victim.hits++; return victim.point; }};
+  },
+});
+storm.start({scene:castScene,camera,origin:new Vector3(),yaw:0});
+assert(storm.frame(castScene,camera));
+now=.7;
+assert(storm.frame(castScene,camera));
+const actor=castScene.getObjectByName('雷神 · 腾空施法');
+assert(actor.position.y>5);
+assert.equal(storm.status.launched,0);
+for(let i=71;i<=210;i++) {
+  now=i/100;
+  storm.frame(castScene,camera);
+}
+assert.equal(storm.status.launched,10);
+assert.equal(storm.status.hits,10);
+assert(victims.slice(0,10).every(victim=>victim.hits===1));
+assert(victims.slice(10).every(victim=>victim.hits===0));
+assert.equal(thunders,1);
+assert(!castScene.getObjectByName('雷神 · 透明巨像').visible);
+assert.equal(castScene.getObjectByName('雷神 · 十米蓝光').geometry.parameters.width,20);
+now=3;
+assert(!storm.frame(castScene,camera));
+assert(storm.status.spirit);
+assert(castScene.getObjectByName('雷神 · 透明巨像').position.z<0);
+now=29;
+storm.frame(castScene,camera);
+assert(storm.status.spirit);
+now=30;
+assert(!storm.frame(castScene,camera));
+assert(!castScene.getObjectByName('雷暴天气 · 雷神升空'));
+let reset=0, power;
+storm.start({scene:castScene,camera,origin:new Vector3(),launch:()=>({
+  glow(value){power=value;}, restore(){reset++;},
+})});
+now=33.5;
+storm.frame(castScene,camera);
+assert(power>0);
+assert.equal(reset,1);
+storm.frame(sky,camera);
+assert.equal(power,0);
+assert.equal(reset,1);
+assert(!castScene.getObjectByName('雷暴天气 · 雷神升空'));
+console.log('起飞顺序、十个不重复目标、每秒落雷、十米光环、透明巨像与切场清理通过');

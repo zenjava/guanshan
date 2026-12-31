@@ -44,6 +44,7 @@ export function characterAppearance(rig) {
   }
   return {
     get portrait() { return current?.portrait; },
+    stormGlow(power) { suits.get('thor')?.stormGlow(power); },
     select(id) {
       selected = id;
       if (id !== 'default' && !suits.has(id)) {

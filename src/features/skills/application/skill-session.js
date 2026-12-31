@@ -1,7 +1,7 @@
 // One place owns pause/resume semantics and the live skill target. A hidden
 // skill bar ('') is intentional and must not fall back to the village.
 export function createSkillSession({world, activities, journeys, duel, rides, journey,
-  equipment, walker, flight, pauseWorld, focus, blocked, villageMode, scene, camera}) {
+  equipment, walker, flight, pauseWorld, focus, blocked, villageMode, scene, camera, floorAt}) {
   let alreadyPaused = false;
   function getMode(allowHiddenHud = false) {
     if (blocked() || duel.lobby.visible) return '';
@@ -14,6 +14,44 @@ export function createSkillSession({world, activities, journeys, duel, rides, jo
     if (activities.active) return activities.skillStage;
     if (mode === 'scenic') return {scene, camera};
     return world.stage(mode);
+  }
+  function combatStage() {
+    const mode = getMode(true);
+    if (!mode || (duel.active && duel.frozen) || equipment.open) return null;
+    const nativeArena = mode === 'arena' && !duel.mounted;
+    const walking = mode === 'hunt' || mode === 'fly' || mode === 'arena';
+    const slot = walking
+      ? {scene, camera, origin:walker.position, yaw:walker.heading, floorAt, actor:duel.mounted?null:walker.skillModel}
+      : world.current?.id === 'rides' ? rides.skillStage : getStage(mode);
+    const nativeWeapon = nativeArena || (mode === 'hunt' && !walker.portrait);
+    return {...(slot || {scene,camera}), origin:slot?.stormOrigin ?? slot?.origin, mode, nativeArena, nativeWeapon,
+      projection:(!walking || duel.mounted) && !journey.active, wideView:['hunt','ski','court','race','scenic'].includes(mode),
+      provider:mode==='range'?rides.spellProvider:null, tickWeapon:activities.active || journeys.active || mode === 'court'};
+  }
+  function weatherStage() {
+    const stage = combatStage();
+    if (!stage) return null;
+    if (stage.mode === 'court') stage.currentOrigin = () => world.stage('court')?.origin;
+    if (stage.mode !== 'hunt' && !stage.nativeArena) return stage;
+    return {...stage, launch() {
+      if (!walker.vault(11.6)) return null;
+      equipment.aim(false);
+      const first = walker.firstPerson;
+      if (first) walker.setCombatView(false);
+      return {glow:walker.stormGlow, restore() {
+        if (first && duel.active && walker.avatar === 'thor') walker.setCombatView(true);
+      }};
+    }};
+  }
+  function selectAvatar(id) {
+    if (!walker.selectAvatar(id)) return false;
+    if (journey.active) journey.selectAvatar(id,walker.animal);
+    return true;
+  }
+  function selectShape(id) {
+    if (!walker.transform(id)) return false;
+    if (journey.active) journey.selectAvatar(walker.avatar,id);
+    return true;
   }
   function clear(opening) {
     world.clear(opening);
@@ -54,7 +92,7 @@ export function createSkillSession({world, activities, journeys, duel, rides, jo
   }
   return {
     getMode, getStage, pause, resume, castBlade,
-    weatherAllowed:() => !duel.frozen && !equipment.open && !!getMode(true),
+    weatherStage, combatStage, selectAvatar, selectShape,
     timers:duel.bladeSkills,
     get provider() { return rides.spellProvider },
     hint(message) {

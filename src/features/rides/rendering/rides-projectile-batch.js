@@ -170,6 +170,7 @@ function layer(parent,map,capacity,additive){
     fireball:(p,r,col,alpha,phase)=>write(5,p,p,r,r,col,alpha,alpha,phase),
     smoke:(p,r,col,alpha,phase)=>write(6,p,p,r,r,col,alpha,alpha,phase),
     reset(){next=0;mesh.visible=false},
+    dispose(){mesh.removeFromParent();geo.dispose();mesh.material.dispose()},
     flush,
   };
 }
@@ -177,5 +178,6 @@ function layer(parent,map,capacity,additive){
 export function projectileLayers(parent){
   const map=vaporMask();
   map.wrapS=map.wrapT=MirroredRepeatWrapping;
-  return {vapor:layer(parent,map,768,false),light:layer(parent,map,3072,true)};
+  const vapor=layer(parent,map,768,false),light=layer(parent,map,3072,true);
+  return {vapor,light,dispose(){vapor.dispose();light.dispose();map.dispose()}};
 }

@@ -13,8 +13,8 @@ const volleys = [
 ];
 const distanceXZ = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
-export function erlangUltimate({ scene, terrain, walker, opponents, announce, impact }) {
-  const shots = [];
+export function erlangUltimate({ scene, terrain, walker, opponents, announce, impact, travel = false }) {
+  const shots = [], craters = travel ? [] : arenaCraters;
   let effects, cast, cooldown = 0;
   const base = terrain.baseGround ?? terrain.ground;
   function targetFrom(origin) {
@@ -36,10 +36,14 @@ export function erlangUltimate({ scene, terrain, walker, opponents, announce, im
       announce('法天象地 · 冷却 ' + Math.ceil(cooldown) + ' 秒', .9);
       return false;
     }
-    if (!opponents.remaining || !walker.vault(14)) return false;
-    effects ??= erlangEffects(scene, terrain);
+    if ((!travel && !opponents.remaining) || !walker.vault(14)) return false;
+    effects ??= erlangEffects(scene, terrain, craters, !travel);
     cast = { model, finish, age:0, next:0, target:null, prepared:false, lastGoal:null,
       hits:[], launched:0, impacts:0, heavyVolleys:0, scale:1, first:walker.firstPerson };
+    if (travel) {
+      const angle = walker.heading;
+      cast.lastGoal = walker.position.clone().add(vec3(Math.sin(angle)*9,0,Math.cos(angle)*9));
+    }
     cooldown = erlangCooldown;
     walker.setCombatView(false);
     walker.setCombatGiant(1, true);
@@ -58,23 +62,23 @@ export function erlangUltimate({ scene, terrain, walker, opponents, announce, im
     cast.launched++;
   }
   function removeCrater(index) {
-    const [crater] = arenaCraters.splice(index, 1);
+    const [crater] = craters.splice(index, 1);
     effects.removeCrater(crater.mesh);
   }
   function land({ goal, heavy }) {
     goal.y = base(goal.x, goal.z);
     cast.lastGoal = goal.clone();
-    const overlapping = arenaCraters.findIndex(({center}) => distanceXZ(center, goal) < .24);
+    const overlapping = craters.findIndex(({center}) => distanceXZ(center, goal) < .24);
     if (overlapping >= 0) removeCrater(overlapping);
-    else if (arenaCraters.length >= craterLimit) removeCrater(0);
-    arenaCraters.push({ center:goal, mesh:effects.crater(goal), age:0 });
+    else if (craters.length >= craterLimit) removeCrater(0);
+    craters.push({ center:goal, mesh:effects.crater(goal), age:0 });
     effects.syncCuts();
     impact();
     let hits = 0;
     for (const enemy of opponents.people) {
       if (!enemy.hp || distanceXZ(enemy.p, goal) > craterRadius) continue;
-      cast.hits.push({ ...opponents.hurt(enemy, enemy.hp), point:enemy.p.clone() });
-      enemy.p.y = terrain.ground(enemy.p.x, enemy.p.z);
+      cast.hits.push({ ...opponents.hurt(enemy, enemy.hp, goal), point:enemy.p.clone() });
+      if (!travel) enemy.p.y = terrain.ground(enemy.p.x, enemy.p.z);
       hits++;
     }
     cast.impacts++;
@@ -89,7 +93,7 @@ export function erlangUltimate({ scene, terrain, walker, opponents, announce, im
     if (walker.attackForm === erlangWaveMotion) walker.clearStrike();
     walker.setCombatGiant(1, false);
     walker.setCombatView(previous.first);
-    previous.finish(completed ? { elapsed:previous.age, hits:previous.hits } : null);
+    previous.finish?.(completed ? { elapsed:previous.age, hits:previous.hits } : null);
   }
   function fireVolleys() {
     while (cast.next < volleys.length) {
@@ -118,9 +122,9 @@ export function erlangUltimate({ scene, terrain, walker, opponents, announce, im
   }
   function update(dt) {
     cooldown = Math.max(0, cooldown - dt);
-    if (!cast && !arenaCraters.length) return;
-    for (let i = arenaCraters.length - 1; i >= 0; i--) {
-      const crater = arenaCraters[i];
+    if (!cast && !craters.length) return;
+    for (let i = craters.length - 1; i >= 0; i--) {
+      const crater = craters[i];
       crater.age += dt;
       if (crater.age >= craterLife) {
         removeCrater(i);
@@ -160,12 +164,18 @@ export function erlangUltimate({ scene, terrain, walker, opponents, announce, im
   }
   function clear(reset = false) {
     finish(false);
-    while (arenaCraters.length) removeCrater(arenaCraters.length - 1);
+    while (craters.length) removeCrater(craters.length - 1);
     if (reset) cooldown = 0;
     effects?.syncCuts();
     effects?.flush();
   }
-  return { start, update, clear,
+  function dispose() {
+    clear(true);
+    effects?.dispose();
+    effects = null;
+  }
+  return { start, update, clear, dispose,
+    get active() { return !!cast || craters.length > 0; },
     get casting() { return !!cast; },
     get cooldown() { return cooldown; },
     get remaining() { return cast ? erlangDuration - cast.age : 0; },
@@ -174,7 +184,7 @@ export function erlangUltimate({ scene, terrain, walker, opponents, announce, im
         remaining:cast ? erlangDuration - cast.age : 0, scale:cast?.scale ?? 1,
         heavyVolleys:cast?.heavyVolleys ?? 0,
         impacts:cast?.impacts ?? 0, hits:cast?.hits.length ?? 0,
-        craters:arenaCraters.map(({ center, age }) => ({ center:center.toArray(), radius:craterRadius, age })) };
+        craters:craters.map(({ center, age }) => ({ center:center.toArray(), radius:craterRadius, age })) };
     },
   };
 }

@@ -490,8 +490,18 @@ export function createSkyJourney({canvas,camera,renderer,scene,render,flight,rid
   }
   return {start,update,key,reset,get active(){return active()},get climb(){return velocity},
     clearSkillInput,castSkill,
-    lightningTarget(stage, from, damage) {
-      return leg === 'city' && stage === sky.scene ? city.lightningTarget(from, damage) : null;
+    selectAvatar(id, animal) {
+      if (leg==='city') city.selectAvatar(id,animal);
+      else if (cloudHero) {
+        cloudHero.appearance.select(id);
+        cloudHero.appearance.transform(animal);
+      }
+    },
+    forEachSkillEnemy(stage,visit) {
+      if (leg==='city' && stage===sky.scene) city.forEachSkillEnemy(visit);
+    },
+    lightningTarget(stage, from, damage, excluded, range) {
+      return leg === 'city' && stage === sky.scene ? city.lightningTarget(from, damage, excluded, range) : null;
     },
     castBlade(index){if(leg==='city'&&city.interactive)city.action('art-'+index)},
     get skillContext(){
@@ -500,7 +510,8 @@ export function createSkyJourney({canvas,camera,renderer,scene,render,flight,rid
     },
     get skillStage(){
       if(leg==='city')return {scene:sky.scene,camera,people:city.people,
-        origin:city.phase==='walk'?city.position:null,lift:1.15,range:13,castPalm:city.castPalm};
+        origin:city.phase==='walk'?city.position:null,stormOrigin:city.interactive?city.position:null,
+        actor:city.interactive?city.skillModel:null,lift:1.15,range:13,castPalm:city.castPalm};
       return {scene:mount.parent,camera,origin:local,lift:dragon?2.16:1.15,range:17,follow:true,freePitch:true,
         castPalm:mount.parent===scene?walker.castPalm:cloudHero?.castPalm};
     },

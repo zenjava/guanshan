@@ -26,9 +26,17 @@ export function sigil(id){
     <circle cx="24" cy="24" r="21.5" stroke-dasharray="14 5 2 6" opacity=".72"/><path d="${motifs[id]||motifs.yun}"/></svg>`;
 }
 
-export function makeSkillPicker(onClose,onBlade){
+export function makeSkillPicker(onClose,onBlade,loadout){
   const style=document.createElement('style');
-  style.textContent=skillPickerStyle;document.head.append(style);
+  style.textContent=skillPickerStyle + `
+    #spell-picker .sp-loadout{display:flex;flex-wrap:wrap;gap:6px 10px;margin:.55rem 0}
+    #spell-picker .sp-loadout[hidden]{display:none}
+    #spell-picker .sp-loadout label{display:flex;align-items:center;gap:.37em;font-size:12px}
+    #spell-picker .sp-loadout select,#spell-picker .sp-loadout button{min-height:32px;max-width:190px;
+      color:inherit;background:#172f2d;border:1px solid #d4c79c59;border-radius:8px;padding:4px 7px;font:inherit}
+    #spell-picker .sp-loadout button{font-size:12px}
+    #spell-picker .sp-loadout kbd{margin-inline-start:.32em;opacity:.76}
+  `;document.head.append(style);
   const root=document.createElement('dialog');
   root.id='spell-picker';
   root.setAttribute('aria-labelledby','sp-title');
@@ -39,6 +47,7 @@ export function makeSkillPicker(onClose,onBlade){
     <button type="button" data-blade="2">七剑</button>
     <button type="button" data-blade="3">天剑</button>
    </div>
+   <div class="sp-loadout" role="group" aria-label="英雄与武器" hidden></div>
    <div class="sp-body">
     <div class="sp-options" role="group" aria-label="技能列表"></div>
     <section class="sp-focus" aria-live="polite"><div class="sp-sigil"></div><h3></h3>
@@ -75,8 +84,40 @@ export function makeSkillPicker(onClose,onBlade){
     close();
     onBlade(i);
   };
+  const kit=q('.sp-loadout');
+  function showLoadout(slot) {
+    const state=loadout?.(slot);
+    kit.hidden=!state;
+    kit.replaceChildren();
+    if(!state)return;
+    function choices(name,values,value,change){
+      const label=document.createElement('label'),select=document.createElement('select');
+      label.textContent=name;
+      for(const [id,title] of values)select.add(new Option(title,id,false,id===value));
+      label.append(select);
+      select.onchange=()=>change(select.value);
+      kit.append(label);
+    }
+    const redraw=()=>showLoadout(slot);
+    choices('角色',state.characters,state.avatar,id=>{state.changeHero(id);redraw()});
+    choices('武器',state.weapons,state.weapon,id=>{state.changeWeapon(id);redraw()});
+    if(state.shapes)choices('七十二变',state.shapes,state.animal,id=>{close();state.changeShape(id)});
+    for(const entry of state.actions){
+      const button=document.createElement('button'),key=document.createElement('kbd');
+      button.type='button';button.textContent=entry.name;key.textContent=entry.key;
+      button.setAttribute('aria-keyshortcuts',entry.key);button.append(key);
+      button.onclick=()=>{close();state.invoke(entry.action)};
+      kit.append(button);
+    }
+    if(state.reload){
+      const button=document.createElement('button');
+      button.type='button';button.textContent='补给';
+      button.onclick=state.reload;kit.append(button);
+    }
+  }
   function open(blades){
     if(root.open)return;
+    showLoadout(blades?.slot);
     row.hidden=!blades||!onBlade;
     if(!row.hidden){
       row.firstElementChild.textContent=blades.switchGear?'换剑施展':'仙剑即发';

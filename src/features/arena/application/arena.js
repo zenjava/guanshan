@@ -742,17 +742,32 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     trace,
     hit,
     strike,
-    lightningTarget(from, damage) {
-      if (!active || mode || pre || intermission) return null;
-      let nearest, distance = Infinity;
+    forEachSkillEnemy(visit) {
+      if (!active || mode || pre || intermission) return;
       for (const enemy of red.people) {
         if (!enemy.hp) continue;
+        visit({id:enemy.id,p:enemy.p,get hp(){return enemy.hp;},
+          exposed(from) {
+            const chest=enemy.p.clone();
+            chest.y+=1.3-.36*enemy.low;
+            const ray=chest.sub(from), span=ray.length();
+            return span<.01 || red.clearance(from,ray.multiplyScalar(1/span),span)>=span-.055;
+          },
+          hurt:(from,damage)=>red.hurt(enemy,damage),
+        });
+      }
+    },
+    lightningTarget(from, damage, excluded, range = Infinity) {
+      if (!active || mode || intermission) return null;
+      let nearest, distance = range ** 2;
+      for (const enemy of red.people) {
+        if (!enemy.hp || excluded?.has(enemy)) continue;
         const d = enemy.p.distanceToSquared(from);
         if (d < distance) { nearest = enemy; distance = d; }
       }
       if (!nearest) return null;
       return {
-        distance,
+        id: nearest, distance,
         strike() {
           const point = nearest.p.clone();
           point.y += 1.3 - .36 * nearest.low;

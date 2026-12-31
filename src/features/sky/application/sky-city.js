@@ -449,10 +449,20 @@ export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear,p
     staffTrigger(source,down,cancelled){return weapons.staffTrigger(source,down,cancelled||!interactive())},
     cancelStaffInput:weapons.cancelStaffInput,
     castPalm:hero.castPalm, people,
-    lightningTarget(from, damage) {
+    get skillModel(){return hero.group;},
+    selectAvatar(id, animal) { hero.appearance.select(id); hero.appearance.transform(animal); },
+    forEachSkillEnemy(visit) {
+      if (overlay || phase !== 'fight' || combat.status.phase !== 'fight') return;
+      visit({id:opponent,p:opponent.position,get hp(){return combat.status.enemyHp;},
+        hurt:(_,damage)=>({hit:combat.strike(damage,true,'#ace1ff')}),
+      });
+    },
+    lightningTarget(from, damage, excluded, range = Infinity) {
       if (overlay || phase !== 'fight' || combat.status.phase !== 'fight') return null;
+      const distance = opponent.position.distanceToSquared(from);
+      if (distance > range ** 2 || excluded?.has(opponent)) return null;
       return {
-        distance: opponent.position.distanceToSquared(from),
+        id: opponent, distance,
         strike() {
           const point = opponent.position.clone();
           point.y += 1.1;

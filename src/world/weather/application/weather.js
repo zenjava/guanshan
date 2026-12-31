@@ -151,9 +151,9 @@ export function weather(scene, renderer, sun, hemi, { ground, camera, danger, st
       setTimeout(() => switchStorm(false), seconds * 1000);
       return true;
     },
-    stormFrame(stage, lens) {
+    stormFrame(stage, lens, opening = false) {
       if (!climate.stormOverride) return -1;
-      lightning.stormFrame(stage, lens);
+      if (!opening) lightning.stormFrame(stage, lens);
       return stage === scene ? -1 : performance.now() * .001 % 1000;
     },
   };

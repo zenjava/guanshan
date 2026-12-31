@@ -285,7 +285,7 @@ export function createGrotto({exit}){
   return {
     get active(){return !!hud},
     get skillContext(){return hud&&!hud.open?'cave':''},
-    get skillStage(){return {scene,camera:cam,people,origin:p,lift:1.15,range:10,follow:!!ride,
+    get skillStage(){return {scene,camera:cam,people,actor:ride?null:avatar.group,origin:p,lift:1.15,range:10,follow:!!ride,
       floorAt:walking.floorAt,castPalm:avatar.castPalm}},
     clearSkillInput:clear,
     enter(deep=false){

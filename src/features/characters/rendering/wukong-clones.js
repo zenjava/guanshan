@@ -37,6 +37,10 @@ export function wukongCloneMeshes(scene) {
   });
   scene.add(root);
   return {
+    dispose() {
+      root.removeFromParent();
+      for (const [, mesh] of meshes) mesh.dispose();
+    },
     update(clones, age) {
       root.visible = clones.length > 0;
       clones.forEach(({ p, yaw, stride, moving, swing }, i) => {

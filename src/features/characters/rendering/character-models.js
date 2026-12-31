@@ -50,12 +50,22 @@ export function attachCharacter(id, rig) {
     }
     return { part, mesh, arm: armPart.test(part) || part === 'offBlade', accessory, blade };
   });
-  return (show, first, unarmed, casting, swordDrawn) => {
+  function setVisible(show, first, unarmed, casting, swordDrawn) {
     for (const { part, mesh, arm, accessory, blade } of meshes) {
       mesh.visible = show && (!first || arm) && (!accessory || unarmed) && (!blade || casting) &&
         (part !== 'mainHilt' || (!casting && !swordDrawn)) && (part !== 'spareHilts' || !casting);
     }
+  }
+  let charged;
+  setVisible.stormGlow = power => {
+    if (power && !charged) {
+      charged = material.clone();
+      charged.emissive.setHex(0x187eff);
+    }
+    if (charged) charged.emissiveIntensity = power;
+    for (const {mesh} of meshes) mesh.material = power ? charged : material;
   };
+  return setVisible;
 }
 
 export { material as characterMaterial };

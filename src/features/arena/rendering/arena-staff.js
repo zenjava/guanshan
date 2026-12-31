@@ -10,7 +10,7 @@ const [heel, tip] = staffEnds;
 const rodAxis = new Vector3(0, 0, 1);
 export const staffAftermath = 1.48;
 
-export function arenaStaffEffect(scene, camera, model, start, fieldRadius, heading, floorAt) {
+export function arenaStaffEffect(scene, camera, model, start, fieldRadius, heading, floorAt, cinematic = true) {
   const radius = fieldRadius + .25;
   const length = clamp(radius * .76, 13, 24);
   const scale = length / (tip - heel);
@@ -136,7 +136,7 @@ export function arenaStaffEffect(scene, camera, model, start, fieldRadius, headi
       trailMaterial.opacity = .61*(1-smoothstep(landTime, .02, .3));
     }
     if (!airborne) rings.forEach((ring, i) => shockwave(ring, landTime, i*.15));
-    overheadView(age, player, landTime);
+    if (cinematic) overheadView(age, player, landTime);
   }
   function dispose() {
     staff.removeFromParent();

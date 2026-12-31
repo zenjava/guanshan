@@ -146,9 +146,24 @@ export function dischargePaths(strike, random) {
   return paths;
 }
 
+export function shortDischarge(from, to, random = Math.random) {
+  const main = leader(from, to, 4, .18, random);
+  const scatter = from.distanceTo(to) * .12;
+  return [
+    {points:main, power:1},
+    ...[4, 9].map(i => {
+      const start = main[i];
+      const tip = start.clone().lerp(to, .55);
+      tip.x += (random() - .5) * scatter;
+      tip.z += (random() - .5) * scatter;
+      return {points:leader(start, tip, 3, .22, random), power:.46};
+    }),
+  ];
+}
+
 // Each segment is a camera-facing analytic capsule. The hot channel and the
 // surrounding blue-white halo share one instanced draw, with real terrain occlusion.
-function arcMesh(scene, air) {
+export function createLightningArcs(scene, flash) {
   const cap = 512;
   const base = new T.PlaneGeometry(2, 2);
   const geometry = new T.InstancedBufferGeometry();
@@ -164,7 +179,7 @@ function arcMesh(scene, air) {
     to = create('toPoint');
   const pixels = new T.Vector2(1, 1);
   const material = new T.ShaderMaterial({
-    uniforms: { uFlash: air.uFlash, uSize: { value: pixels } },
+    uniforms: { uFlash: flash, uSize: { value: pixels } },
     transparent: true,
     depthTest: true,
     depthWrite: false,
@@ -255,7 +270,7 @@ export function lightningSystem(
   } = {},
 ) {
   const { state } = climate;
-  const arc = arcMesh(scene, air);
+  const arc = createLightningArcs(scene, air.uFlash);
   const villageView = camera || new T.PerspectiveCamera(55, 1, 0.055, 7200);
   let source = scene, view = villageView;
   const preference = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -273,13 +288,14 @@ export function lightningSystem(
     scheduled = Infinity;
   let lastWall = clock();
   let needsFrame = false;
-  const gap = () => Math.max(0, 3.25 - (elapsed - at));
+  const summonedInterval = 1;
+  const gap = () => Math.max(0, (climate.stormOverride ? summonedInterval : 3.25) - (elapsed - at));
   function strike(manual = false, person = null) {
     if (!climate.conditions.storm || gap() > 0.0001) return false;
     const summoned = climate.stormOverride;
     const point = summoned ? strikeEnemy?.(source, view.position) : person;
     if (summoned && !point) {
-      scheduled = elapsed + .5;
+      scheduled = elapsed + summonedInterval;
       return false;
     }
     const panel = globalThis.document?.getElementById('climate');
@@ -326,7 +342,8 @@ export function lightningSystem(
     last = { x: root.x, y: root.y, z: root.z, distance, delay, intensity, person:!!person, hostile:summoned };
     first = false;
     const charged = clamp(state.rainRate / 20, 0, 1);
-    scheduled = elapsed + 7.25 - 1.55 * charged + random() * (6.6 - 1.8 * charged);
+    scheduled = elapsed + (summoned ? summonedInterval :
+      7.25 - 1.55 * charged + random() * (6.6 - 1.8 * charged));
     deliver({ ...last });
     if(person)danger()?.hit();
     return true;
@@ -335,7 +352,7 @@ export function lightningSystem(
     active = true;
     first = true;
     last = null;
-    scheduled = elapsed + 1.17;
+    scheduled = elapsed + (climate.stormOverride ? summonedInterval : 1.17);
   }
   function trigger() {
     if (!active && climate.conditions.storm) begin();
@@ -363,7 +380,7 @@ export function lightningSystem(
     if (!active) begin();
     const direct=!climate.stormOverride && danger?.()?.prepare(Math.max(0,Math.min(wall,.12)),scheduled-elapsed,gap(),random);
     if (direct?.isVector3 && gap()===0) strike(false,direct);
-    else if (!direct && elapsed >= scheduled && gap() === 0) strike();
+    else if (!direct && elapsed + .0001 >= scheduled && gap() <= .0001) strike();
     // Even a slow renderer sees the first stroke. Preserve the single peak
     // instead of dropping an entire flash between the input and the next frame.
     if (needsFrame) {
