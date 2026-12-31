@@ -1,4 +1,4 @@
-import { formSkills } from './form-skills.js';
+import { formSkills, staffStrikes } from './form-skills.js';
 
 // Original village routines. Angles are authored in degrees in the visitor's
 // frame (+Z ahead, +Y up). Grip positions are in cm relative to the shoulder
@@ -100,6 +100,42 @@ export const goldenStaff = form('jingubang', '如意金箍棒', '擎天镇山', 
   [.42,5,-121,-17,-5,23,37,-8], [.61,0,40,10,-4,-23,56,13],
   [.78,-11,53,25,-13,-32,45,11],
 ]);
+const staffReady = goldenStaff.frames[0].slice(1);
+const staffMove = (name, seconds, impact, color, keys) =>
+  form(goldenStaff.id, goldenStaff.name, name, seconds, impact, goldenStaff.reach,
+    goldenStaff.tip, goldenStaff.grip, color, [staffReady, ...keys]);
+
+export const staffCombo = [
+  staffMove('横扫', .40, .47, 0xffca65, [
+    [.23,-77,-6,-30,-25,-16,26,-26], [.47,-9,0,-44,-4,-19,49,1], [.71,74,5,-41,14,-18,29,31],
+  ]),
+  staffMove('回挑', .43, .48, 0xffdc89, [
+    [.24,75,40,14,10,-38,24,33], [.48,10,-5,44,-2,-5,48,10], [.74,-67,-61,28,-25,10,23,-28],
+  ]),
+  staffMove('直捣', .48, .51, 0xffedab, [
+    [.24,12,-1,4,-9,-23,10,-22], [.51,0,-2,-9,-3,-16,67,18], [.73,1,1,-12,-3,-18,46,8],
+  ]),
+  staffMove('旋棍', .61, .60, 0xffbb50, [
+    [.18,-70,-31,-30,-29,-14,20,-36], [.38,-120,-2,-39,-29,-16,16,-43],
+    [.54,-44,-8,-30,-15,-16,38,-24], [.68,38,-13,16,3,-6,42,21], [.83,108,-27,35,13,-6,16,42],
+  ]),
+  staffMove('劈地', .73, .57, 0xffa344, [
+    [.23,35,-124,11,-10,22,19,-17], [.39,6,-101,13,-7,25,32,-9],
+    [.57,0,54,0,-3,-26,49,20], [.78,-12,61,14,-12,-37,29,9],
+  ]),
+].map((move, stage) => ({ ...move, skill:staffStrikes[stage], stage:stage+1 }));
+
+export const staffHeavy = { ...staffMove('蓄力重击', .85, .52, 0xff963b, [
+  [.18,19,-104,-16,-9,17,28,-16], [.34,7,-128,-12,-5,24,35,-10],
+  [.52,0,58,9,-3,-31,59,21], [.73,-7,68,21,-10,-39,36,13],
+]), heavy:true };
+
+export const staffUltimateMotion = staffMove(goldenStaff.action, 3.42, .76, goldenStaff.color, [
+  [.12,-19,-42,-20,-11,-4,31,-8], [.34,-35,-112,-12,-15,20,32,-28],
+  [.51,-25,-111,-15,-13,26,37,-24], [.64,-16,-49,2,-10,11,52,-12],
+  [.76,18,21,14,0,-31,56,16], [.91,15,40,18,-7,-35,38,12],
+]);
+
 export const formById = new Map([...forms, goldenStaff].map(x => [x.id, x]));
 const rad = Math.PI / 180;
 export function sampleForm(form, phase, out) {

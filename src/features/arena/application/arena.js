@@ -15,11 +15,13 @@ import { duelUi } from '../ui/arena-ui.js';
 import { createArenaDragon } from './arena-dragon.js';
 import { createMapPeople } from '../../people/application/village-people.js';
 import { formZoneContains } from '../../equipment/domain/form-skills.js';
-import { arenaStaffEffect } from '../rendering/arena-staff.js';
+import { staffUltimateMotion } from '../../equipment/domain/forms.js';
+import { arenaStaffEffect, staffAftermath } from '../rendering/arena-staff.js';
 const V = vec3;
 const { sin, cos, hypot, min, max, atan2 } = Math;
 const delay = [1.05, 3.1, 6.4];
 const staffDelay = 14;
+const staffLeapSpeed = 12.8;
 const sound = (name, info) =>
   duelCue.emit({ name, ...info });
 export function createArena({ scene, terrain, camera, walker, enterWalk, rememberView, flight, notice, canvas, pauseWorld,borrowMount }) {
@@ -115,6 +117,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
       focusCanvas(canvas);
       return;
     }
+    if (staff) return;
     if (code === 'KeyR') {
       gear.stopTurn();
       walker.turnBy(Math.PI, 0);
@@ -503,17 +506,17 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
       announce('擎天镇山 · 冷却 ' + Math.ceil(staffCooldown) + ' 秒', .9);
       return false;
     }
-    if (!walker.vault()) return false;
-    const { x, z, radius, heading } = fieldExtent(), first = walker.firstPerson;
-    const centre = V(x, terrain.ground(x,z), z);
+    if (!walker.vault(staffLeapSpeed)) return false;
+    const { radius } = fieldExtent(), first = walker.firstPerson;
     const model = gear.travellingGear.model;
-    const effect = arenaStaffEffect(scene, model, centre, radius, heading, (u,v)=>terrain.ground(u,v));
+    const effect = arenaStaffEffect(scene, camera, model, walker.position.clone(), radius,
+      walker.heading, (x,z)=>terrain.ground(x,z));
     model.visible = false;
     walker.setCombatView(false);
-    walker.strike();
+    walker.strike(staffUltimateMotion);
     staffCooldown = staffDelay;
-    staff = { effect, model, finish, first, age:0, landedFor:null, hits:0 };
-    announce('擎天镇山 · 腾空蓄力', 2.85);
+    staff = { effect, model, finish, first, age:0, flightProgress:0, landedFor:null, hits:0 };
+    announce('擎天镇山 · 腾空蓄力', 3.25);
     return true;
   }
   function clearStaff() {
@@ -522,6 +525,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     staff = null;
     effect.dispose();
     model.visible = true;
+    if (walker.attackForm === staffUltimateMotion) walker.clearStrike();
     walker.setCombatView(first);
     finish?.(null);
   }
@@ -529,9 +533,13 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     staffCooldown = max(0, staffCooldown - dt);
     if (!staff) return;
     staff.age += dt;
+    if (walker.airborne && (walker.velocity.y > 0 || staff.flightProgress > 0)) {
+      staff.flightProgress = max(staff.flightProgress, clamp((1-walker.velocity.y/staffLeapSpeed)*.5, 0, 1));
+    }
     if (staff.landedFor !== null) staff.landedFor += dt;
     else if (staff.age > .08 && !walker.airborne) {
       staff.landedFor = 0;
+      staff.flightProgress = 1;
       sound('weapon-impact', { form:'jingubang', ultimate:true });
       const hits = [];
       for (const a of red.people) {
@@ -544,8 +552,8 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
       finish({ elapsed:age, hits });
     }
     if (!staff) return;
-    staff.effect.update(staff.age, walker.position, staff.landedFor);
-    if (staff.landedFor !== null && staff.landedFor >= .67) clearStaff();
+    staff.effect.update(staff.age, walker.position, staff.flightProgress, staff.landedFor);
+    if (staff.landedFor !== null && staff.landedFor >= staffAftermath) clearStaff();
   }
   function update(dt, t, suspend) {
     surrounding(t, camera,arenaSite.custom);
@@ -665,6 +673,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     strike,
     strikeForm,
     castStaff,
+    get staffCasting(){return !!staff},
     get staffCooldown(){return staffCooldown},
     update,
     announce,
@@ -707,7 +716,8 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
         art: [...count],
         swordCue: arts?.current ?? null,
         staff: { cooldown:staffCooldown, phase:staff ? staff.landedFor === null ? 'airborne' : 'impact' : 'ready',
-          ...(staff && { radius:staff.effect.radius, length:staff.effect.length, hits:staff.hits }) },
+          ...(staff && { radius:staff.effect.radius, length:staff.effect.length, hits:staff.hits,
+            progress:staff.flightProgress, impactTime:staff.landedFor }) },
         ...(sky?.status ? { sky: { ...sky.status } } : {}),
         cooldown: [...cooldown],
         targets: red.people.map((a) => ({

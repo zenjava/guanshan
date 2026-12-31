@@ -1,8 +1,9 @@
 import { clamp } from '../../../engine/core/scalars.js';
 import { vec3 } from '../../../engine/spatial/coordinates.js';
 import {duelCue} from '../../../engine/resources/audio-events.js';
-import {formById} from '../../equipment/domain/forms.js';
+import {formById,goldenStaff} from '../../equipment/domain/forms.js';
 import {advanceFormSkill,formZoneContains,startFormSkill} from '../../equipment/domain/form-skills.js';
+import {staffAttack} from '../../equipment/domain/staff-attack.js';
 import {formSkillEffects} from '../../equipment/rendering/form-skill-effects.js';
 import {glint} from '../../equipment/rendering/armoury/trail.js';
 import {createSwordArts} from '../../skills/rendering/immortal-sword.js';
@@ -20,6 +21,7 @@ export function skyWeapons({scene,camera,gear,player,opponent,combat,palace,grip
   const hero=player.position,foe=opponent.position;
   const delta=V(),forward=V(),sight=V();
   const areas=formSkillEffects(scene,(x,z)=>palace.floorAt(x,z));
+  const staffInput=staffAttack();
   let arts,fx,trail,formCast,formPhase=-1,aiming=false,fighting=false,aim=0,draw=0,kick=0,swipe=0;
   let shots=0,hits=0,impacts=0,delay=0,pending=0,shortNotice='',messageTime=0,engaged=false;
   let triggered=false,active=false;
@@ -37,6 +39,7 @@ export function skyWeapons({scene,camera,gear,player,opponent,combat,palace,grip
     sword.visible=false;
   }
   function clearForm(){
+    staffInput.cancel();
     formCast=null;formPhase=-1;
     if(trail){trail.dispose();trail=null}
     areas.clear();
@@ -125,14 +128,21 @@ export function skyWeapons({scene,camera,gear,player,opponent,combat,palace,grip
       else say('对手已离开剑阵',.8);
     });
   }
-  function beginForm(yaw){
-    if(!gear.spendForm())return;
-    const form=gear.form;
+  function beginForm(yaw,form=gear.form){
+    if(!gear.spendForm(form))return false;
     if(!fighting)player.heading=yaw;
     formCast=startFormSkill(form,hero,player.heading);
     formCast.age=0;
     formPhase=0;
-    say(form.action,.9);
+    say(form.stage?`${form.stage} / 5 · ${form.action}`:form.action,.9);
+    return true;
+  }
+  function staffTrigger(source,down,cancelled){
+    if(gear.form!==goldenStaff)return false;
+    if(cancelled||!available())staffInput.cancel(source);
+    else if(down)staffInput.press(source,performance.now());
+    else staffInput.release(source,performance.now());
+    return true;
   }
   function action(id,yaw){
     const [op,key]=id.split('-');
@@ -160,7 +170,10 @@ export function skyWeapons({scene,camera,gear,player,opponent,combat,palace,grip
       formCast.age+=dt;
       formPhase=min(1,formCast.age/formCast.form.seconds);
     }
-    if(trigger&&available()&&!swipe){
+    if(gear.form===goldenStaff){
+      if(!available()||swipe)staffInput.cancel();
+      else staffInput.update(dt,!formCast&&!gear.cooldown?form=>beginForm(yaw,form):null);
+    }else if(trigger&&available()&&!swipe){
       if(gun){
         if(!gear.ammo[kind])say('弹药已用完 · T 补给',.65);
         else if(gear.cooldown<.14)pending=.56;
@@ -184,7 +197,7 @@ export function skyWeapons({scene,camera,gear,player,opponent,combat,palace,grip
     pose.aim=aim;pose.kick=kick;pose.draw=draw;
     pose.locked=fight||aimWanted;
     if (gear.form && !customSword) {
-      pose.form=gear.form;
+      pose.form=formCast?.form??gear.form;
       pose.phase=formPhase;
       pose.swing=sin(PI*max(0,pose.phase));
       gear.model.userData.swing?.(pose.phase);
@@ -204,7 +217,7 @@ export function skyWeapons({scene,camera,gear,player,opponent,combat,palace,grip
     trail.update(dt,gear.model,form,formPhase);
     advanceFormSkill(formCast,formPhase,pulse=>{
       areas.show(formCast,pulse);
-      duelCue.emit({name:'weapon-impact',form:form.id});
+      duelCue.emit({name:'weapon-impact',form:form.id,formSound:form.skill.sound});
       if(!fighting||combat.status.phase!=='fight')return;
       if(pulse.zones.some(zone=>formZoneContains(formCast,zone,foe))){
         if(combat.strike(pulse.damage*.61,pulse.damage>=56,'#'+form.color.toString(16).padStart(6,'0')))hits++;
@@ -213,13 +226,18 @@ export function skyWeapons({scene,camera,gear,player,opponent,combat,palace,grip
     if(formPhase>=1){formCast=null;formPhase=-1;trail.clear()}
   }
   return {
-    enter,leave,clear,update,afterPose,action,
+    enter,leave,clear,update,afterPose,action,staffTrigger,
+    cancelStaffInput(){staffInput.cancel()},
     get ranged(){return ranged()},get usesGear(){return usesGear()},get aiming(){return aiming&&ranged()},
     get formHeading(){return formCast?.heading},
+    get staffCharge(){return staffInput.charge(performance.now())},
+    get staffEquipped(){return gear.form===goldenStaff},
     get status(){return {
       kind:gear.kind,form:gear.form?.id||null,aiming,ammo:gear.ammo,shots,hits,impacts,visible:grip.visible,
       cooldown:gear.cooldown,skills:gear.skills.cooldown,casts:gear.skills.count,
       flight:fx?.count||0,note:messageTime?shortNotice:'',
+      staffCharge:staffInput.charge(performance.now()),
+      staffMove:formCast?.form.stage||formCast?.form.heavy?formCast.form.action:null,
     }},
   };
 }

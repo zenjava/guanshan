@@ -3,6 +3,7 @@ import {attackCue,duelCue} from '../../../engine/resources/audio-events.js';
 import {inputScope} from '../../../engine/platform/browser/input.js';
 import { formById, goldenStaff } from '../domain/forms.js';
 import { advanceFormSkill, formZoneContains, startFormSkill } from '../domain/form-skills.js';
+import { staffAttack } from '../domain/staff-attack.js';
 import { racks } from '../rendering/armoury/models.js';
 import { glint } from '../rendering/armoury/trail.js';
 import { formSkillEffects } from '../rendering/form-skill-effects.js';
@@ -53,6 +54,7 @@ export function createEquipment({
   const modelFor = id => formById.has(id) ? rack.get(id) : gear[id];
   const cabinet = openCabinet(ui,renderer,modelFor,equip);
   let form = null, melee = null, streak = null, held = null;
+  const staffInput = staffAttack();
   const selectedId = () => form?.id || kind;
   let kind = 'none',
     open = false,
@@ -133,6 +135,7 @@ export function createEquipment({
       relockOnClose = !!duel?.active && look.locked();
       look.release();
       aim(false);
+      staffInput.cancel();
       ui.message();
     }
     open = on;
@@ -257,6 +260,7 @@ export function createEquipment({
       travelled: shot.distance,
       point: position?.toArray() || null,
       ...(shot.form ? { form:shot.form, targets:result.targets } : {}),
+      ...(shot.move ? { move:shot.move.action, stage:shot.move.stage ?? null, charged:!!shot.move.heavy } : {}),
     };
     window.dispatchEvent(new CustomEvent('guanshan-impact', { detail: { ...last } }));
     sync();
@@ -266,6 +270,8 @@ export function createEquipment({
   function cancelContact() {
     if (melee) resolved++;
     melee = null;
+    staffInput.cancel();
+    if (form === goldenStaff) walker.clearStrike();
     streak?.clear();
     areas.clear();
   }
@@ -307,26 +313,28 @@ export function createEquipment({
   function finishForm(cast, elapsed, strikes = [...cast.hits.values()]) {
     const first = strikes.at(-1);
     settle({ kind:'knife', id:cast.id, form:cast.form.id, origin:cast.origin,
-      position:first?.point ?? null, distance:0, elapsed },
+      position:first?.point ?? null, distance:0, elapsed,
+      move:cast.form.stage || cast.form.heavy ? cast.form : null },
     { ...first, hit:!!first, score:wildlife?.score, targets:strikes.map(hit => hit.id) });
   }
   function advanceForm(dt) {
     const t = walker.attackPhase;
     if (t >= 0 || melee) {
+      const move = melee?.form ?? walker.attackForm ?? form;
       held.userData.swing?.(t);
       if (!streak) streak = glint(scene);
-      streak.update(dt,held,form,t);
+      streak.update(dt,held,move,t);
       if (melee) {
         const cast = melee, phase = t < 0 ? 1 : t;
         const done = advanceFormSkill(cast, phase, pulse => {
           areas.show(cast, pulse);
-          duelCue.emit({ name:'weapon-impact', form:form.id });
+          duelCue.emit({ name:'weapon-impact', form:move.id, formSound:move.skill.sound });
           const strikes = duel?.active ? duel.strikeForm(cast, pulse) : huntArea(cast, pulse);
           for (const result of strikes) cast.hits.set(result.id, result);
         });
         if (done) {
           melee = null;
-          finishForm(cast, phase * form.seconds);
+          finishForm(cast, phase * move.seconds);
         }
       }
     } else {
@@ -335,29 +343,53 @@ export function createEquipment({
     }
     held.userData.lastPhase = t;
   }
+  function beginForm(move) {
+    melee = { ...startFormSkill(move, walker.position, walker.heading), id:fired, hits:new Map() };
+    if (autoLower > 0) autoLower = move.seconds+.06;
+  }
+  const canUseStaff = () => form === goldenStaff && !isBusy() && !open && !walker.portrait &&
+    !walker.airborne && (!walker.running || duel?.active) && !duel?.staffCasting && !ui.modalOpen();
+  function beginStaffMove(move) {
+    if (!canUseStaff() || cooldown || melee) return false;
+    if (!aiming) {
+      if (!aim(true)) return false;
+      autoLower = move.seconds+.06;
+    }
+    if (!walker.strike(move)) return false;
+    cooldown = move.seconds;
+    fired++;
+    attackCue.emit({ kind, id:fired, form:move.id, formSound:move.skill.sound });
+    beginForm(move);
+    note(move.stage ? `${move.stage} / 5 · ${move.action}` : move.action, move.seconds);
+    return true;
+  }
+  function staffUltimate() {
+    if (!canUseStaff() || !duel?.active || cooldown || melee) return;
+    if (!aiming && !aim(true)) return;
+    const cast = { id:fired+1, form, origin:walker.position.clone() };
+    if (!duel.castStaff(result => {
+      if (result) finishForm(cast, result.elapsed, result.hits);
+      else resolved++;
+    })) return;
+    fired++;
+    staffInput.cancel();
+    streak?.clear();
+    attackCue.emit({ kind, id:fired, form:form.id, ultimate:true });
+    aim(false);
+  }
   function fire() {
     if (isBusy() || kind === 'none' || open || !aiming || !walker.aiming || cooldown > 0) return;
     const spec = arsenal[kind];
     if (spec.capacity && !ammo[kind]) return;
     const draw = walker.draw;
-    const ultimate = form === goldenStaff && duel?.active;
-    if (ultimate) {
-      const cast = { id:fired+1, form, origin:walker.position.clone() };
-      if (!duel.castStaff(result => {
-        if (result) finishForm(cast, result.elapsed, result.hits);
-        else resolved++;
-      })) return;
-    } else if (walker.strike() === false) return;
+    if (walker.strike() === false) return;
     const id = ++fired;
     if (spec.capacity && !duel?.infiniteAmmo) ammo[kind]--;
-    if (!ultimate) cooldown = form?.seconds ?? spec.delay;
-    if (!ultimate) cursor(true);
-    attackCue.emit({ kind, id, form:form?.id, ultimate });
-    if (ultimate) {
-      aim(false);
-    } else if (form) {
-      melee = { ...startFormSkill(form, walker.position, walker.heading), id, hits:new Map() };
-      if (autoLower > 0) autoLower = form.seconds+.06;
+    cooldown = form?.seconds ?? spec.delay;
+    cursor(true);
+    attackCue.emit({ kind, id, form:form?.id });
+    if (form) {
+      beginForm(form);
     } else if (kind === 'knife') {
       contact(id,0);
     } else {
@@ -369,6 +401,10 @@ export function createEquipment({
     }
   }
   function attack() {
+    if (form === goldenStaff) {
+      if (canUseStaff()) staffInput.tap();
+      return;
+    }
     if (kind === 'sword') {
       if (!isBusy() && !open) duel.cast(1);
       return;
@@ -417,6 +453,10 @@ export function createEquipment({
   const holdMs = 130;
   function pull() {
     if (right) right.fired = true;
+    if (form === goldenStaff) {
+      if (canUseStaff()) staffInput.press('mouse', performance.now());
+      return;
+    }
     // A press can start during the previous weapon's cooldown. Keep it
     // only while held, without queuing a shot if the player lets go.
     if (duel?.active && kind === 'rifle' && ammo.rifle && cooldown > 0 && !open) {
@@ -424,7 +464,9 @@ export function createEquipment({
     } else attack();
     repeating = !!(duel?.active && kind === 'rifle' && aiming && !open && ammo.rifle > 0);
   }
-  function releaseTrigger() {
+  function releaseTrigger(commit = false) {
+    if (commit && canUseStaff()) staffInput.release('mouse', performance.now());
+    else staffInput.cancel('mouse');
     left = null;
     repeating = false;
   }
@@ -435,6 +477,7 @@ export function createEquipment({
     look.release();
     if (open) panel(false);
     releaseTrigger();
+    staffInput.cancel();
     pending = false;
     right = firePointer = null;
     autoLower = 0;
@@ -462,11 +505,17 @@ export function createEquipment({
     else aim(false);
   }
   watch(ui.fire, 'pointerdown', (e) => {
-    if (e.button !== 0 || !duel?.active || kind !== 'rifle') return;
+    if (e.button !== 0 || firePointer !== null ||
+        (form !== goldenStaff && (!duel?.active || kind !== 'rifle'))) return;
+    if (form === goldenStaff && (!canUseStaff() || !staffInput.press('button', performance.now()))) return;
+    if (form === goldenStaff && e.pointerType === 'touch') e.preventDefault();
     firePointer = e.pointerId;
     fireX=e.clientX;fireY=e.clientY;
     ui.fire.setPointerCapture(e.pointerId);
-    pull();
+    if (form !== goldenStaff) pull();
+  });
+  watch(ui.fire, 'contextmenu', e => {
+    if (form === goldenStaff) e.preventDefault();
   });
   watch(ui.fire,'pointermove',e=>{
     if(e.pointerId!==firePointer||!duel?.active||isBusy()||open)return;
@@ -476,12 +525,26 @@ export function createEquipment({
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
     watch(ui.fire, type, (e) => {
       if (e.pointerId !== firePointer) return;
+      if (type === 'pointerup' && canUseStaff()) staffInput.release('button', performance.now());
+      else staffInput.cancel('button');
       repeating = false;
       firePointer = null;
     });
   ui.fire.onclick = (e) => {
-    if (!e.detail || !duel?.active || kind !== 'rifle') attack();
+    if (!e.detail || (form !== goldenStaff && (!duel?.active || kind !== 'rifle'))) attack();
   };
+  ui.ultimate.onclick = staffUltimate;
+  for (const type of ['keydown', 'keyup']) watch(ui.fire, type, e => {
+    if (form !== goldenStaff || !['Space', 'Enter'].includes(e.code)) return;
+    consume(e);
+    if (!canUseStaff()) staffInput.cancel(e.code);
+    else if (type === 'keyup') staffInput.release(e.code, performance.now());
+    else if (!e.repeat) staffInput.press(e.code, performance.now());
+  });
+  watch(ui.fire, 'blur', () => {
+    staffInput.cancel('Space');
+    staffInput.cancel('Enter');
+  });
   ui.aim.onclick = () => aim(!aiming);
   ui.zoomBtns.forEach(
     (btn, i) =>
@@ -527,6 +590,9 @@ export function createEquipment({
           if (kind !== 'sword') equip('sword');
           duel.cast(1 + ['KeyQ', 'KeyE', 'KeyX'].indexOf(c));
         }
+      } else if (c === 'KeyN' && form === goldenStaff && duel?.active && !open) {
+        consume(e);
+        if (!e.repeat) staffUltimate();
       } else if (c === 'KeyT' && !e.repeat) {
         consume(e);
         replenish();
@@ -563,7 +629,7 @@ export function createEquipment({
     onButton(button, down) {
       if (button === 0) {
         if (down) pull();
-        else releaseTrigger();
+        else releaseTrigger(true);
       } else if (button === 2) {
         if (down) pressSight();
         else releaseSight();
@@ -585,8 +651,8 @@ export function createEquipment({
       if (e.button === 2) {
         consume(e);
         pressSight();
-      } else if (e.button === 0 && aiming) {
-        consume(e);
+      } else if (e.button === 0 && (aiming || form === goldenStaff)) {
+        if (aiming) consume(e);
         pull();
       }
     },
@@ -596,7 +662,7 @@ export function createEquipment({
     window,
     'mouseup',
     (e) => {
-      if (e.button === 0) releaseTrigger();
+      if (e.button === 0) releaseTrigger(true);
       if (e.button === 2) releaseSight();
     },
     { capture: true },
@@ -640,7 +706,10 @@ export function createEquipment({
     'pointermove',
     (e) => {
       if (isBusy() || open || e.pointerType !== 'mouse') return;
-      if (left && Math.hypot(e.clientX - left.x, e.clientY - left.y) > 4) left = null;
+      if (left && Math.hypot(e.clientX - left.x, e.clientY - left.y) > 4) {
+        left = null;
+        staffInput.cancel('mouse');
+      }
       if (duel?.active&&look.pan(e)) {
         e.stopImmediatePropagation();
         return;
@@ -662,12 +731,14 @@ export function createEquipment({
         e.button === 0 &&
         Math.hypot(e.clientX - left.x, e.clientY - left.y) <= 4;
       left = null;
-      if (tap && !aiming) attack();
+      if (form === goldenStaff) {
+        if (e.button === 0 && canUseStaff()) staffInput.release('mouse', performance.now());
+      } else if (tap && !aiming) attack();
     },
     { capture: true },
   );
   watch(canvas, 'lostpointercapture', e => {
-    if (e.pointerType === 'mouse' && !look.locked()) releaseTrigger();
+    if (e.pointerType === 'mouse' && !look.locked() && (form !== goldenStaff || e.buttons)) releaseTrigger();
   });
   watch(canvas, 'pointercancel', () => {
     right = null;
@@ -693,6 +764,7 @@ export function createEquipment({
   watch(document, 'visibilitychange', loseFocus);
   watch(window, 'resize', () => {
     left = null;
+    staffInput.cancel('mouse');
   });
   function update(dt) {
     look.update();
@@ -713,9 +785,15 @@ export function createEquipment({
       pull();
     }
     fx.update(dt);
-    if (form) advanceForm(dt);
+    if (form && !duel?.staffCasting) advanceForm(dt);
     areas.update(dt);
-    cursor(form === goldenStaff && duel?.active ? duel.staffCooldown > 0 : cooldown > 0);
+    if (form === goldenStaff) {
+      const now = performance.now(), available = canUseStaff();
+      if (available) staffInput.update(dt, beginStaffMove);
+      else staffInput.cancel();
+      ui.staff(available ? staffInput.charge(now) : 0, duel?.active ? duel.staffCooldown : null);
+    }
+    cursor(cooldown > 0);
     if (aiming && kind === 'sniper') ui.scale?.(walker.scopeFov || camera.fov);
     if (aiming && !walker.aiming) aim(false);
     if (aiming) {
@@ -728,7 +806,7 @@ export function createEquipment({
         pending = false;
         fire();
       }
-      if (autoLower > 0 && !pending && !repeating) {
+      if (autoLower > 0 && !pending && !repeating && !staffInput.holding) {
         autoLower -= dt;
         if (autoLower <= 0) aim(false);
       }
@@ -780,10 +858,10 @@ export function createEquipment({
       attackCue.emit({kind,id,scene:'sky'});
       return true;
     },
-    spendForm(){
+    spendForm(move = form){
       if (!form || cooldown > 0) return false;
-      cooldown = form.seconds;
-      attackCue.emit({kind, form:form.id, scene:'sky'});
+      cooldown = move.seconds;
+      attackCue.emit({kind, form:form.id, formSound:move.skill.sound, scene:'sky'});
       return true;
     },
   };
@@ -841,6 +919,7 @@ export function createEquipment({
         mouseLook: look.locked(),
         waitingForMouse: look.waiting,
         repeating,
+        staffCharge:staffInput.charge(performance.now()),
         draw: walker.draw,
         fired,
         resolved,

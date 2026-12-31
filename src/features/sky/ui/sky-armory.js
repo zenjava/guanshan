@@ -79,18 +79,18 @@ export function createSkyArmory(el,press){
   const q=s=>kit.querySelector(s),pack=q('.pack'),shot=q('.shot'),sight=q('.sight');
   const saber=q('.saber'),message=q('.kit-message');
   let trigger=null;
-  function release(){
+  function release(cancelled=true){
     if(trigger===null)return;
     const id=trigger;trigger=null;
     if(shot.hasPointerCapture(id))shot.releasePointerCapture(id);
-    shot.classList.remove('held');press('trigger',false);
+    shot.classList.remove('held');press('trigger',false,cancelled);
   }
   shot.onpointerdown=e=>{
     if(e.button!==0||trigger!==null)return;
     e.preventDefault();trigger=e.pointerId;shot.setPointerCapture(trigger);
     shot.classList.add('held');press('trigger',true);
   };
-  shot.onlostpointercapture=shot.onpointerup=shot.onpointercancel=e=>{if(e.pointerId===trigger)release()};
+  shot.onlostpointercapture=shot.onpointerup=shot.onpointercancel=e=>{if(e.pointerId===trigger)release(e.type!=='pointerup')};
   shot.onclick=e=>{if(!e.detail){press('trigger',true);press('trigger',false)}};
   function hide(){release();kit.hidden=cross.hidden=true}
   function update(s,fight,aimPoint){
@@ -101,8 +101,9 @@ export function createSkyArmory(el,press){
     hideIf(sight,!ranged);hideIf(shot,fight||!spec);
     set(sight.firstElementChild,s.aiming?'收镜':s.kind==='sniper'?'开镜':'瞄准');
     if(sight.getAttribute('aria-pressed')!==String(s.aiming))sight.setAttribute('aria-pressed',String(s.aiming));
-    if(spec)set(shot.firstElementChild,spec.action);
-    set(shot.lastElementChild,s.cooldown>0?s.cooldown.toFixed(1)+'s':s.form?'点击':'按住');
+    const staff=spec===goldenStaff,charging=staff&&s.staffCharge>0;
+    if(spec)set(shot.firstElementChild,charging?'蓄力':staff?'普攻':spec.action);
+    set(shot.lastElementChild,charging?Math.floor(s.staffCharge*100)+'%':s.cooldown>0?s.cooldown.toFixed(1)+'s':staff?'长按蓄力':s.form?'点击':'按住');
     for(let i=0;i<3;i++){
       const b=saber.children[i],d=s.skills[i];
       set(b.lastElementChild,d>.001?d.toFixed(1)+'s':letters[i]);
@@ -122,7 +123,7 @@ export function createSkyArmory(el,press){
 
 export function armoryList(state){
   const options=Object.entries(arsenal).map(([id,s])=>`<button class="arm-option" type="button" data-act="slot-${s.slot}" aria-pressed="${id===state.kind&&!state.form}"><kbd>${s.slot}</kbd>${gearIcon(id)}<span>${s.name}</span><small>${s.capacity?state.ammo[id]+' / '+s.capacity:id==='sword'?'剑法三式':'近身'}</small></button>`).join('');
-  const card = f => '<button type="button" data-act="form-'+f.id+'" title="'+f.skill.description+'" aria-pressed="'+(state.form===f.id)+'">'+f.name+'<small>'+f.action+'</small></button>';
+  const card = f => '<button type="button" data-act="form-'+f.id+'" title="'+f.skill.description+'" aria-pressed="'+(state.form===f.id)+'">'+f.name+'<small>'+(f===goldenStaff?'五段普攻 · 蓄力':f.action)+'</small></button>';
   const catalogue = '<details class="sky-forms"><summary>十八般兵器</summary><div>'+forms.map(card).join('')+'</div></details>';
   const relic = '<details class="sky-forms"><summary>神兵</summary><div>'+card(goldenStaff)+'</div></details>';
   return options+catalogue+relic+'<p class="kit-help">数字 1–5 切换装备，T 补给。Q 横斩，E 七剑，X 天剑。擂台上按 J 攻击，K 闪避，L 施法。</p>';

@@ -412,8 +412,8 @@ export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear,p
     }
   }
   function battleHud(){
-    hud.battle(combat.status,weapons.ranged?gear.specs[gear.kind].action:gear.form?.action||'攻击',
-      weapons.usesGear?gear.cooldown:combat.status.attackCd);
+    hud.battle(combat.status,weapons.staffEquipped?'普攻':weapons.ranged?gear.specs[gear.kind].action:gear.form?.action||'攻击',
+      weapons.usesGear?gear.cooldown:combat.status.attackCd,weapons.staffEquipped?weapons.staffCharge:null);
   }
   function clearSkillInput(){
     input.side=input.forward=0;
@@ -444,6 +444,8 @@ export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear,p
   }
   return {
     warm,stand,done,update,action,hotkey,drag,magnify,clearSkillInput,
+    staffTrigger(source,down,cancelled){return weapons.staffTrigger(source,down,cancelled||!interactive())},
+    cancelStaffInput:weapons.cancelStaffInput,
     castPalm:hero.castPalm,
     backdrop(dt,t,near){palace.update(dt,t);if(near)for(const m of masters.values())m.update(dt,t,m.body,camera.position.distanceToSquared(m.group.position))},
     get interactive(){return interactive()},

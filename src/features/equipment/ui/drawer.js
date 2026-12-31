@@ -121,7 +121,7 @@ export function openCabinet(ui,renderer,modelFor,equip){
         const b=document.createElement('button');
         b.dataset.form=item.id;
         b.dataset.held=String(held===item.id);
-        b.innerHTML=item.name+'<small>'+item.action+'</small>';
+        b.innerHTML=item.name+'<small>'+(item===goldenStaff?'五段普攻':item.action)+'</small>';
         b.onclick=()=>pick(item,tab);
         list.append(b);
       }
@@ -129,7 +129,7 @@ export function openCabinet(ui,renderer,modelFor,equip){
     for(const b of list.children)b.setAttribute('aria-pressed',String(b.dataset.form===info.id));
     query('.case-title b').textContent=info.name;
     query('.case-title em').textContent=model.name.split(' · ')[1]||'';
-    query('#arsenal-info strong').textContent=info.action;
+    query('#arsenal-info strong').textContent=info===goldenStaff?'五段普攻 · 蓄力重击':info.action;
     query('#arsenal-info small').textContent=info.skill ? info.skill.description :
       '随身兵器 · 数字 '+(sidearms.indexOf(info)+1)+' 快捷切换';
     const use=query('#arsenal-use');

@@ -268,7 +268,7 @@ export function skyHud(action,stick,press){
       const id=battlePresses.get(n);
       battlePresses.delete(n);
       if(id!==undefined&&n.hasPointerCapture(id))n.releasePointerCapture(id);
-      press(n.dataset.hold,false);n.classList.remove('held');
+      press(n.dataset.hold,false,true);n.classList.remove('held');
     }
     for(const n of airPresses.keys())stopAirPress(n);
   }
@@ -311,7 +311,7 @@ export function skyHud(action,stick,press){
     };
     n.onpointerup=n.onlostpointercapture=n.onpointercancel=e=>{
       if(battlePresses.get(n)!==e.pointerId)return;
-      battlePresses.delete(n);n.classList.remove('held');press(n.dataset.hold,false);
+      battlePresses.delete(n);n.classList.remove('held');press(n.dataset.hold,false,e.type!=='pointerup');
     };
     n.onclick=e=>{if(e.detail===0){press(n.dataset.hold,true);press(n.dataset.hold,false)}};
   }
@@ -421,7 +421,7 @@ export function skyHud(action,stick,press){
     show('随身行囊 · 村庄与天宫共用','装备',armoryList(state),
       btn('reload','补给弹药',true)+btn('slot-0','收起装备')+btn('close','返回'));
   }
-  function battle(s,verb='攻击',attackTime=s.attackCd){
+  function battle(s,verb='攻击',attackTime=s.attackCd,staffCharge=null){
     if(skillButton&&skillButton.hidden!==(s.phase!=='fight'))skillButton.hidden=s.phase!=='fight';
     for(const [b,name,hp,max] of [[bars.firstChild,'我'+(s.shield?' · 护盾 '+Math.ceil(s.shield):''),s.hp,s.maxHp],[bars.lastChild,s.enemyName,s.enemyHp,s.enemyMaxHp]]){
       text(b.querySelector('b'),name);text(b.querySelector('span'),Math.ceil(hp)+' / '+max);
@@ -429,13 +429,19 @@ export function skyHud(action,stick,press){
     }
     for(const [i,caption,key,d] of [[0,'闪避','K',s.dodgeCd],[1,s.skill.name,'Y / L',s.castCd],[2,verb,'J',attackTime]]){
       const n=row.children[i],remaining=d>0?(i===1?Math.max(.1,d):d).toFixed(1):'';
-      text(n.firstChild,caption);text(n.lastChild,d>0?remaining+'s':key);
+      const charging=i===2&&staffCharge>0;
+      text(n.firstChild,charging?'蓄力':caption);
+      text(n.lastChild,charging?Math.floor(staffCharge*100)+'%':d>0?remaining+'s':key);
       if(i===1){
         if(n.dataset.skill!==s.skill.id){
           n.dataset.skill=s.skill.id;
           n.firstChild.style.color=s.skill.color;
         }
         const title=caption+(d>0?' · 冷却剩余 '+remaining+' 秒':'（Y 或 L）');
+        if(n.title!==title)n.title=title;
+      }
+      if(i===2){
+        const title=staffCharge!==null?'点按 J 接续五段普攻 · 长按后松开蓄力重击':caption+'（J）';
         if(n.title!==title)n.title=title;
       }
       const dim=String(d>0&&i!==2);

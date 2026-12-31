@@ -38,11 +38,13 @@ export function createSkyJourney({canvas,camera,renderer,scene,render,flight,rid
   let pinch=null,enterCS=false,offsetYaw=0,offsetPitch=0;
   const active=()=>leg!=='off';
   function reset(){
+    city?.cancelStaffInput();
     held.clear();touch.clear();taps.clear();contacts.clear();pinch=null;
     stickX=stickY=0;hud?.release();
   }
   const stick=(x,y)=>{stickX=x;stickY=y};
-  function press(action,down){
+  function press(action,down,cancelled=false){
+    if(leg==='city'&&(action==='attack'||action==='trigger')&&city.staffTrigger(action,down,cancelled))return;
     if(down){touch.add(action);taps.add(action)}else touch.delete(action);
   }
   let suspendedAt=null;
@@ -228,6 +230,8 @@ export function createSkyJourney({canvas,camera,renderer,scene,render,flight,rid
     e.stopImmediatePropagation();
     if(code==='Tab'||((code==='Enter'||code==='Space')&&e.target.closest?.('#cloud-city button')&&e.type==='keydown'))return;
     e.preventDefault();
+    if(leg==='city'&&city.phase==='fight'&&code==='KeyJ'&&
+       (e.repeat||city.staffTrigger(code,e.type==='keydown')))return;
     if(e.type==='keyup'){held.delete(code);return}
     if(e.repeat)return;
     if(leg==='city'){
@@ -287,8 +291,9 @@ export function createSkyJourney({canvas,camera,renderer,scene,render,flight,rid
       // A walk-mode drag steers the camera. Commit a click on release so
       // looking around never spends an arrow, a round or a sword cooldown.
       const shoot=aim&&e.button===0&&e.pointerType==='mouse';
-      if(shoot&&city.phase==='fight')press('trigger',true);
-      contacts.set(e.pointerId,{x:e.clientX,y:e.clientY,click:shoot&&city.phase==='walk',travel:0});
+      const staff=shoot&&city.staffTrigger(e.pointerId,true);
+      if(shoot&&!staff&&city.phase==='fight')press('trigger',true);
+      contacts.set(e.pointerId,{x:e.clientX,y:e.clientY,staff,click:shoot&&!staff&&city.phase==='walk',travel:0});
       return;
     }
     if(e.type==='pointermove'){
@@ -296,6 +301,8 @@ export function createSkyJourney({canvas,camera,renderer,scene,render,flight,rid
       const x=e.clientX-prev.x,y=e.clientY-prev.y;
       prev.x=e.clientX;prev.y=e.clientY;
       prev.travel+=hypot(x,y);
+      if(prev.staff&&city.phase==='walk'&&(prev.travel>=5||contacts.size>1))
+        city.staffTrigger(e.pointerId,false,true);
       if(contacts.size>1){
         const [a,b]=contacts.values(),r=max(1,hypot(a.x-b.x,a.y-b.y));
         a.click=b.click=false;
@@ -309,9 +316,13 @@ export function createSkyJourney({canvas,camera,renderer,scene,render,flight,rid
     }
     if(e.type==='pointerup'||e.type==='lostpointercapture'||e.type==='pointercancel'){
       const prev=contacts.get(e.pointerId);
+      if(prev?.staff){
+        const dragged=city.phase==='walk'&&prev.travel+hypot(e.clientX-prev.x,e.clientY-prev.y)>=5;
+        city.staffTrigger(e.pointerId,false,e.type!=='pointerup'||dragged);
+      }
       if(e.type==='pointerup'&&prev?.click&&prev.travel+hypot(e.clientX-prev.x,e.clientY-prev.y)<5)
         press('trigger',true);
-      if(e.pointerType==='mouse')press('trigger',false);
+      if(e.pointerType==='mouse'&&!prev?.staff)press('trigger',false);
       contacts.delete(e.pointerId);pinch=null;
     }
   }

@@ -24,8 +24,8 @@ function resonance(ctx, action, hz, duration, gain, bend, wave) {
   osc.stop(end);
 }
 
-export function playSkillSound({ctx,action,play,has}, {form,skill,index,ultimate,impact}) {
-  const [rate,hz] = formSkills[form]?.sound || arts[skill] || swords[(index ?? 1) - 1] || swords[0];
+export function playSkillSound({ctx,action,play,has}, {form,formSound,skill,index,ultimate,impact}) {
+  const [rate,hz] = formSound || formSkills[form]?.sound || arts[skill] || swords[(index ?? 1) - 1] || swords[0];
   const heavy = hz < 300;
   if (impact) {
     resonance(ctx,action,ultimate ? 79 : hz * .48,ultimate ? .85 : .21,ultimate ? .24 : .11,.54,'triangle');

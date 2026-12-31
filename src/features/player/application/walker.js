@@ -116,12 +116,13 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     stance = s;
     return true;
   }
+  let equippedForm = null;
   function equip(kind, form = null) {
     if (!['none', 'knife', 'bow', 'rifle', 'sniper'].includes(kind)) return false;
-    if (pose.kind === kind && pose.form === form) return true;
+    if (pose.kind === kind && equippedForm === form) return true;
     setAim(false);
     pose.kind = kind;
-    pose.form = form;
+    equippedForm = pose.form = form;
     pose.phase = -1;
     pose.aim = pose.draw = pose.kick = pose.swing = 0;
     strikeTime = 1;
@@ -139,11 +140,18 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     if (Number.isFinite(degrees)) scopeFov = clamp(degrees, 6, 28);
     return scopeFov;
   }
-  function strike() {
+  function strike(form = equippedForm) {
     if (pose.kind === 'none' || !active || flying || portrait) return false;
     strikeTime = 0;
-    if (pose.form) pose.phase = 0;
+    pose.form = form;
+    if (form) pose.phase = 0;
     return true;
+  }
+  function clearStrike() {
+    strikeTime = 1;
+    pose.form = equippedForm;
+    pose.phase = -1;
+    pose.swing = 0;
   }
   function faceView(angle, tilt = pitch) {
     if (!Number.isFinite(angle + tilt)) return false;
@@ -172,8 +180,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
   function resetPose() {
     stance = 'stand';
     aiming = false;
-    strikeTime = 1;
-    pose.phase = -1;
+    clearStrike();
     level = pose.low = pose.prone = pose.aim = pose.draw = pose.kick = pose.swing = 0;
     pose.eye = 1.6;
     pose.locked = viewLocked;
@@ -191,12 +198,13 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     level = blendStance(level, stance, dt, stand ? 8.2 : combat ? 5.35 : 3.05, pose);
     const advance = (v, target, rate) => v + clamp(target - v, -dt * rate, dt * rate);
     pose.aim = advance(pose.aim, Number(aiming), combat && pose.kind !== 'sniper' ? 8.5 : 4.8);
-    strikeTime = Math.min(1, strikeTime + dt);
+    strikeTime = Math.min(Math.max(1, pose.form?.seconds ?? 0), strikeTime + dt);
     pose.kick = Math.sin(Math.PI * Math.min(1, strikeTime / 0.21)) * Math.exp(-9 * strikeTime);
     pose.swing = Math.sin(Math.PI * smoothstep(strikeTime, 0, 0.43));
     if (pose.form) {
       pose.phase = strikeTime < pose.form.seconds ? strikeTime / pose.form.seconds : -1;
       pose.swing = Math.sin(Math.PI * Math.max(0, pose.phase));
+      if (pose.phase < 0) pose.form = equippedForm;
     }
     pose.draw =
       pose.kind === 'bow'
@@ -881,6 +889,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
   return {
     weaponSocket,
     get attackPhase() { return pose.form ? pose.phase : -1; },
+    get attackForm() { return pose.form; },
     castPalm:id=>visitor?.castPalm(id),
     clearInput:ui.clear,
     struck(pos, v, t, landed, height, tilt=0, bank=0) {
@@ -909,6 +918,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
       return scopeFov;
     },
     strike,
+    clearStrike,
     setStance,
     faceView,
     setViewLock,
@@ -959,7 +969,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
       return !!world?.onRoof && !flying && !airborne;
     },
     jump: () => jump(),
-    vault: () => jump(12.8),
+    vault: (power = 12.8) => jump(power),
     get airborne() {
       return airborne;
     },

@@ -5,6 +5,22 @@ const circle = (ahead, radius, side = 0, inner = 0) => ({ kind: 'circle', ahead,
 const pulse = (offset, damage, ...zones) => ({ offset, damage, zones });
 const skill = (description, sound, ...pulses) => ({ description, sound, pulses });
 
+export const staffStrikes = [
+  skill('', [1.1, 340], pulse(0, 29, fan(2.85, 126, -14))),
+  skill('', [1.25, 420], pulse(0, 32, fan(3.05, 145, 19))),
+  skill('', [1.43, 535], pulse(0, 37, line(4.1, .68))),
+  skill('', [.96, 265], pulse(0, 41, circle(0, 2.85))),
+  skill('', [.74, 184], pulse(0, 57, circle(2.05, 2.15))),
+];
+
+export function chargedStaffStrike(power) {
+  const reach = 2.8 + 1.3 * power;
+  const radius = 2.15 + 1.35 * power;
+  return skill('', [.64, 155],
+    pulse(0, Math.round(73 + 45 * power), circle(reach, radius)),
+    pulse(.17, Math.round(24 + 22 * power), circle(reach, radius + 1.15 + power, 0, radius)));
+}
+
 export const formSkills = {
   dao: skill('扇形回斩，随后掠过近身侧翼', [1.25, 520], pulse(0, 37, fan(3.8, 135)), pulse(.16, 18, fan(2.7, 88, 86))),
   qiang: skill('直线枪芒贯穿沿途目标', [1.48, 670], pulse(0, 56, line(7.8, .95))),
@@ -24,7 +40,7 @@ export const formSkills = {
   bang: skill('重棒扫出大扇面，外围棍风再扩一圈', [.70, 192], pulse(0, 62, fan(3.5, 154)), pulse(.18, 28, { ...fan(5.1, 154), inner: 3.5 })),
   guai: skill('先拂身后，再回身扫前', [1.41, 560], pulse(-.16, 27, fan(2.75, 156, 180)), pulse(0, 39, fan(3.25, 124))),
   liuxing: skill('甩出流星锤，沿线追击并在远处炸开', [.83, 375], pulse(0, 39, line(5.5, .86)), pulse(.19, 58, circle(6.3, 2.45))),
-  jingubang: skill('一棍震开前方，真人 CS 中跃起砸落并震击全场', [.58, 146], pulse(0, 80, circle(3.2, 3.3)), pulse(.23, 46, circle(3.2, 5.9, 0, 3.3))),
+  jingubang: skill('点按普攻接续五段棍法，长按松手打出蓄力重击。真人 CS 可按 N 震击全场。', [.58, 146], pulse(0, 80, circle(3.2, 3.3)), pulse(.23, 46, circle(3.2, 5.9, 0, 3.3))),
 };
 
 export function startFormSkill(form, origin, heading) {

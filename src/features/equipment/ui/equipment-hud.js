@@ -1,3 +1,5 @@
+import { goldenStaff } from '../domain/forms.js';
+
 const svg = (paths, view = '0 0 24 24') =>
   '<svg viewBox="' + view + '" aria-hidden="true">' + paths + '</svg>';
 const pack = svg(
@@ -80,7 +82,7 @@ const style = `
 #gear-pouch .touch-tip{display:none}
 #gear-tools{position:absolute;display:flex;align-items:center;gap:10px;right:calc(var(--rail) + 70px);bottom:133px}
 #gear-tools button{flex-direction:column;height:53px;width:53px;gap:3px;font-size:11px;line-height:1.1;border-radius:50%;background:#0b2722a8}
-#gear-tools #gear-fire{width:61px;height:61px;background:#53321fd9;border:1px solid #ffedceba}
+#gear-tools #gear-fire{width:61px;height:61px;background:#53321fd9;border:1px solid #ffedceba;touch-action:none;user-select:none;-webkit-touch-callout:none}
 #gear-tools #gear-fire:active{background:#a64721}
 #gear-tools #gear-aim[aria-pressed=true]{background:var(--linen);color:#3e2d1b}
 #gear-tools #gear-fire[data-wait=true]{border-color:#ffe49f6e}
@@ -181,6 +183,9 @@ body.gear-open #gear-pouch{animation:gear-unfold .16s ease-out}
 #gear-destinations #gear-arena:hover{background:#a14e2b}
 @media(max-height:640px){#gear-pouch{gap:8px}#gear-items button{height:77px}#gear-items .figure{height:40px}}
 #gear-fire[data-form]{width:auto;min-width:62px;border-radius:30px;padding:0 10px;white-space:nowrap}
+#gear-tools #gear-ultimate{width:auto;min-width:62px;padding:0 10px;border-radius:28px;white-space:nowrap;color:#ffe6aa}
+#gear-tools #gear-ultimate[data-wait=true]{color:#d9d5c8}
+#gear-charge{position:absolute;right:0;bottom:100%;margin:0 0 5px;width:88px;height:7px;accent-color:#ffd477}
 @media(prefers-reduced-motion:reduce){body.gear-open #gear-pouch{animation:none}}
 `;
 
@@ -243,6 +248,8 @@ export function makeHud() {
   <div id="gear-tools" hidden>
     <button type="button" class="glass" id="gear-aim" title="切换瞄准 · 也可按住右键" aria-pressed="false">${ring}<span>瞄准</span></button>
     <button type="button" class="glass" id="gear-fire" title="使用当前装备 · 也可点击左键">${use}<span>使用</span></button>
+    <button type="button" class="glass" id="gear-ultimate" hidden aria-keyshortcuts="N" title="发动擎天镇山（N）"><span>擎天镇山</span><kbd>N</kbd></button>
+    <progress id="gear-charge" max="1" value="0" hidden aria-label="金箍棒蓄力"></progress>
   </div>
   <section id="gear-pouch" class="glass" aria-labelledby="gear-title" hidden>
     <div class="gear-head">
@@ -274,6 +281,7 @@ export function makeHud() {
     refill: $('#gear-stock'),
     hunt: $('#gear-hunt'),
     fire: $('#gear-fire'),
+    ultimate: $('#gear-ultimate'),
     aim: $('#gear-aim'),
     traditional: $('#gear-traditional'),
     birds: $('#gear-birds'),
@@ -295,6 +303,16 @@ export function makeHud() {
     feedback: $('#gear-feedback'),
     impact: $('#gear-impact'),
   };
+  const chargeMeter = $('#gear-charge');
+  const ultimateKey = ui.ultimate.querySelector('kbd');
+  function staff(charge, cooldown) {
+    chargeMeter.hidden = !charge;
+    chargeMeter.value = charge;
+    ui.ultimate.hidden = cooldown === null;
+    ui.ultimate.dataset.wait = String(cooldown > 0);
+    const label = cooldown > 0 ? Math.ceil(cooldown)+'s' : 'N';
+    if (ultimateKey.textContent !== label) ultimateKey.textContent = label;
+  }
   function display(kind, ammo, score, form = null, infiniteAmmo = false) {
     const x = form || arsenal[kind],
       label = x?.name ?? '装备';
@@ -306,7 +324,10 @@ export function makeHud() {
       ui.toggle.dataset.kind = kind;
       $('#gear-toggle .pack').innerHTML = form ? entry.querySelector('.figure').innerHTML : x ? icon(kind) : pack;
       $('#gear-toggle .gear-label').textContent = label;
-      $('#gear-fire span').textContent = x?.action || '使用';
+      $('#gear-fire span').textContent = form === goldenStaff ? '普攻' : x?.action || '使用';
+      ui.fire.title = form === goldenStaff ? '点按接续五段普攻 · 长按后松开蓄力重击' :
+        kind === 'rifle' ? '按住连发 · 也可按住左键' : '使用当前装备 · 也可点击左键';
+      staff(0, null);
     }
     $('#gear-tools').hidden = !x || kind==='sword';
     const rest = $('#gear-toggle small');
@@ -331,7 +352,7 @@ export function makeHud() {
     $('#gear-stock span').textContent = infiniteAmmo ? '无限' : full ? '已满' : '补给';
     const help = $('#gear-help');
     help.hidden = !x;
-    if (x) help.textContent = form ? '左键 '+form.action+' · G 换装' : kind==='sword'?'横斩 Q · 七剑 E · 天剑 X':x.capacity && !ammo[kind] ? '按 T 补给' : kind==='sniper'?($('#gear-scope').hidden?'右键开镜 · 拖动瞄准':'拖动瞄准 · 滚轮变倍 · 单击开火'):'右键瞄准 · 左键' + x.action;
+    if (x) help.textContent = form === goldenStaff ? '左键五段普攻 · 长按蓄力' : form ? '左键 '+form.action+' · G 换装' : kind==='sword'?'横斩 Q · 七剑 E · 天剑 X':x.capacity && !ammo[kind] ? '按 T 补给' : kind==='sniper'?($('#gear-scope').hidden?'右键开镜 · 拖动瞄准':'拖动瞄准 · 滚轮变倍 · 单击开火'):kind==='rifle'?'右键瞄准 · 按住左键连发':'右键瞄准 · 左键' + x.action;
   }
   function reticle(active, scoped) {
     document.body.classList.toggle('gear-in-sight', active);
@@ -354,5 +375,5 @@ export function makeHud() {
   const suppressed=()=>document.hidden||document.body.classList.contains('clean');
   const ownsFocus=canvas=>ui.pouch.matches(':focus-within')||document.activeElement===canvas;
   const modalOpen=()=>!!document.querySelector(modal);
-  return Object.assign(ui, {suppressed,ownsFocus,modalOpen,display,reticle,panel,scale,zoomBtns:[...root.querySelectorAll('#gear-scale button:not(#scope-rate)')]});
+  return Object.assign(ui, {suppressed,ownsFocus,modalOpen,display,reticle,panel,scale,staff,zoomBtns:[...root.querySelectorAll('#gear-scale button:not(#scope-rate)')]});
 }
