@@ -14,5 +14,5 @@ export const animalForms = {
   lion: '狮子',
 };
 
-export const cloneCount = 20;
+export const cloneCount = 300;
 export const thunderRadius = 10;

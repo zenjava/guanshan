@@ -1,4 +1,4 @@
-import { animalForms, characters } from '../domain/characters.js';
+import { animalForms, characters, cloneCount } from '../domain/characters.js';
 
 export function characterSkillControls(root, cast, transform) {
   const bar = document.createElement('section');
@@ -57,7 +57,7 @@ export function characterSkillControls(root, cast, transform) {
     }
     const skill = avatar === 'wukong' ? '毫毛分身' : characters[avatar].ability;
     primary.title = {
-      wukong: '召唤 20 名分身参战 15 秒',
+      wukong: `召唤 ${cloneCount} 名分身参战 15 秒`,
       thor: '以落点为中心，直接淘汰 10 米范围内的敌人',
       zoro: '连续挥出三道剑气，攻击正面 8 米范围',
       yang: '巨化腾空 10 秒，追击敌人并向地面重炮齐射',

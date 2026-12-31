@@ -52,7 +52,7 @@ export function arenaCharacters({ scene, terrain, walker, opponents, announce, s
         strikeIn: .42 + .07 * (i % 5), rethink: 0, preference: i % 2 ? 1 : -1, target: null });
     }
     cloneMeshes.update(clones, 0);
-    announce('毫毛分身 · 20 名分身参战');
+    announce(`毫毛分身 · ${cloneCount} 名分身参战`);
   }
   function approach(clone, enemy, dt) {
     const { p } = clone;
