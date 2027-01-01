@@ -64,6 +64,7 @@ export function createMapPeople({
 }) {
   const group = sceneLayer('地图人物');
   const detail = villageDetail(camera);
+  const shadowPositions = [];
   const roles = training ? Object.keys(kinds) : ['masked', 'civilian'];
   const here = vec3(),
     ahead = vec3(),
@@ -215,10 +216,13 @@ export function createMapPeople({
     }
     if (refresh) populate(residents, position, heading);
     detail.update(people, map);
+    shadowPositions.length = 0;
     for (const person of people.values()) {
       if (person.map !== map || person.settled) continue;
       const downFor = person.downAt === null ? -1 : Math.max(0, time - person.downAt);
       person.model.pose(person, animationTime, downFor, landingAt);
+      if (person.model.actor && person.position.distanceToSquared(camera.position) < 20 ** 2)
+        shadowPositions.push(person.position);
       person.settled = downFor >= person.model.fallDuration;
     }
   }
@@ -331,6 +335,7 @@ export function createMapPeople({
 
   return {
     update,
+    shadowPositions,
     trace,
     hit,
     forEachMasked,

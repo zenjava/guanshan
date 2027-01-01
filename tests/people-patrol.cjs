@@ -142,6 +142,7 @@ async function main() {
       target = x;
     });
     const detailed = target.model.actor;
+    assert.ok(people.shadowPositions.includes(target.position), "近处巡逻黑衣人需要逐帧更新阴影");
     const leftKnee = detailed.sides[1].calf;
     const knee = leftKnee.getWorldPosition(V());
     const body = target.model.root;
@@ -198,6 +199,7 @@ async function main() {
     assert.equal(target.settled, true);
     tick(0.05, null);
     assert.equal(people.status.length, 0);
+    assert.equal(people.shadowPositions.length, 0);
     assert.equal(detailed.root.parent, null);
     tick(0.03, 'court-1');
     assert.ok(people.status.every(p => !ids.includes(p.id)));

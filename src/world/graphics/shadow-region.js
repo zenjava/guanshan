@@ -1,4 +1,4 @@
-import {Vector3,Sphere,Vector4,PCFSoftShadowMap} from 'three';
+import {Box3,Vector3,Sphere,Vector4,PCFSoftShadowMap} from 'three';
 
 // Walking requires the visitor's shadow every frame. Between the ordinary
 // wind-driven refreshes, reuse the unchanged depth outside both the previous
@@ -10,17 +10,25 @@ export function shadowRegion(scene,renderer,light){
  const a=new Vector3(),b=new Vector3(),original=new Vector4(),volume=new Sphere();
  const fixed=scene.children.filter(o=>o.isMesh&&!o.matrixAutoUpdate&&o.frustumCulled&&!o.isSkinnedMesh);
  const muted=[];
+ const previous=new Box3(),current=new Box3(),bounds=new Box3();
  const stats={full:0,region:0};
  let lastMap,lastFull=-Infinity;
  function record(position,t,all){
-   last.copy(position);
+   last.copy(position);previous.copy(current);
    if(all){
      lastMap=shadow.map;lastFull=t;
      eye.copy(light.position);target.copy(light.target.position);
      stats.full++;
    }else stats.region++;
  }
- function draw(render,position,t,local){
+ function draw(render,position,t,local,patrols){
+   // Keep world bounds across frames. A slot can change owners or disappear.
+   current.makeEmpty();
+   if(patrols)for(const p of patrols)current.expandByPoint(p);
+   if(!renderer.shadowMap.needsUpdate&&(!current.isEmpty()||!previous.isEmpty())){
+     renderer.shadowMap.needsUpdate=true;
+     local=true;
+   }
    if(!renderer.shadowMap.needsUpdate)return render();
    const map=shadow.map;
    if(!local||!map||map!==lastMap||map.scissorTest||renderer.shadowMap.type!==PCFSoftShadowMap||
@@ -31,6 +39,12 @@ export function shadowRegion(scene,renderer,light){
    const matrix=shadow.matrix;
    const project=(out,p)=>{out.copy(p);out.y+=.96;out.applyMatrix4(matrix)};
    project(a,last);project(b,position);
+   bounds.copy(current).union(previous);
+   if(!bounds.isEmpty()){
+     bounds.min.y+=.96;bounds.max.y+=.96;
+     bounds.applyMatrix4(matrix).expandByPoint(a).expandByPoint(b);
+     a.copy(bounds.min);b.copy(bounds.max);
+   }
    // The unarmed rig fits in a sphere centred 96 cm above the feet even
    // while prone. Leave room for the stride, backpack and PCF filter.
    const dx=2.18/(cam.right-cam.left),dy=2.18/(cam.top-cam.bottom);

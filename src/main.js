@@ -785,7 +785,8 @@ function drawVillage(dt){
     performance.mark('guanshan:draw');
   }
   if(rides.active)drawRide(rides.shadowGroup,elapsed,localShadow&&stableBuildings,rides.shadowRadius);
-  else drawShadows(duel.active?drawArena:drawVillageScene,walker.position,elapsed,localShadow&&stableBuildings);
+  else drawShadows(duel.active?drawArena:drawVillageScene,walker.position,elapsed,localShadow&&stableBuildings,
+    mode===5&&!duel.active&&stableBuildings?people.shadowPositions:undefined);
   world.afterDraw();
 }
 const huntCompass=lionGuide($('#hunt-nav'));
