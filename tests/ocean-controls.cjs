@@ -1,6 +1,6 @@
 const es=require('esbuild'),assert=require('node:assert/strict'),T=require('three');
 (async()=>{
- const compiled=await es.build({entryPoints:['src/features/ocean/application/ocean.js'],bundle:true,platform:'node',write:false,plugins:[{
+ const compiled=await es.build({stdin:{resolveDir:process.cwd(),contents:"export {createOcean} from './src/features/ocean/application/ocean.js';export {mooring} from './src/world/ocean/domain/berths.js'"},bundle:true,platform:'node',write:false,plugins:[{
  name:'ports',setup(build){
   build.onLoad({filter:/ocean-ui.js$/},()=>({contents:'export const oceanUI=o=>(globalThis.oceanPorts=o,{close(){},open(){},visibility(){},tick(){}})'}));
   build.onLoad({filter:/ocean-view.js$/},()=>({contents:'export const oceanView=()=>({update(){},root:{},beach:{footprints:0}})'}));
@@ -13,6 +13,7 @@ const es=require('esbuild'),assert=require('node:assert/strict'),T=require('thre
  const camera=new T.PerspectiveCamera(),input=new T.Vector2();
  const walker={position:new T.Vector3(),waterInput:()=>input,dropAt(x,z,y){this.position.set(x,y,z)},faceView(y,p){this.viewYaw=y;this.viewPitch=p},waterPose(){},reset(){this.position.set(0,0,0)}};
  const o=m.exports.createOcean({walker,terrain,geo:geography(terrain),camera,climate,enterWalk(){},notice(){}});
+ m.exports.mooring(terrain);
  const {action}=globalThis.oceanPorts;
  function tick(n=1){for(let i=0;i<n;i++){climate.state.time+=.05;o.pilot(.05);o.update(.05,true)}}
  o.go('ocean');tick();assert.equal(o.status().mode,'walk');action('surf');tick(80);assert(o.status().ride>0);
@@ -36,5 +37,19 @@ const es=require('esbuild'),assert=require('node:assert/strict'),T=require('thre
  walker.animal='';tick();
  assert(camera.position.distanceTo(walker.position)<6);
  for(let i=0;i<16;i++){o.go('island',i);tick();assert.equal(o.status().mode,'walk')}
+ action('take');assert.equal(o.status().mode,'walk');
+ o.go('carrier');tick();assert(o.status().canTake);
+ walker.airborne=true;action('take');assert.equal(o.status().mode,'walk');
+ walker.airborne=false;action('take');assert.equal(o.status().mode,'helm');
+ const start=o.status().navigation;
+ action('sail',{x:start.x,z:start.z+9});tick(12);
+ assert.equal(o.status().navigation.target,null);assert.equal(o.status().speed,0);
+ assert(Math.abs(o.status().navigation.z-start.z-9)<1e-6);
+ action('gear',1);action('rudder',1);tick(12);action('rudder',0);
+ assert.equal(o.status().speed,6);assert.equal(o.status().deck,'福建舰');
+ const end=terrain.pointFor(0);assert(Math.hypot(walker.position.x-end.x,walker.position.z-end.z)<1e-6);
+ action('release');tick();assert(o.status().canTake);assert.equal(o.status().mode,'walk');
+ action('take');action('gear',1);tick();o.update(.05,false);
+ assert.equal(o.status().mode,'walk');assert.equal(o.status().navigation.gear,0);
  o.go('village');tick();assert(!o.status().near);console.log('ocean controller flow passed');
 })();

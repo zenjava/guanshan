@@ -1,5 +1,5 @@
 import {islands,radial,outer,globalPoint,islandPoint,shore} from '../../../world/ocean/domain/geography.js';
-import {berths,station,flightDeck} from '../../../world/ocean/domain/berths.js';
+import {berths,deckPoint,flightDeck} from '../../../world/ocean/domain/berths.js';
 import {marineLanding,seaStateLabel} from '../domain/marine-landing.js';
 const {cos,sin,PI,min,round,hypot}=Math;
 const colors=[[0,99,198,183],[200,48,158,164],[1750,29,117,143],[3850,23,76,110],[4800,16,57,89],[8000,8,28,63]];
@@ -33,18 +33,18 @@ export function marineChart({layout,surface,terrain,ocean,geo,screen,getScale,vi
  `;
  const box=el('div','depth-info',layout),info=el('div','point-summary',box);
  const listBox=el('select','marine-list',box);listBox.setAttribute('aria-label','选择海洋落点');
- const boats=berths.map(v=>({...terrain.pointFor(v.i),name:v.name,key:'deck'+v.i}));
+ const boats=berths.map(v=>({ship:v.i,get x(){return terrain.pointFor(v.i).x},get z(){return terrain.pointFor(v.i).z},name:v.name,key:'deck'+v.i}));
  const locations=[{...radial(3969),name:'白沙湾',key:'sand'},{...radial(30000),name:'海沟',key:'trench'},{...radial(4150),name:'珊瑚礁',key:'reef'},...islands.map((o,i)=>({...o,key:'island'+i}))];
  listBox.innerHTML='<option value="">选择海洋落点</option><optgroup label="海岸与海域">'+locations.slice(0,3).map(p=>'<option value="'+p.key+'">'+p.name+'</option>').join('')+'</optgroup><optgroup label="舰艇甲板">'+boats.map(p=>'<option value="'+p.key+'">'+p.name+'</option>').join('')+'</optgroup><optgroup label="群岛">'+locations.slice(3).map(p=>'<option value="'+p.key+'">'+p.name+'</option>').join('')+'</optgroup>';
  listBox.onchange=()=>{const dest=[...locations,...boats].find(p=>p.key===listBox.value);if(!dest)return;
  view(dest.x,dest.z,dest.ship!=null?1100:dest.scale?Math.max(2200,dest.scale*4.3):1450);setPin(dest.x,dest.z);surface.focus({preventScroll:true});listBox.value=''};
- const group={...station,name:'福建舰编队',key:'fleet'};
+ const group={get x(){return berths[0].x},get z(){return berths[0].z},name:'福建舰编队',key:'fleet'};
  const pins=[group,...boats,...locations].map(item=>{
   const el=document.createElement('button');wrap.append(el);el.textContent=item.name;el.dataset.ocean=item.key;
   el.onclick=()=>{if(item===group)return focusFleet();setPin(item.x,item.z);surface.focus({preventScroll:true})};
-  return {...item,el}
+  return Object.assign(item,{el})
  });
- function focusFleet(){view(station.x,station.z,1150);setPin(boats[0].x,boats[0].z)}
+ function focusFleet(){view(group.x,group.z,1150);setPin(boats[0].x,boats[0].z)}
  function focusSea(){const p=globalPoint(13600,10700);view(p.x,p.z,27000)}
  const base=document.createElement('canvas'),side=760;let ready=false;
  function bathymetry(){
@@ -91,7 +91,7 @@ export function marineChart({layout,surface,terrain,ocean,geo,screen,getScale,vi
   c.stroke();
   if(scale<4300)for(const v of berths){
    const pts=v.i===0?flightDeck:[[-v.b,-v.length*.48],[v.b,-v.length*.48],[v.b,v.length*.26],[0,v.length*.5],[-v.b,v.length*.26]];
-   path(pts.map(([x,z])=>px(v.x+x,v.z+z)),'#a3b8ba','#eff5ed');
+   path(pts.map(([x,z])=>{const p=deckPoint(v,x,z);return px(p.x,p.z)}),'#a3b8ba','#eff5ed');
   }
   c.restore();
   if(scale>11000){c.textAlign='center';c.font='14px system-ui';c.fillStyle='#fff1be';c.shadowColor='#0c2327';c.shadowBlur=4;c.fillText('观山村',origin.x,origin.y-22);c.shadowBlur=0}

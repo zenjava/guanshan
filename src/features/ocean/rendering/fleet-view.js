@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {berths} from '../../../world/ocean/domain/berths.js';
-import {station} from '../domain/fleet.js';
+
 import {vessel,jetModel} from './shipyard.js';
 import {ball,box,group,bake} from './models.js';
 import {clamp} from '../../../world/ocean/domain/geography.js';
@@ -9,7 +9,7 @@ const stands=[[-14,78,0],[8,38,0],[-23,-63,-.26],[24,-77,-.26],[21,16,-.26]];
 export function fleetView(parent,fleet,waves){
   let draw;
   return (t,camera)=>{
-    const near=Math.hypot(camera.position.x-station.x,camera.position.z-station.z)<5500;
+    const near=Math.hypot(camera.position.x-berths[0].x,camera.position.z-berths[0].z)<5500;
     if(!near&&!draw)return;
     if(!draw)draw=createFleet(parent,fleet,waves);
     draw(t,near);
@@ -55,6 +55,7 @@ function createFleet(parent,fleet,waves){
     if(!root.visible)return;
     const mission=fleet.mission;
     for(const [i,v] of fleet.vessels.entries()){
+      ships[i].rotation.y=berths[i].yaw;
       ships[i].position.set(v.x,berths[i].y??sea.mean,v.z);
     }
     fleet.contacts.forEach((v,i)=>{

@@ -14,6 +14,13 @@ export function oceanView(scene,geo,waves,eco,fleet,air){
   const surface=oceanSurface(root,geo,waves,air),beach=shoreline(root,geo,waves);
   const islands=islandEcology(root,geo,eco);
   const fleetTick=fleetView(root,fleet,waves),fauna=marineLife(root,eco,geo,waves);
+  const destination=group(root);
+  const beacon=new T.MeshBasicMaterial({color:0xffd479,side:T.DoubleSide});
+  const ring=new T.Mesh(new T.RingGeometry(29,32,48),beacon);
+  ring.rotation.x=-Math.PI/2;
+  const pole=new T.Mesh(new T.CylinderGeometry(1.4,1.4,72,8),beacon);
+  pole.position.y=36;
+  destination.add(ring,pole);
   const boat=group(root),berth=new T.Vector3(),board=group(root),tackle=group(root);
   ball(board,0xffb23f,0,0,0,.8,.18,3.25);box(board,0xf6fffd,0,.078,0,.15,.026,2.1);
   rod(tackle,0x945021,[0,1.1,0],[1.38,2.65,3],.036);
@@ -39,7 +46,9 @@ export function oceanView(scene,geo,waves,eco,fleet,air){
   let lastTime=0;
   function update(t,camera,walker,s){
     const dt=Math.min(.15,t-lastTime);lastTime=t;
-    const p=walker.position;
+    const p=walker.position,target=s.navigation?.target;
+    destination.visible=!!target;
+    if(target)destination.position.set(target.x,waves.state.mean+2,target.z);
     root.visible=true;surface(camera);fleetTick(t,camera);beach.update(t,p,s.mode==='walk'&&!walker.airborne&&!walker.flying);
     const depth=extension(p.x,p.z)?Math.max(0,waves.state.mean-camera.position.y):0;
     fauna(p,camera,t,depth);

@@ -8,19 +8,30 @@ export const berths=[
  ['095 概念艇',-220,-114,3.62,-12,118,1.24,[[-3,3,7,23]]],
  ['查干湖舰',210,-160,12.4,-101,240,15,[[-14,14,-82,79]]],
  ['扫雷舰',0,-310,3.65,-12,68,5.1,[[-4.4,4.4,-7,15],[-5,5,-35,-17]]]
-].map(([name,dx,dz,h,pad,length,b,blocks],i)=>({name,x:station.x+dx,z:station.z+dz,h,pad,length,b,blocks,i}));
+].map(([name,dx,dz,h,pad,length,b,blocks],i)=>({name,dx,dz,yaw:0,x:station.x+dx,z:station.z+dz,h,pad,length,b,blocks,i}));
+export function placeFormation(ships,x,z,yaw){
+ const c=Math.cos(yaw),s=Math.sin(yaw);
+ for(const v of ships){
+  v.x=x+c*v.dx+s*v.dz;v.z=z-s*v.dx+c*v.dz;v.yaw=yaw;
+ }
+}
+export function deckPoint(v,u,w){
+ const c=Math.cos(v.yaw),s=Math.sin(v.yaw);
+ return {x:v.x+c*u+s*w,z:v.z-s*u+c*w};
+}
 function inside(x,z){let hit=false;for(let j=0,k=flightDeck.length-1;j<flightDeck.length;k=j++){
  const [a,b]=flightDeck[j],[c,d]=flightDeck[k];if((b>z)!=(d>z)&&x<a+(z-b)*(c-a)/(d-b))hit=!hit;
 }return hit}
 export function mooring(terrain){
  const floor=terrain.ground,blocked=terrain.isBlocked;
  function at(x,z){
-  if(Math.abs(x-station.x)>350||Math.abs(z-station.z)>360)return;
+  if(Math.abs(x-berths[0].x)>420||Math.abs(z-berths[0].z)>420)return;
   for(const v of berths){
-   const u=x-v.x,w=z-v.z;
+   const c=Math.cos(v.yaw),s=Math.sin(v.yaw);
+   const u=c*(x-v.x)-s*(z-v.z),w=s*(x-v.x)+c*(z-v.z);
    if(!(v.i===0?inside(u,w):Math.abs(w)<(v.i===3?29:v.length*.49)&&Math.abs(u)<v.b*(w<0?1-.17*(-2*w/v.length)**6:1-(2*w/v.length)**3)))continue;
    const obstructed=v.blocks.some(([a,b,c,d])=>u>a&&u<b&&w>c&&w<d);
-   return {v,y:v.y+v.h,obstructed};
+   return {v,u,w,y:v.y+v.h,obstructed};
   }
  }
  terrain.deckAt=at;
@@ -28,7 +39,7 @@ export function mooring(terrain){
  terrain.ground.deckAt=at;
  terrain.isBlocked=(x,z)=>at(x,z)?.obstructed||blocked(x,z);
  terrain.berths=berths;
- terrain.pointFor=i=>{const v=berths[i];return {name:v.name,x:v.x,z:v.z+v.pad,y:v.y+v.h,yaw:0,pitch:.16,ship:i}};
+ terrain.pointFor=i=>{const v=berths[i];return {name:v.name,...deckPoint(v,0,v.pad),y:v.y+v.h,yaw:v.yaw,pitch:.16,ship:i}};
 }
 export function buoyancy(waves,dt){
  for(const v of berths){
@@ -37,8 +48,8 @@ export function buoyancy(waves,dt){
    if(!Number.isFinite(v.y))v.y=waves.state.mean;
    v.y+=(waves.state.mean-v.y)*(1-Math.exp(-dt*.32));continue;
   }
-  let y=0;
-  for(let j=-4;j<=4;j++)for(let k=-1;k<=1;k++)y+=waves.sample(v.x+k*v.b*.72,v.z+j*v.length*.107,-10000).y/27;
+  let y=0;const c=Math.cos(v.yaw),s=Math.sin(v.yaw);
+  for(let j=-4;j<=4;j++)for(let k=-1;k<=1;k++)y+=waves.sample(v.x+c*k*v.b*.72+s*j*v.length*.107,v.z-s*k*v.b*.72+c*j*v.length*.107,-10000).y/27;
   const mean=waves.state.mean,target=mean+(y-mean)*Math.min(.55,26/v.length);
   if(!Number.isFinite(v.y))v.y=mean;
   v.y+=(target-v.y)*(1-Math.exp(-dt/(1.1+v.length/75)));

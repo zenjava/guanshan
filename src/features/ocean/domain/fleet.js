@@ -11,16 +11,17 @@ const loadouts=[
 export {station};
 export function fleetGame(rng=Math.random){
   const f={ship:0,systems:loadouts.map(group=>group.map(([name,action,kinds,power])=>({name,action,kinds,power}))),
-    vessels:berths.map(({x,z,name})=>({x,z,name}))};
+    vessels:berths.map(v=>({get x(){return v.x},get z(){return v.z},name:v.name}))};
   const selected=()=>f.systems[f.ship][f.device];
   const allowed=i=>!!(selected()?.left&&f.contacts[i]?.life>0&&selected().kinds.includes(f.contacts[i].kind));
   function cancel(){f.device=f.target=-1}
   function stop(){f.active=false;f.mission=null;cancel();f.message='已停火，待执行指令已取消。'}
   function reset(){
     stop();f.hp=100;f.mine=0;f.shield=0;f.hazard=2;
+    f.centre={x:berths[0].x,z:berths[0].z};
     f.contacts=['敌舰 01','敌舰 02','敌舰 03','敌机 04','岛上靶标 05','敌潜艇 06'].map((name,i)=>{
       const a=i*TAU/6+rng()*.35,r=480+rng()*360;
-      return {name,kind:'海海海空陆潜'[i],x:station.x+Math.sin(a)*r,z:station.z+Math.cos(a)*r,life:100};
+      return {name,kind:'海海海空陆潜'[i],x:f.centre.x+Math.sin(a)*r,z:f.centre.z+Math.cos(a)*r,life:100};
     });
     for(const group of f.systems)for(const d of group)d.left=3;
     f.message='可先选设备和目标，进入战斗后手动确认。';

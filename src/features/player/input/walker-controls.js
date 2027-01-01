@@ -27,6 +27,7 @@ export function controls({places,WALK,BRISK,RUN,walkKey = e => e.code}, teleport
     if (!restricted()) jump();
   };
   const buttons = new Set();
+  let helmThrottle;
   const axis = new Vector2();
   let drag = null,
     flying = false;
@@ -95,6 +96,11 @@ export function controls({places,WALK,BRISK,RUN,walkKey = e => e.code}, teleport
       if(code.startsWith('Shift')&&document.querySelector('#gear-scope:not([hidden])'))return;
       if (!e.code.startsWith('Shift')) e.preventDefault();
       e.stopImmediatePropagation();
+      if (helmThrottle) {
+        const gear = { KeyW:1, ArrowUp:1, KeyS:-1, ArrowDown:-1 }[code];
+        if (gear && !e.repeat) helmThrottle(gear);
+        if (!['KeyA','KeyD','ArrowLeft','ArrowRight'].includes(code)) return;
+      }
       if (e.repeat && !buttons.has(code)) return;
       if (!buttons.has(code) && !e.repeat) {
         if (code === 'Space') onSprint();
@@ -166,6 +172,7 @@ export function controls({places,WALK,BRISK,RUN,walkKey = e => e.code}, teleport
     select(key){selector.value=key},
     clear,
     directionNow,
+    setHelm(fn){clear();helmThrottle=fn},
     showPortrait,
     setFlight,
     flightStick,

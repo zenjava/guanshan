@@ -1104,7 +1104,7 @@ async function startVillage(loading,boot,jobs){
   const session=createSkillSession({
     world,activities,journeys,duel,rides,journey,equipment,walker,flight,pauseWorld,scene,camera,
     focus:()=>canvas.focus({preventScroll:true}),
-    blocked:()=>danger.active||picker.active||dialog.open, floorAt:terrain.ground,coastStage:()=>ocean?.skillStage,
+    blocked:()=>danger.active||picker.active||dialog.open||ocean?.atHelm, floorAt:terrain.ground,coastStage:()=>ocean?.skillStage,
     villageMode(allowHiddenHud){
       if(equipment.open||guide.open||gallery?.blocked||!lightPanel.hidden||
         !weatherPanel.hidden||!soundPanel.hidden||(!allowHiddenHud&&document.body.classList.contains('clean')))return '';

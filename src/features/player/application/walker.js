@@ -1103,6 +1103,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     setFlight,
     flyPose,
     waterInput: ui.directionNow,
+    setHelm: ui.setHelm,
     get waterOrbit() { return portrait && marineForms[animal] ? waterOrbit : null; },
     waterPose(dt,pos,angle,speed,swimming,slope=0,submerged=false) {
       support.copy(pos);position.copy(pos);visual.copy(pos);eyeY=pos.y;

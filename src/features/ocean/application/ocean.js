@@ -1,5 +1,6 @@
 import { marineForms, marineRange } from '../../characters/domain/marine-forms.js';
-import {buoyancy,station} from '../../../world/ocean/domain/berths.js';
+import {navigation} from '../domain/navigation.js';
+import {buoyancy,berths,deckPoint} from '../../../world/ocean/domain/berths.js';
 import {extension,radial,bearing,local,islands,islandPoint,clamp} from '../../../world/ocean/domain/geography.js';
 import {waveEngine,seaPressure} from '../../../world/ocean/domain/waves.js';
 import {ecosystem} from '../../../world/ocean/domain/ecosystem.js';
@@ -13,10 +14,21 @@ export function createOcean({geo,terrain,scene,camera,walker,air,climate,enterWa
   buoyancy(waves,0);
   const s={mode:'walk',angle:0,speed:0,depth:0,shells:[],catch:[],cast:null,ride:0,goal:0};
   let view,clock=0,uiClock=0,near=false,surfSound=false;
-  const pos=walker.position;
+  const pos=walker.position,lead=berths[0],nav=navigation(berths);
+  s.navigation=nav;
+  let anchor;
+  function onCarrier(){
+    if(!near||s.mode!=='walk'||walker.flying||walker.airborne)return;
+    const deck=terrain.deckAt?.(pos.x,pos.z);
+    if(deck?.v===lead&&!deck.obstructed&&Math.abs(pos.y-deck.y)<.4)return deck;
+  }
   const ui=oceanUI({s,waves,eco,fleet,climate,go,action,status});
   function ensure(){return view??=oceanView(scene,geo,waves,eco,fleet,air)}
   function stop(){
+    if(s.mode==='helm'){
+      nav.halt();anchor=null;walker.setHelm?.(null);ui.close();
+      if(!walker.flying)walker.faceView(lead.yaw,.17);
+    }
     if(s.mode!=='walk'&&extension(pos.x,pos.z)&&!walker.flying)walker.dropAt(pos.x,pos.z,terrain.ground(pos.x,pos.z),false,true);
     Object.assign(s,{mode:'walk',cast:null,speed:0,goal:0,depth:0,boatY:undefined});
   }
@@ -31,7 +43,8 @@ export function createOcean({geo,terrain,scene,camera,walker,air,climate,enterWa
       const creek=islandPoint(o,.18*sin(11*.78),.78);
       yaw=atan2(creek.x-p.x,creek.z-p.z);
     }
-    if(id==='flotilla'){p={x:station.x+226,z:station.z+286};yaw=Math.atan2(-226,-286)}
+    if(id==='carrier'){p=terrain.pointFor(0);yaw=p.yaw}
+    if(id==='flotilla'){p=deckPoint(lead,226,286);yaw=lead.yaw+atan2(-226,-286)}
     if(id==='reef')p=radial(4150);
     if(id==='trench')p=radial(30000);
     if(id==='point')p=arg;
@@ -51,6 +64,27 @@ export function createOcean({geo,terrain,scene,camera,walker,air,climate,enterWa
   }
   const surfable=()=>waves.state.hs>0&&waves.state.wmo<=6;
   function action(key,n){
+    if(key==='take'){
+      const deck=onCarrier();
+      if(!deck)return notice('请先落在福建舰的空旷甲板上');
+      anchor={u:deck.u,w:deck.w};
+      walker.setHelm?.(nav.adjust);
+      s.mode='helm';s.cast=null;s.speed=0;
+      ui.open('course');return;
+    }
+    if(s.mode==='helm'){
+      if(key==='release'){stop();notice('编队停船，已交还指挥');return}
+      if(key==='halt'){nav.halt();s.speed=0;notice('全队停船');return}
+      if(key==='gear'){nav.adjust(n);return}
+      if(key==='rudder'){nav.turn=n;return}
+      if(key==='manual'){nav.target=null;ui.open('helm');return}
+      if(key==='sail'){
+        if(!nav.sail(n))return notice('航线经过陆地、浅滩或航区边界，请重新选点');
+        ui.close();notice('全队出发，护航舰跟随');return;
+      }
+      return;
+    }
+    if(['release','halt','gear','rudder','manual','sail'].includes(key))return;
     if(key==='hour'){climate.setHour(n,true);return}
     if(key==='grade'){waves.setGrade(n);return}
     if(key==='spectrum'){waves.setSpectrum(n);return}
@@ -87,6 +121,18 @@ export function createOcean({geo,terrain,scene,camera,walker,air,climate,enterWa
     if(s.mode==='dive'&&key==='boat')s.depth=0;
     s.cast=null;s.watch=false;s.boatY=undefined;s.mode=key;s.angle=walker.viewYaw;s.speed=0;s.goal=key==='dive'?3:0;
   }
+  function steer(dt){
+    const message=nav.step(dt,walker.waterInput());
+    if(message)notice(message);
+    const point=deckPoint(lead,anchor.u,anchor.w);
+    pos.set(point.x,lead.y+lead.h,point.z);
+    s.angle=lead.yaw;s.speed=nav.gear*6;
+    walker.waterPose(dt,pos,s.angle,0,false);
+    const range=max(1,1.1/camera.aspect),eye=deckPoint(lead,165*range,-345*range);
+    camera.position.set(eye.x,lead.y+143*range,eye.z);
+    camera.lookAt(lead.x,lead.y+42,lead.z);
+    camera.updateMatrixWorld();return true;
+  }
   function pilot(dt){
     if(!extension(pos.x,pos.z)||walker.flying){
       if(s.mode!=='walk')stop();
@@ -94,6 +140,10 @@ export function createOcean({geo,terrain,scene,camera,walker,air,climate,enterWa
       return false;
     }
     const deck=terrain.deckAt?.(pos.x,pos.z);
+    if(s.mode==='helm'){
+      if(deck?.v===lead)return steer(dt);
+      stop();return false;
+    }
     if(s.mode==='walk'&&deck){
       if(!walker.airborne&&Math.abs(pos.y-deck.y)<.38)pos.y=deck.y;
       return false;
@@ -162,10 +212,11 @@ export function createOcean({geo,terrain,scene,camera,walker,air,climate,enterWa
   function update(dt,walking){
     clock+=dt;
     waves.step(dt,climate.state);
-    const fleetNearby=hypot(pos.x-station.x,pos.z-station.z)<2200;
+    const fleetNearby=hypot(pos.x-lead.x,pos.z-lead.z)<2200;
     if(fleetNearby)buoyancy(waves,dt);
     eco.update(dt,climate.state);fleet.step(dt);
-    if(!walking&&s.mode!=='walk')stop();
+    if((!walking||walker.flying)&&s.mode!=='walk')stop();
+    if(s.mode==='helm')pos.y=lead.y+lead.h;
     near=walking&&hypot(pos.x,pos.z)>(walker.flying?1900:3150)&&local(pos.x,pos.z).e>-700&&local(pos.x,pos.z).s>-700;
     ui.visibility(near);
     if(near)ensure().update(clock,camera,walker,s);
@@ -176,7 +227,7 @@ export function createOcean({geo,terrain,scene,camera,walker,air,climate,enterWa
   function status(){
     const depth=near?max(0,waves.state.mean-geo.bed(pos.x,pos.z)):0;
     const island=near&&s.mode==='walk'&&islands.find(o=>hypot(o.x-pos.x,o.z-pos.z)<o.scale*1.5);
-    return {near,air:walker.flying,deck:terrain.deckAt?.(pos.x,pos.z)?.v.name,surfaces:terrain.berths?.map(v=>v.y+v.h),island:island?.name,mode:s.mode,level:geo.seaLevel,depth,submerged:s.depth,pressure:seaPressure(s.depth),speed:s.speed,ride:s.ride,
+    return {near,canTake:!!onCarrier(),navigation:nav.status(),air:walker.flying,deck:terrain.deckAt?.(pos.x,pos.z)?.v.name,surfaces:terrain.berths?.map(v=>v.y+v.h),island:island?.name,mode:s.mode,level:geo.seaLevel,depth,submerged:s.depth,pressure:seaPressure(s.depth),speed:s.speed,ride:s.ride,
       bite:!!s.cast&&clock>=s.cast.start+s.cast.wait,fish:s.catch.length,shells:s.shells.length,prints:view?.beach.footprints||0,
       fauna:near?view?.fauna?.():null,forest:near?view?.forest?.():null,wave:waves.state.grade,hs:waves.state.hs,wmo:waves.state.wmo,surfSound,tide:waves.state.tide,eco:eco.web.status,...local(pos.x,pos.z),fleet:{active:fleet.active,hp:fleet.hp,device:fleet.device,target:fleet.target,life:fleet.contacts.map(e=>e.life),message:fleet.message}};
   }
@@ -187,6 +238,7 @@ export function createOcean({geo,terrain,scene,camera,walker,air,climate,enterWa
       distance:Math.abs(camera.position.y-q.mean),submerged:camera.position.y<q.mean-.45};
   }
   return {go,stop,pilot,update,status,audioState,close:ui.close,
+    get atHelm(){return s.mode==='helm'},
     get skillStage(){
       if(s.mode==='walk')return null;
       if(s.watch&&s.mode==='boat')return {scene,camera,range:24,freePitch:true};

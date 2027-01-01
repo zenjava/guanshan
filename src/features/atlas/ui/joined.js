@@ -20,7 +20,7 @@ export function joinedAtlas(map,terrain,walker,redraw){
  #shanhe-map.linked .aw-wind{display:none}
  #shanhe-map.linked .aw-pins button[data-go]{font-size:14px!important;padding:1px 4px}}
  `;map.append(style);
- const ships=terrain.berths.map(v=>({...v,id:'deck'+v.i,ship:v.i}));
+ const ships=terrain.berths.map(v=>({get x(){return v.x},get z(){return v.z},name:v.name,id:'deck'+v.i,ship:v.i}));
  const atSea=[{...radial(3969),name:'白沙湾',id:'sand'},{...radial(4150),name:'珊瑚礁',id:'reef'},{...radial(30000),name:'深海沟',id:'trench'},...islands.map((i,k)=>({...i,id:'isle'+k}))];
  const home=scenery.find(s=>s.id==='fanzai');
  const sites=[home,atSea[0],ships[0],atSea[3],atSea[2],...ships.slice(1),...scenery.filter(s=>s!==home),...atSea.slice(4),atSea[1]];

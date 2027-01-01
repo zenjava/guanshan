@@ -47,7 +47,7 @@ const {resolve}=require('node:path');
     const green=await drop(0,'青屿');
     assert(green.forestCover>.88&&green.landCover>.75&&green.species>=26);
     await shot('qingyu-ground');
-    await page.locator('#blue-hud [data-act=sea]').click();
+    await page.locator('#blue-hud [data-act=ocean]').click();
     await page.locator('#blue-panel [data-act=life]').click();
     await page.getByText('青屿 · 岛上植被').waitFor();
     await shot('qingyu-data');
