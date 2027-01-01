@@ -1,3 +1,4 @@
+import { advanceSwallow, flightState } from '../domain/swallow-flight.js';
 import { clamp, lerp, smoothstep } from '../../../engine/core/scalars.js';
 import { vec3, unitRotation, angles } from '../../../engine/spatial/coordinates.js';
 import {plumage,cable,swallowRig,pheasantRig,poseLeg,swallowLoop} from '../rendering/bird-rigs.js';
@@ -24,7 +25,6 @@ function buildSwallow(scene, material, index, circuit) {
     prev = 0;
   let t = index * 0.406,
     rest = index ? 0.79 : 4.238,
-    phase = index * 2.9,
     flying = !!circuit && (!site || circuit.slot >= 2),
     held = 0;
   if (circuit && flying) distance = circuit.start * curve.getLength();
@@ -34,8 +34,9 @@ function buildSwallow(scene, material, index, circuit) {
     headPos = v(),
     velocity = v(),
     waypoint = v();
-  let speed = circuit && flying ? circuit.speed : 0,
-    roll = 0;
+  const motion = flightState(index);
+  if (flying) motion.speed = circuit.speed;
+  const continuous = !!circuit && !site;
   const attitude = angles(0, 0, 0, 'YZX'),
     orientation = unitRotation();
   const tick = (time, camera, air) => {
@@ -51,20 +52,19 @@ function buildSwallow(scene, material, index, circuit) {
       rest -= dt;
       if (rest <= 0) launch();
     }
-    const tangent = curve.getTangentAt(clamp(distance / curve.getLength(), 0, 1), velocity);
-    const tailWind = speedX * tangent.x + speedZ * tangent.z;
     const length = curve.getLength();
     if (flying) {
-      const desired = clamp((circuit?.speed ?? 8.534) - 4.791 * tangent.y + tailWind * 0.369, 4.3, 13.1);
-      const braking = circuit && !site ? 1 : 0.13 + 0.87 * smoothstep(length - distance, 0, 2.17);
-      speed = lerp(speed, desired * braking, 1 - Math.exp(-7.11 * dt));
-      distance += speed * dt;
+      const tangent = curve.getTangentAt(distance / length, velocity);
+      const look = (distance + 1.5) / length;
+      const ahead = curve.getTangentAt(continuous ? look % 1 : min(1, look), waypoint);
+      distance += advanceSwallow(motion, dt, tangent, ahead, speedX, speedZ,
+        continuous ? Infinity : distance, continuous ? Infinity : length - distance);
       if (distance >= length && circuit && !site) distance %= length;
       else if (distance >= length) {
         flying = false;
         distance = 0;
         pass++;
-        speed = 0;
+        Object.assign(motion, flightState(index));
         if (site) {
           rest = 11.3 + 3.35 * sin(pass * 4.09 + circuit.slot * 1.68);
           held = 0;
@@ -75,37 +75,24 @@ function buildSwallow(scene, material, index, circuit) {
       }
     }
     const u = distance / length;
-    const continuous = circuit && !site;
+    const tangent = curve.getTangentAt(u, velocity);
     const settle = continuous ? length : length - distance;
-    const opening = continuous
-      ? 1
-      : flying
-        ? smoothstep(distance, 0, 0.227) * (1 - smoothstep(0.416 - settle, 0.212, 0.416))
-        : 0;
+    const opening = continuous ? 1 : flying ? smoothstep(distance, 0, .35) * smoothstep(settle, 0, .55) : 0;
     const flight = continuous ? 1 : flying ? smoothstep(distance, 0, 1.38) * smoothstep(settle, 0, 2.2) : 0;
-    const landing = flying ? 1 - smoothstep(settle, 0.15, 3) : 0;
+    const landing = flying && !continuous ? 1 - smoothstep(settle, 0, 4) : 0;
+    const { phase, power, roll, airspeed } = motion;
+    const slow = 1 - smoothstep(airspeed, 4, 9);
     const skyRoot = curve.getPointAt(u, root.position);
     const landYaw = site?.yaw ?? -0.131 + index * 0.38;
     const yaw = -Math.atan2(tangent.z, tangent.x);
     let delta = Math.atan2(sin(yaw - landYaw), cos(yaw - landYaw));
     if (!site && settle < 2.2 && delta > 0) delta -= tau;
-    const future = curve.getTangentAt(min(1, u + 0.009), waypoint);
-    const turn = continuous ? 1 : smoothstep(distance, 0, 1.81) * smoothstep(settle, 0, 1);
-    const desiredBank =
-      clamp(Math.atan((future.z * tangent.x - future.x * tangent.z) * speed * speed * 0.077), -1.105, 1.105) *
-      turn;
-    roll = lerp(roll, desiredBank, 1 - Math.exp(-14 * dt));
     const bank = roll * opening;
-    drift
-      .set(speedX, 0, speedZ)
-      .multiplyScalar(flight * 0.053 * (0.54 + 0.46 * sin(t * 1.36 + index * 0.93)));
-    skyRoot.add(drift);
-    skyRoot.y += flight * (0.163 * sin(t * 2.77 + index * 0.444) + 0.072 * sin(t * 3.41));
-    const glide = smoothstep(sin(t * 3.1 + index * 2.9 + 0.418 * sin(6.27 * t)), -0.56, 0.21);
-    const takeoff = continuous ? 0 : 1 - smoothstep(distance, 0.731, 4);
-    const power = max(landing, takeoff, glide * 0.846, smoothstep(tangent.y, -0.24, 0.23) * 0.69);
-    phase += dt * tau * (6.14 + 2.22 * power + 0.031 * (speed - tailWind));
-    const stroke = power * (0.885 * sin(phase) + 0.146 * sin(2 * phase - 0.337));
+    // Ease wind in after spawning mid-flight, and pin both feet at touchdown.
+    const sway = 0.053 * (0.54 + 0.46 * sin(t * 1.36 + index * 0.93));
+    drift.lerp(waypoint.set(speedX * sway, 0, speedZ * sway), 1 - Math.exp(-4 * dt));
+    skyRoot.addScaledVector(drift, flight);
+    const stroke = power * (.87 * sin(phase) + .13 * sin(2 * phase));
 
     attitude.set(bank, landYaw + flight * delta, flight * Math.asin(clamp(tangent.y, -0.824, 0.824)), 'YZX');
     orientation.setFromEuler(attitude);
@@ -121,34 +108,35 @@ function buildSwallow(scene, material, index, circuit) {
     body.rotation.z =
       0.338 -
       0.386 * flight +
-      0.151 * landing -
+      (0.27 * landing + 0.15 * slow) * flight -
       0.069 * stroke * opening +
       0.014 * sin(t * 3.31) -
       0.21 * groundRest -
       0.675 * pick;
     body.position.set(
       0,
-      0.0326 + 0.0007 * cos(6.81 * t) + 0.0041 * opening * sin(phase + 0.843) - 0.003 * pick,
+      0.0326 + 0.0007 * cos(6.81 * t) + 0.0041 * power * opening * sin(phase + 0.843) - 0.003 * pick,
       0,
     );
     const swivel = 0.612 * Math.tanh(4.391 * sin(t * 1.67 + 0.631 * sin(2.432 * t))) + 0.113 * cos(t * 3.98);
     head.rotation.set(
-      0.095 * sin(t * 2.03) - bank * 0.471,
+      0.095 * sin(t * 2.03) - bank * 0.62,
       swivel * (1 - flight) * (1 - 0.83 * pick) + bank * 0.129,
       -body.rotation.z + lerp(0.061 + 0.117 * sin(t * 2.94), -1.043, pick),
     );
     lids.scale.y = max(0.0001, 1 - abs(mod(t + 0.253 * sin(t), 3.323) - 1.41) / 0.065);
     lids.visible = lids.scale.y > 0.012;
-    legs.position.y = 0.023 * opening;
-    legs.rotation.z = -1.2 * opening;
-    legs.visible = opening < 0.97;
+    const tucked = opening * (1 - landing);
+    legs.position.y = 0.023 * tucked;
+    legs.rotation.z = -1.2 * tucked;
+    legs.visible = tucked < 0.97;
     tail.rotation.set(
       0.05 * sin(t * 2.31),
       -0.157 * bank + 0.041 * sin(t * 3.095),
       0.061 + 0.044 * sin(t * 4.08) + 0.18 * landing - 0.094 * groundRest,
     );
     tail.morphTargetInfluences[0] =
-      opening * clamp(0.26 + abs(bank) * 0.54 + 0.13 * stroke + 0.65 * landing, 0.118, 1);
+      opening * min(1, 0.16 + 0.6 * slow + 0.23 * abs(bank) + landing);
     for (const { s, wing, joint } of wings) {
       joint.rotation.x = -s * (opening * (0.073 + stroke + 0.37 * landing) + 0.016 * sin(3 * t + s));
       joint.rotation.y = s * 0.074 * opening * (0.963 * cos(phase) * power + 0.134 * bank);
@@ -166,6 +154,7 @@ function buildSwallow(scene, material, index, circuit) {
     if (active) {
       flying = false;
       distance = 0;
+      Object.assign(motion, flightState(index));
       rest = 2.2;
       tick(prev, null, null);
     }
@@ -173,7 +162,7 @@ function buildSwallow(scene, material, index, circuit) {
   function launch() {
     flying = true;
     distance = 0;
-    speed = site ? 1.56 : 2.4;
+    motion.speed = site ? 1.56 : 2.4;
   }
   tick.actor = {
     root,
@@ -189,16 +178,16 @@ function buildSwallow(scene, material, index, circuit) {
     launch,
     reset(time, duration = 0) {
       held = 0;
-      roll = 0;
+      drift.setScalar(0);
+      Object.assign(motion, flightState(index));
       if (site && duration > 0) {
         distance = 0;
-        speed = 0;
         flying = false;
         rest = held = duration;
       } else if (circuit) {
         flying = true;
         distance = curve.getLength() * circuit.start;
-        speed = circuit.speed;
+        motion.speed = circuit.speed;
       } else {
         flying = false;
         distance = 0;
