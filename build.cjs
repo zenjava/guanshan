@@ -53,6 +53,7 @@ fs.writeFileSync(
       'FONTDATA',
       fs.readFileSync(font + '/files/ma-shan-zheng-chinese-simplified-400-normal.woff2').toString('base64'),
     )
+    .replace('__MARINE__',()=>JSON.stringify(fs.readFileSync('assets/marine.pack').toString('base64')))
     .replace('__HUMANS__',()=>JSON.stringify(require('./tools/human-pack.cjs')()))
     .replace('__MATERIALS__',()=>JSON.stringify(Object.fromEntries(fs.readdirSync('assets').filter(n=>/\.(webp|hdr|gz)$/.test(n)).map(n=>[n.split('.')[0],fs.readFileSync('assets/'+n).toString('base64')]))))
     .replace('__AUDIO__',()=>JSON.stringify(Object.fromEntries(

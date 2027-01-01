@@ -1,3 +1,4 @@
+import {waterPass} from '../../../world/graphics/underwater.js';
 import * as T from 'three';
 import {vessel} from './shipyard.js';
 import {group,ball,box,rod,bake} from './models.js';
@@ -6,7 +7,7 @@ import {islandEcology} from './island-ecology.js';
 import {shoreline} from './shore-life.js';
 import {fleetView} from './fleet-view.js';
 import {marineLife} from './marine.js';
-import {extension,clamp} from '../../../world/ocean/domain/geography.js';
+import {extension,clamp,random} from '../../../world/ocean/domain/geography.js';
 export function oceanView(scene,geo,waves,eco,fleet,air){
   const root=group(scene);
   root.name='观山 · 东南外海';root.visible=false;
@@ -21,6 +22,20 @@ export function oceanView(scene,geo,waves,eco,fleet,air){
   const mist=new T.Mesh(new T.SphereGeometry(115,32,20),new T.MeshBasicMaterial({side:T.BackSide,fog:false}));
   root.add(mist);
   const lamp=new T.SpotLight(0xe9faff,380,70,.68,.55,1.4);root.add(lamp,lamp.target);
+  const pass=waterPass(scene,root),rng=random(328);
+  const dustGeo=new T.BufferGeometry(),pts=new Float32Array(900*3);
+  for(let i=0;i<pts.length;i++)pts[i]=rng()*16-8;
+  dustGeo.setAttribute('position',new T.BufferAttribute(pts,3));
+  const dust=new T.Points(dustGeo,new T.ShaderMaterial({
+    uniforms:{time:{value:0}},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    vertexShader:`uniform float time;varying float strength;void main(){
+      vec3 d=mod(position-cameraPosition+vec3(time*.052,time*.023,.06*sin(time*.4+position.y))+8.,16.)-8.;
+      vec4 v=viewMatrix*vec4(cameraPosition+d,1.);
+      gl_Position=projectionMatrix*v;gl_PointSize=clamp(7./max(.4,-v.z),1.,6.);
+      strength=(1.-smoothstep(1.,8.,length(d)))*.19*smoothstep(.3,1.,length(d));}`,
+    fragmentShader:`varying float strength;void main(){gl_FragColor=vec4(.66,.94,1.,strength*(1.-smoothstep(.08,.5,length(gl_PointCoord-.5))));}`
+  }));
+  dust.frustumCulled=false;root.add(dust);
   let lastTime=0;
   function update(t,camera,walker,s){
     const dt=Math.min(.15,t-lastTime);lastTime=t;
@@ -28,6 +43,8 @@ export function oceanView(scene,geo,waves,eco,fleet,air){
     root.visible=true;surface(camera);fleetTick(t,camera);beach.update(t,p,s.mode==='walk'&&!walker.airborne&&!walker.flying);
     const depth=extension(p.x,p.z)?Math.max(0,waves.state.mean-camera.position.y):0;
     fauna(p,camera,t,depth);
+    dust.visible=depth>.45&&depth<65;dust.material.uniforms.time.value=t;
+    pass.camera=camera;pass.depth=depth;pass.time=t;pass.day=1-air.uNight.value;
     islands.activate(t,camera);
     mist.visible=depth>.45;lamp.visible=depth>20;
     if(mist.visible){
@@ -55,5 +72,5 @@ export function oceanView(scene,geo,waves,eco,fleet,air){
     tackle.visible=!!s.cast;
     if(tackle.visible){tackle.position.copy(p);tackle.rotation.y=s.angle+(boat.visible?2.38:0)}
   }
-  return {root,beach,update,forest:islands.stats};
+  return {root,beach,update,fauna:fauna.stats,forest:islands.stats};
 }

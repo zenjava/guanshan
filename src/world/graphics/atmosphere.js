@@ -1,3 +1,4 @@
+import {underwaterShader,waterUniforms} from './underwater.js';
 import * as T from 'three';
 import {prepareWater} from '../water/rendering/gpu.js';
 import {stairLight} from '../village/rendering/street-light.js';
@@ -10,7 +11,7 @@ export function atmosphere(renderer, camera, scene, lamp, closeFocus, stormFrame
     lens = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const material = new T.ShaderMaterial({
     uniforms: {
-      pic: { value: target.texture },
+      diveWorld:{value:camera.matrixWorld},waterState:{value:new T.Vector3()},pic: { value: target.texture },
       depth: { value: target.depthTexture },
       inv: { value: camera.projectionMatrixInverse },
       px: { value: new T.Vector2() },
@@ -23,6 +24,7 @@ export function atmosphere(renderer, camera, scene, lamp, closeFocus, stormFrame
  uniform mat4 inv;
  uniform vec2 px;
  uniform float stormTime;
+${underwaterShader}
  // Independent venues have their own sky and depth pass. Draw two moving
  // curtains of rain without modifying their saved weather or lighting.
  float rainStreak(vec2 uv,float scale,float speed){
@@ -64,6 +66,7 @@ export function atmosphere(renderer, camera, scene, lamp, closeFocus, stormFrame
    col=mix(col*vec3(.42,.48,.58),vec3(.13,.16,.21),.65*smoothstep(12.,220.,-p.z));
    col+=rain*vec3(.26,.32,.43);
  }
+ if(waterState.x>.45)col=dive(col,p);
  // Filmic highlight rolloff in linear light, then sRGB output.
  col=max(col,vec3(.0));
  col=col * .96;
@@ -122,6 +125,8 @@ export function atmosphere(renderer, camera, scene, lamp, closeFocus, stormFrame
     prepareWater(renderer,view,source);
     renderer.setRenderTarget(target);
     material.uniforms.inv.value=view.projectionMatrixInverse;
+    material.uniforms.diveWorld.value=view.matrixWorld;
+    waterUniforms(source,view,material.uniforms.waterState.value);
     // Water renders its own reflected view first. A main-camera selection
     // must never leak into that pass, the map or a secondary scene.
     if(visibility)visibility.draw(renderer,source,view);

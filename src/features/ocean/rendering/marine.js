@@ -1,52 +1,9 @@
 import * as T from 'three';
-import {part,ball,group,bake,rod} from './models.js';
-import {TAU,random,clamp} from '../../../world/ocean/domain/geography.js';
+import {group,bake,rod} from './models.js';
+import {random} from '../../../world/ocean/domain/geography.js';
+import {loadMarine,marineBatch} from './marine-pack.js';
 const {sin,cos,PI}=Math;
-function animal(s){
-  const g=group(),c=s.color,f=s.form;
-  if(['lobster','crab','shrimp'].includes(f)){
-    ball(g,c,0,0,0,.48,.26,f==='crab'?.38:.86);
-    for(const sign of [-1,1]){
-      for(let i=0;i<5;i++){
-        const z=.15-i*.081;
-        rod(g,c,[0,0,z],[sign*.38,.08,z*2],.042);
-        rod(g,c,[sign*.38,.08,z*2],[sign*.51,-.15,z*2.2],.032);
-      }
-      if(f!=='shrimp')ball(g,c,sign*.36,.08,.42,.18,.13,.32,0,-sign*.42);
-    }
-  }else if(['octopus','squid','anemone','urchin'].includes(f)){
-    const up=f==='anemone'||f==='urchin';
-    ball(g,c,0,0,.12,.45,.42,.62);
-    for(let i=0;i<12;i++){
-      let x=.52*sin(i*TAU/12),z=.52*cos(i*TAU/12);
-      if(up)rod(g,c,[0,0,0],[x,.41+.15*sin(i),z],.075);
-      else rod(g,c,[0,0,0],[x,z*.4,-.51],.085);
-    }
-  }else if(f==='shell'||f==='oyster'){
-    for(let i=-4;i<=4;i++)ball(g,c,sin(i*.23)*.35,0,cos(i*.23)*.33,.21,.31,.93,0,i*.23);
-  }else if(f==='horse'){
-    ball(g,c,0,0,0,.29,.74,.34,-.38);ball(g,c,0,.34,.17,.23,.26,.42);
-    ball(g,c,0,.32,.39,.1,.1,.33);
-  }else{
-    const mammal=['whale','orca','sperm','dolphin','seal','lion','manatee'].includes(f);
-    const thick=f==='fish'||f==='clown';
-    ball(g,c,0,0,0,.29,thick?.46:.28,.99);
-    ball(g,0xdee6da,0,-.068,.04,.263,thick?.306:.18,.82);
-    if(f==='sperm')ball(g,c,0,.055,.31,.304,.32,.42);
-    if(f==='dolphin')ball(g,c,0,-.04,.49,.12,.076,.26);
-    if(f==='lion'||f==='seal')ball(g,c,0,.09,.38,.23,.24,.27);
-    if(f==='orca'||f==='shark'||f==='dolphin')part(g,'cone',c,0,.155,-.04,.074,.27,.23,-.33);
-    for(const sign of [-1,1]){
-      ball(g,c,sign*.174,-.049,.03,.11,.05,.28,0,-sign*.8);
-      ball(g,c,mammal?sign*.105:0,mammal?0:sign*.086,-.47,mammal?.31:.045,mammal?.047:.23,.128,mammal?0:sign*.6,mammal?sign*.55:0);
-      if(f==='orca')ball(g,0xffffff,sign*.126,.041,.174,.052,.082,.17);
-      ball(g,0x101723,sign*.106,.037,.277,.043,.046,.045);
-    }
-    if(f==='clown')for(const z of [-.24,.014,.24])ball(g,0xfff3e2,0,0,z,.315-.12*Math.abs(z),.475-.2*Math.abs(z),.065);
-    if(s.name==='鲸鲨')for(let i=0;i<32;i++)ball(g,0xe4e8d9,.095*sin(i),.114,.34*cos(7*i),.023,.023,.023);
-  }
-  return bake(g).children[0].geometry;
-}
+const bottomForms=new Set(['crab','oyster','shell','anemone','urchin','lobster','octopus']);
 export function marineLife(root,eco,geo,waves){
   const school=group(root),pool=new Map(),rng=random(44);
   const reef=group(root);
@@ -65,13 +22,25 @@ export function marineLife(root,eco,geo,waves){
   let reefAnchor,health=-1;
   const light=new T.PointLight(0x91fff4,14,22);school.add(light);
   const direction=new T.Vector3(),obj=new T.Object3D();
-  let anchor=null;
-  const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.52});
+  let anchor=null,bearing=0,arrival=0;
+  const clock={value:0},frustum=new T.Frustum(),vp=new T.Matrix4(),bounds=new T.Sphere();
+  let book,loading=false,retryAt=0;
+  function start(t){
+    loading=true;
+    loadMarine().then(data=>{book=data}).catch(error=>{
+      console.warn('海洋模型加载失败，将重试',error);
+      loading=false;retryAt=t+8;
+    });
+  }
+  start(0);
   function update(p,camera,t,depth){
     school.visible=depth>.4;reef.visible=false;
     if(!school.visible)return;
     light.position.copy(camera.position);camera.getWorldDirection(direction);
-    if(!anchor||anchor.distanceTo(p)>32)anchor=p.clone().addScaledVector(direction,5);
+    if(!anchor||anchor.distanceTo(p)>32){
+      anchor=p.clone().addScaledVector(direction,5);
+      bearing=Math.atan2(direction.x,direction.z);arrival=t;
+    }
     const bed=geo.bed(anchor.x,anchor.z),shallows=depth<55&&waves.state.mean-bed<65;
     if(shallows){
       if(reefAnchor!==anchor){
@@ -92,31 +61,58 @@ export function marineLife(root,eco,geo,waves){
       }
       reef.visible=true;
     }
+    if(!book){if(!loading&&t>=retryAt)start(t);return}
+    clock.value=t;
+    frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     for(const m of pool.values())m.count=0;
     const hosts=eco.web.live('海葵');
     for(const a of eco.web.all){
       const {s,body}=a;
       if(body.decay>=1||s.reef&&!shallows)continue;
       if(depth>1500?s.name!=='深海端足虫':depth>200?!['sperm','squid','shrimp'].includes(s.form):s.form==='squid'||s.name==='深海端足虫')continue;
-      if(shallows&&s.size>1)continue;
-      if(s.size>4&&waves.state.mean-bed<14)continue;
-      let m=pool.get(s);
-      if(!m){m=new T.InstancedMesh(animal(s),material,s.count);m.frustumCulled=false;m.count=0;school.add(m);pool.set(s,m)}
-      const bottom=['crab','oyster','shell','anemone','urchin','lobster','octopus'].includes(s.form);
+      const item=book[s.name],bottom=bottomForms.has(s.form);
+      const factor=(body.phase==='幼体'?.58:1)*(1-body.decay),size=item.L*factor;
+      // Sample the local patch without changing food-web population counts.
+      if(!shallows&&['manatee','seal','lion'].includes(s.form))continue;
+      if(item.L>4 && waves.state.mean-bed<14)continue;
+      const stride=item.L>4?s.count:item.L>=1.5?3:s.form==='shrimp'?3:1;
+      if(a.id%stride)continue;
       const host=s.form==='clown'&&hosts[a.id%hosts.length];
       const seed=host?host.id:a.id;
-      const r=s.size>4?16+s.size:2+(seed%9)*.89;
-      const angle=seed*2.39996+(host ? .45*cos(t+a.id)/r:bottom?0:t*(.17+1/r*.35));
+      // Start a crossing ahead of the diver, then keep its orbit independent of the camera.
+      const whale=s.form==='whale',crossing=whale||s.form==='dolphin'&&seed%6===0;
+      const r=whale?16:crossing?4:item.L>4?12+size*.7:item.L>=1.5?5+size+(seed%7)*1.65:2+(seed%9)*.89;
+      const angle=crossing?bearing-.32+(t-arrival)*(whale?.085:.26):seed*2.39996+(host ? .2*cos(t+a.id)/r:bottom?0:t*Math.min(.28,(.23+size*.55)/r));
       const x=anchor.x+sin(angle)*r,z=anchor.z+cos(angle)*r;
       const floor=geo.bed(x,z);
-      if(floor>waves.state.mean-.45)continue;
-      const size=s.size*(body.phase==='幼体'?.58:1)*(1-body.decay);
-      const y=host?floor+.48+.13*sin(t*2+a.id):bottom?floor+.14*size:Math.max(floor+size*.22,Math.min(waves.state.mean-.4-size*.17,anchor.y+sin(angle*4)*1.7+a.id%5-2-body.decay*20));
-      if(Math.hypot(camera.position.x-x,camera.position.y-y,camera.position.z-z)<size*.7+1)continue;
-      obj.position.set(x,y,z);obj.rotation.set(0,angle+PI*.5+.13*sin(t*5+a.id),body.dead?PI:0);
-      obj.scale.setScalar(size);obj.updateMatrix();m.setMatrixAt(m.count++,obj.matrix);
+      const clearance=item.base*factor;
+      if(floor+clearance+size*.24>waves.state.mean-.22)continue;
+      const swimY=whale?anchor.y-3:anchor.y+sin(angle*4)*Math.min(1.7,.35+size*.45)+a.id%5*.45-.9-body.decay*12;
+      const y=host?floor+.28+.075*sin(t*2+a.id):bottom?floor+clearance:
+        Math.max(floor+clearance+.07,Math.min(waves.state.mean-.25-size*.21,swimY));
+      bounds.center.set(x,y,z);bounds.radius=size*(s.form==='crab'||s.form==='lobster'?1.65:.85);
+      if(!frustum.intersectsSphere(bounds))continue;
+      const distance=camera.position.distanceTo(bounds.center);
+      if(distance<.12+size*.32)continue;
+      const span=size*camera.projectionMatrix.elements[5]/Math.max(distance,.1);
+      if(span<.011)continue;
+      const level=span>.33?2:span>.075?1:0,key=item.id*3+level;
+      let m=pool.get(key);
+      if(!m){
+        m=marineBatch(item,s,level,clock);school.add(m);pool.set(key,m);
+      }
+      obj.position.copy(bounds.center);
+      // The baked meshes face -X. Maintain tangency to the circular lane.
+      obj.rotation.set(0,bottom?angle:angle+PI+.07*sin(t*2+a.id),body.dead?PI:0);
+      obj.scale.setScalar(factor);obj.updateMatrix();
+      m.geometry.attributes.motion.setXY(m.count,a.id*.731,body.dead?0:1);
+      m.setMatrixAt(m.count++,obj.matrix);
     }
-    for(const m of pool.values())m.instanceMatrix.needsUpdate=true;
+    for(const m of pool.values()){
+      m.visible=m.count>0;
+      if(m.visible)m.instanceMatrix.needsUpdate=m.geometry.attributes.motion.needsUpdate=true;
+    }
   }
+  update.stats=()=>({ready:!!book,visible:[...pool.values()].filter(m=>m.visible&&school.visible).map(m=>[m.name,m.count,m.count*m.geometry.index.count/3])});
   return update;
 }

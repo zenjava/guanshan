@@ -112,6 +112,7 @@ module.exports=function publish({config,font,template,notices,noPhotos}){
     .replace('</title>',()=>'</title>'+early)
     .replace(/<style id="village-brush">[^]*?<\/style>/,()=>'<style id="village-brush">'+css+'</style>')
     .replace(/<script>document.getElementById\('loading'\)\.stage\([^)]+\)<\/script>/g,'')
+    .replace('__MARINE__',()=>JSON.stringify(add('bin',read('assets/marine.pack'))))
     .replace('__HUMANS__',()=>JSON.stringify(require('./human-pack.cjs')(add)))
     .replace('__MATERIALS__',()=>JSON.stringify({terrain,snow,art}))
     .replace('__AUDIO__',()=>directory('assets/sound','mp3'))

@@ -178,7 +178,7 @@ export function createOcean({geo,terrain,scene,camera,walker,air,climate,enterWa
     const island=near&&s.mode==='walk'&&islands.find(o=>hypot(o.x-pos.x,o.z-pos.z)<o.scale*1.5);
     return {near,air:walker.flying,deck:terrain.deckAt?.(pos.x,pos.z)?.v.name,surfaces:terrain.berths?.map(v=>v.y+v.h),island:island?.name,mode:s.mode,level:geo.seaLevel,depth,submerged:s.depth,pressure:seaPressure(s.depth),speed:s.speed,ride:s.ride,
       bite:!!s.cast&&clock>=s.cast.start+s.cast.wait,fish:s.catch.length,shells:s.shells.length,prints:view?.beach.footprints||0,
-      forest:near?view?.forest?.():null,wave:waves.state.grade,hs:waves.state.hs,wmo:waves.state.wmo,surfSound,tide:waves.state.tide,eco:eco.web.status,...local(pos.x,pos.z),fleet:{active:fleet.active,hp:fleet.hp,device:fleet.device,target:fleet.target,life:fleet.contacts.map(e=>e.life),message:fleet.message}};
+      fauna:near?view?.fauna?.():null,forest:near?view?.forest?.():null,wave:waves.state.grade,hs:waves.state.hs,wmo:waves.state.wmo,surfSound,tide:waves.state.tide,eco:eco.web.status,...local(pos.x,pos.z),fleet:{active:fleet.active,hp:fleet.hp,device:fleet.device,target:fleet.target,life:fleet.contacts.map(e=>e.life),message:fleet.message}};
   }
   function audioState(){
     const q=waves.state;

@@ -2,20 +2,20 @@ import {advanceLife,life,decompose} from '../../ecology/domain/life.js';
 import {foodWeb} from '../../ecology/domain/food-web.js';
 import {islands,random,clamp} from './geography.js';
 const list=[
- ['蓝鲸','whale',22,0x597e99,'磷虾',2],['虎鲸','orca',6,0x172531,'海豹 海狮 三文鱼',3],
- ['抹香鲸','sperm',14,0x586670,'大王乌贼 章鱼',2],['海豹','seal',1.7,0x968d82,'三文鱼 沙丁鱼'],
- ['海狮','lion',2.1,0x855137,'三文鱼 章鱼'],['海牛','manatee',3,0x738a80,''],
- ['海马','horse',.28,0xffb53a,'虾',9,true],['海豚','dolphin',2.5,0x599fbd,'沙丁鱼 虾'],
- ['生蚝','oyster',.16,0xa89a82,'',12],['扇贝','shell',.22,0xff9674,'',12],['鲍鱼','shell',.21,0x6bccc2,'',12],
- ['宝螺','shell',.16,0xcf79ac,'',9],['热带鱼','fish',.42,0x2ebdeb,'虾',18,true],
- ['三文鱼','fish',.74,0xc19181,'磷虾 沙丁鱼',12],['帝王蟹','crab',1.2,0xba3c2a,'扇贝 生蚝'],
- ['螃蟹','crab',.35,0xf3723e,'虾 扇贝'],['龙虾','lobster',.49,0xb95042,'虾 生蚝'],
- ['沙丁鱼','fish',.28,0x85c6d4,'',42],['虾','shrimp',.17,0xffc1b0,'',32],['磷虾','shrimp',.09,0xf28a6a,'',38],
- ['章鱼','octopus',.9,0xc36b4c,'螃蟹 龙虾 扇贝'],['大王乌贼','squid',10,0xc36557,'三文鱼 沙丁鱼',4],
+ ['蓝鲸','whale',27,0x597e99,'磷虾',2],['虎鲸','orca',7.2,0x172531,'海豹 海狮 三文鱼',3],
+ ['抹香鲸','sperm',15,0x586670,'大王乌贼 章鱼',2],['海豹','seal',1.7,0x968d82,'三文鱼 沙丁鱼'],
+ ['海狮','lion',2.2,0x855137,'三文鱼 章鱼'],['海牛','manatee',3.1,0x738a80,''],
+ ['海马','horse',.14,0xffb53a,'虾',9,true],['海豚','dolphin',2.7,0x599fbd,'沙丁鱼 虾'],
+ ['生蚝','oyster',.14,0xa89a82,'',12],['扇贝','shell',.15,0xff9674,'',12],['鲍鱼','shell',.18,0x6bccc2,'',12],
+ ['宝螺','shell',.075,0xcf79ac,'',9],['热带鱼','fish',.26,0x2ebdeb,'虾',18,true],
+ ['三文鱼','fish',.76,0xc19181,'磷虾 沙丁鱼',12],['帝王蟹','crab',1.25,0xba3c2a,'扇贝 生蚝'],
+ ['螃蟹','crab',.18,0xf3723e,'虾 扇贝'],['龙虾','lobster',.42,0xb95042,'虾 生蚝'],
+ ['沙丁鱼','fish',.21,0x85c6d4,'',42],['虾','shrimp',.13,0xffc1b0,'',32],['磷虾','shrimp',.05,0xf28a6a,'',38],
+ ['章鱼','octopus',1.1,0xc36b4c,'螃蟹 龙虾 扇贝'],['大王乌贼','squid',10,0xc36557,'三文鱼 沙丁鱼',4],
  ['虎鲨','shark',4,0x79909a,'海豹 章鱼'],['大白鲨','shark',5,0x536e80,'海狮 海豹 三文鱼'],
- ['鲸鲨','shark',9,0x41778a,'磷虾 虾'],['小丑鱼','clown',.21,0xff762a,'虾',14,true],
- ['海葵','anemone',.55,0xe988b0,'虾',8,true],['海胆','urchin',.23,0x513961,'',10,true],
- ['深海端足虫','shrimp',.2,0xd6ac8b,'',18]
+ ['鲸鲨','shark',10,0x41778a,'磷虾 虾'],['小丑鱼','clown',.095,0xff762a,'虾',14,true],
+ ['海葵','anemone',.32,0xe988b0,'虾',8,true],['海胆','urchin',.14,0x513961,'',10,true],
+ ['深海端足虫','shrimp',.07,0xd6ac8b,'',18]
 ];
 export const species=list.map(([name,form,size,color,diet,count=6,reef=false])=>({name,form,size,color,partner:({小丑鱼:'海葵',海葵:'小丑鱼'})[name],prey:diet?diet.split(' '):[],count,reef,span:900+size*130}));
 export function ecosystem(){
