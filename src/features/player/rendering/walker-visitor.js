@@ -1,4 +1,5 @@
-import { sampleForm } from '../../equipment/domain/forms.js';
+import { erlangStance } from './erlang-stance.js';
+import { sampleForm, erlangSpear } from '../../equipment/domain/forms.js';
 import * as T from 'three';
 import { tiles } from '../../../world/graphics/surfaces.js';
 import { characterAppearance } from '../../characters/rendering/character-appearance.js';
@@ -887,6 +888,7 @@ export function createVisitor(world, weaponSocket = new T.Group(), detailed = tr
     b = new T.Vector3(),
     target = new T.Vector3();
   const formFrame = new Float32Array(8);
+  let thrust;
   const handOffset = new T.Vector3(), limit = new T.Vector3();
   // Project the centre of a staff into both reach spheres before solving
   // either arm. This keeps the off hand on the shaft through wide sweeps.
@@ -952,11 +954,17 @@ export function createVisitor(world, weaponSocket = new T.Group(), detailed = tr
     const form = knife && pose.form;
     const strikePhase = form ? pose.phase ?? -1 : -1;
     const drive = strikePhase < 0 ? 0 : sin(PI*strikePhase);
-    if (form) sampleForm(form, strikePhase, formFrame);
+    if (form && form !== erlangSpear) sampleForm(form, strikePhase, formFrame);
     for (const { s, fingers, tips } of limbs) {
       const flex = gun || bow || (knife && (s < 0 || form?.grip)) ? (bow && s < 0 ? 0.78 : 1) : 0;
       fingers.rotation.z = -0.93 * s * flex;
       tips.rotation.z = -0.98 * s * flex;
+    }
+    if (form === erlangSpear) {
+      thrust ??= erlangStance(rig, weaponSocket, group, world);
+      thrust(pose, w, air);
+      fitShirt();
+      return;
     }
     if (!(gun || bow || knife || prone || locked || watch)) return;
     const sight = smoothstep(aim, 0, 1);

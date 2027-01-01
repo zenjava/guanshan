@@ -1,3 +1,5 @@
+import { erlangSpear } from '../../equipment/domain/forms.js';
+import { thrustStep } from '../domain/thrust-step.js';
 import { animalForms, characters } from '../../characters/domain/characters.js';
 import { clamp, lerp, smoothstep } from '../../../engine/core/scalars.js';
 import { vec3 } from '../../../engine/spatial/coordinates.js';
@@ -144,10 +146,13 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     if (Number.isFinite(degrees)) scopeFov = clamp(degrees, 6, 28);
     return scopeFov;
   }
+  const thrustTravel = thrustStep(), thrustDelta = vec3();
+  let thrustHeading = 0;
   function strike(form = equippedForm) {
     if (pose.kind === 'none' || !active || flying || portrait) return false;
     strikeTime = 0;
     pose.form = form;
+    if (form === erlangSpear) thrustHeading = heading;
     if (form) pose.phase = 0;
     return true;
   }
@@ -656,6 +661,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
       s = sin(yaw),
       c = cos(yaw);
     const wet = climate.wetAt(position.x, position.y + 0.12, position.z);
+    const previousThrust = pose.form === erlangSpear ? pose.phase : -1;
     advancePose(dt, dir);
     jumpCooldown = Math.max(0, jumpCooldown - dt);
     if (airborne) {
@@ -780,6 +786,16 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
       position.x = support.x;
       position.z = support.z;
     }
+    // Standing footwork uses the same obstacle and ground tests as walking.
+    // Deliberate movement, low stances and roof edges retain their own driver.
+    if (previousThrust >= 0 && !moveSpeed && !velocity.x && !velocity.z &&
+        !pose.low && !pose.prone && !world.onRoof && !combatHover) {
+      thrustTravel(previousThrust, pose.phase < 0 ? 1 : pose.phase, thrustHeading, thrustDelta);
+      if (combat) confineStep(support, thrustDelta, 1, radius);
+      world.move(support, thrustDelta.x, thrustDelta.z);
+      position.x = support.x;
+      position.z = support.z;
+    }
     if (pose.low && !world.onRoof && world.nearby(support.x, support.z)) brace(dt);
     if (world.onRoof) {
       // Continuous slopes provide a support force even moving downhill.
@@ -809,7 +825,8 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     climate.windAt(position.x, position.y + 1.39, position.z, wind);
     pose.forward = pose.locked && speed > 0.02 ? (velocity.x * s + velocity.z * c) / speed : 1;
     pose.side = pose.locked && speed > 0.02 ? (velocity.x * c - velocity.z * s) / speed : 0;
-    visitor.animate(dt, visual, heading, speed, wind, false, running, lean, launchAmount, pose);
+    const facing = pose.form === erlangSpear && pose.phase >= 0 && !pose.firstPerson ? thrustHeading : heading;
+    visitor.animate(dt, visual, facing, speed, wind, false, running, lean, launchAmount, pose);
   }
   function fitPortraitRange() {
     const frame = visitor.appearance.portrait;
@@ -859,7 +876,10 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     // As the sight lifts, shorten the boom before the lens sweeps into the
     // ground. The target rises too, retaining the same pitch and centre ray.
     const sky = smoothstep(-pitch, 0.13, 1.26);
-    const shoulderHeight = 1.41 - 0.365 * pose.low - 0.615 * pose.prone;
+    // A melee sight still needs to show the boots during the low and aerial beats.
+    const spear = pose.form === erlangSpear && !combatHover;
+    const shoulderHeight = 1.41 - 0.365 * pose.low - 0.615 * pose.prone -
+      (spear ? .26 * aim * (1 - pose.low) : 0);
     const frame = visitor.appearance.portrait;
     const eyeHeight = frame ? lerp(frame.height + .24, shoulderHeight, aim) : shoulderHeight;
     const raised = sky * (0.54 + 0.09 * pose.low + 0.3 * pose.prone) * (1 - scope);
@@ -888,7 +908,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     // Keep fixed perspective so accelerating cannot pump the background.
     const nominal = combatSize * lerp(
       range * (1 - 0.135 * pose.low) + Math.min(0.21, range * 0.045) * runFraming,
-      scope ? 0.21 : Math.min(range, 2.05),
+      scope ? 0.21 : Math.min(range, spear ? 4.12 : 2.05),
       aim,
     );
     const lensFloor = 0.19 + (0.52 - 0.12 * pose.low - 0.2 * pose.prone) * sky;
