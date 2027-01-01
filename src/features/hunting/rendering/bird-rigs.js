@@ -13,7 +13,8 @@ const navy = 0x172031,
   ivory = 0xf4f2ed;
 const legs = 0xb9473d,
   horn = 0xe5bd8c;
-const style = { matte: 0, dark: 1, barred: 2, plain: 3, skin: 4, iris: 5, scale: 6, eye: 7 };
+// The interval [1, 1.5) shares the dark feather shader. Keep pheasant colours separate.
+const style = { swallow: 1.125, spotted: 1.25, streamer: 1.375, matte: 0, dark: 1, barred: 2, plain: 3, skin: 4, iris: 5, scale: 6, eye: 7 };
 const part = () => ({ xyz: [], uv: [], traits: [], color: [], ix: [] });
 function vertex(batch, p, tone, u = 0, t = 0, pattern = 0, repeats = 1, seed = 0) {
   batch.xyz.push(p.x, p.y, p.z);
@@ -95,8 +96,9 @@ function feather(g, a, b, c, span, width, tone, kind, repeats, seed, N = 6, tip 
     const across = span.clone().addScaledVector(dir, -dir.dot(span)).normalize();
     const normal = across.clone().cross(dir);
     if (normal.y < -0.0001) normal.negate();
+    const taper = kind === style.streamer ? 1 - 0.71 * smoothstep(t, 0.28, 0.81) : 1;
     const width0 =
-      width * (0.41 + 0.61 * smoothstep(t, 0, 0.33)) * (0.023 + 0.977 * (1 - t ** (1 / tip)) ** 0.47);
+      width * taper * (0.41 + 0.61 * smoothstep(t, 0, 0.33)) * (0.023 + 0.977 * (1 - t ** (1 / tip)) ** 0.47);
     for (let j = 0; j <= 4; j++) {
       const u = j * 0.5 - 1;
       const w = width0 * (1 + 0.117 * u * sin(14 * seed) + 0.053 * sin(16 * t + seed * 23) * u * u);
@@ -171,7 +173,7 @@ function plumage(wet) {
     vertexColors: true,
   });
   m.name = '白鹇与家燕 · 羽轴与羽枝';
-  m.customProgramCacheKey = () => 'guanshan-birds-r5';
+  m.customProgramCacheKey = () => 'guanshan-birds-r6';
   m.onBeforeCompile = (shader) => {
     shader.uniforms.birdWet = wet;
     shader.vertexShader =
@@ -218,24 +220,24 @@ function plumage(wet) {
       float cuticle=hairline(strand,.19);
       float fuzzy=.018*(grain-.5)+.011*(tuft-.5)+.006*(cuticle-.38);
       float wash=.721+.325*grain+.085*tuft+.178*cuticle;
-      vec3 lapis=mix(vec3(.0034,.0061,.011),vec3(.012,.037,.081),.35+.49*angular+.15*tuft);
-      vec3 chestnut=vec3(.251,.041,.013)*(.77+.335*tuft);
+      vec3 lapis=mix(vec3(.0034,.0061,.011),vec3(.009,.031,.072),.35+.49*angular+.15*tuft);
+      vec3 chestnut=vec3(.314,.066,.022)*(.77+.335*tuft);
       if(birdStyle>9.5){
         float localLum=.912+.145*grain+.072*tuft+.074*cuticle;
         diffuseColor.rgb*=localLum;
         refRough=.51+.097*tuft;
       }else if(birdStyle>8.5){
-        float forehead=birdt-.681-4.71*sideDist*sideDist-.019*cos(23.*birdt);
+        float forehead=birdt-.685-4.9*sideDist*sideDist+.023*tuft;
         float front=smoothstep(.27,.499,birdt);
-        float chin=(sideDist-.302-.088*pow(max(0.,.81-birdt),1.7))*front;
+        float chin=(sideDist-.289-.086*pow(max(0.,.81-birdt),1.7))*front;
         float mask=max(smoothstep(-.017,.019,forehead+fuzzy),smoothstep(-.013,.01,chin+fuzzy)*front);
         diffuseColor.rgb=mix(lapis,chestnut,mask)*wash;
         refRough=.573+.137*mask;
       }else{
         float ventral=smoothstep(.214,.254,sideDist+fuzzy);
-        float chest=1.-smoothstep(.648,.706,birdt-abs(.5-sideDist)*.09+fuzzy);
+        float chest=1.-smoothstep(.66,.707,birdt-abs(.5-sideDist)*.17+fuzzy);
         vec3 belly=mix(vec3(.492,.441,.362),vec3(.893,.832,.721),clamp(2.74*(sideDist-.14)+tuft*.216,0.,1.));
-        vec3 band=mix(vec3(.012,.019,.031),chestnut,smoothstep(.828,.935,birdt+.02*tuft));
+        vec3 band=mix(vec3(.012,.019,.031),chestnut,smoothstep(.822,.91,birdt+.018*tuft+.078*smoothstep(.408,.492,sideDist)));
         diffuseColor.rgb=mix(lapis,mix(band,belly,chest),ventral)*wash;
         refRough=.43+.207*ventral;
       }
@@ -253,8 +255,16 @@ function plumage(wet) {
         float stripe=pattern*(.74+.23*smoothstep(.06,.25,halfU));
         plum=mix(plum,plum*.035+vec3(.007,.01,.013),stripe);
       }
+      if(birdStyle>1.2 && birdStyle<1.5){
+        // White windows follow the vane UVs on both sides as the tail fans out.
+        bool streamer=birdStyle>1.3;
+        float offset=streamer ? .488 : .728;
+        float windowT=(birdt-offset+.049*birdu)/(streamer ? .032 : .071);
+        float spot=1.-smoothstep(.82,1.05,length(vec2(birdu*1.61,windowT)));
+        plum=mix(plum,vec3(.8,.79,.69)*(.96+.08*glossLine),spot);
+      }
       if(birdStyle<1.5){
-        plum*=vec3(.83,.92,1.19);
+        plum*=birdStyle>1.05 ? vec3(.94,.99,1.04) : vec3(.83,.92,1.19);
         plum+=vec3(.0012,.0019,.0038)*glossLine;
         refRough=.42;
       } else refRough=.585;
@@ -751,14 +761,14 @@ function swallowBody(root, material) {
   const rings = [
     [-0.045, -0.001, 0.002, 0.004],
     [-0.039, -0.001, 0.005, 0.0078],
-    [-0.029, -0.002, 0.009, 0.011],
-    [-0.016, -0.0024, 0.014, 0.0155],
-    [-0.003, -0.001, 0.0181, 0.0164],
-    [0.007, 0, 0.0192, 0.0165],
-    [0.014, 0.0011, 0.0186, 0.0161],
-    [0.019, 0.0024, 0.0164, 0.0155],
-    [0.024, 0.0039, 0.0141, 0.0144],
-    [0.029, 0.0059, 0.0102, 0.0121],
+    [-0.029, -0.002, 0.0105, 0.0115],
+    [-0.016, -0.0024, 0.0156, 0.0157],
+    [-0.003, -0.001, 0.0195, 0.0169],
+    [0.007, 0, 0.0204, 0.017],
+    [0.014, 0.0011, 0.0199, 0.0165],
+    [0.019, 0.0024, 0.0184, 0.0155],
+    [0.024, 0.0039, 0.0156, 0.0144],
+    [0.029, 0.0059, 0.0119, 0.0121],
     [0.033, 0.008, 0.0039, 0.0041],
   ];
   loft(
@@ -799,7 +809,7 @@ function swallowBody(root, material) {
       v(0, -q * 0.32, 1),
       0.0036,
       C(lapis),
-      style.dark,
+      style.swallow,
       6,
       (0.412 * i) % 1,
       8,
@@ -812,14 +822,14 @@ function swallowHead(body, mat) {
   const levels = [
     [-0.019, 0, 0.002, 0.001],
     [-0.017, 0.001, 0.008, 0.0077],
-    [-0.013, 0.002, 0.013, 0.012],
-    [-0.008, 0.002, 0.0157, 0.0141],
-    [-0.002, 0.002, 0.0162, 0.0147],
-    [0.003, 0.002, 0.0155, 0.0143],
-    [0.008, 0.002, 0.014, 0.0136],
-    [0.012, 0.001, 0.0119, 0.0112],
-    [0.015, 0.001, 0.0087, 0.0081],
-    [0.017, 0, 0.004, 0.0031],
+    [-0.013, 0.001, 0.012, 0.012],
+    [-0.008, 0.0013, 0.0143, 0.0141],
+    [-0.002, 0.0017, 0.0154, 0.0147],
+    [0.003, 0.0016, 0.0148, 0.0143],
+    [0.008, 0.0013, 0.013, 0.0136],
+    [0.012, 0.0005, 0.0104, 0.0112],
+    [0.015, 0, 0.0069, 0.0081],
+    [0.017, -0.001, 0.0027, 0.0031],
   ];
   loft(
     g,
@@ -835,8 +845,8 @@ function swallowHead(body, mat) {
     [0.009, -0.00118, 0.0018, 0.0112],
     [0.014, -0.001, 0.0027, 0.0088],
     [0.019, -0.00116, 0.00207, 0.0058],
-    [0.024, -0.00141, 0.00134, 0.0024],
-    [0.026, -0.00195, 0.00013, 0.00024],
+    [0.0227, -0.00143, 0.00116, 0.0024],
+    [0.0246, -0.00225, 0.00013, 0.00024],
   ];
   loft(
     g,
@@ -847,13 +857,24 @@ function swallowHead(body, mat) {
   );
   loft(
     g,
-    rows.map(([x, y, h, w]) => [v(x, y - h * 0.826 - 0.00063, 0), h * 0.52, w * 0.987]),
+    rows.map(([x, y, h, w]) => [v(x * 0.982, y - h * 1.08 - 0.00025, 0), h * 0.4, w * 0.96]),
     14,
     up,
     C(0x28252b),
   );
   for (const s of sides) {
     const ink = 0x080d14;
+    ellipsoid(g,[.0172,.00063,.0035*s],[.00105,.00027,.00048],C(0x08090a),0,12,6);
+    const rim = [];
+    for (let k = 0; k <= 20; k++) {
+      const a = tau * k / 20;
+      rim.push([.00445+.00366*cos(a),.00268+.00331*sin(a),s*(.0141-.00059*cos(a)),0.00014]);
+    }
+    tube(g,rim,C(0x292529),6);
+    for (let j = 0; j < 5; j++) {
+      const z = s * (0.008 + j * 0.00042);
+      tube(g,[[.013,-.0023,z,.000073],[.0162,-.0028,z*1.05,.000055],[.0166+.00025*j,-.0032,z*1.07,.000012]],C(0x17181c),4);
+    }
     ellipsoid(g, [0.0044, 0.0027, 0.0137 * s], [0.00361, 0.00324, 0.00148], C(ink), 0, 16, 11);
     ellipsoid(
       g,
@@ -865,14 +886,14 @@ function swallowHead(body, mat) {
       16,
     );
     ellipsoid(g, [0.0049, 0.0031, 0.01457 * s], [0.00232, 0.00229, 0.00173], C(0x06090d), style.iris, 20, 14);
-    ellipsoid(g, [0.00544, 0.00396, 0.01616 * s], [0.00038, 0.00029, 0.00013], C(0xdcf4ff), style.eye, 10, 6);
+    ellipsoid(g, [0.00544, 0.00396, 0.01620 * s], [0.00049, 0.00037, 0.00019], C(0xdcf4ff), style.eye, 10, 6);
     tube(
       g,
       [
         [0.0055, -0.00211, 0.01382 * s, 0.00036],
         [0.011, -0.0025, 0.01154 * s, 0.00034],
         [0.017, -0.0029, 0.00697 * s, 0.00021],
-        [0.025, -0.00211, 0.0012 * s, 0.000083],
+        [0.023, -0.00245, 0.0012 * s, 0.000083],
       ],
       C(0x161820),
       5,
@@ -884,8 +905,8 @@ function swallowHead(body, mat) {
     feather(
       g,
       v(0.0131, -0.0053, q * 0.0089),
-      v(0.01, -0.0172 + 0.0034 * q * q, q * 0.012),
-      v(-0.0035, -0.017 + 0.0036 * q * q, q * 0.0103),
+      v(0.01, -0.0164 + 0.0034 * q * q, q * 0.012),
+      v(-0.0035, -0.0159 + 0.0036 * q * q, q * 0.0103),
       v(0, 0.26 * q, 1),
       0.0026,
       C(j % 3 ? 0xae4c2d : 0x8e381b, 0.92 + 0.09 * k),
@@ -896,7 +917,7 @@ function swallowHead(body, mat) {
     );
   }
   const head = attach(body, g, mat, '家燕 · 栗色额与喉');
-  head.position.set(0.026, 0.0117, 0);
+  head.position.set(0.0254, 0.0107, 0);
   const membrane = part();
   for (const s of sides)
     ellipsoid(membrane, [0, 0, s * 0.01521], [0.0033, 0.0033, 0.00131], C(0x757377), 0, 10, 6);
@@ -907,22 +928,22 @@ function swallowHead(body, mat) {
 function swallowWing(s, open) {
   const g = part();
   for (let row = 0; row < 3; row++) {
-    const n = [17, 14, 10][row];
+    const n = [19, 16, 12][row];
     for (let i = 0; i < n; i++) {
       let q = i / (n - 1);
       const scale = [1, 0.66, 0.422][row],
         seed = (i * 0.36754 + row * 0.755) % 1;
       const radius = open
-        ? (0.0152 - 0.0038 * q) * (1 - row * 0.07)
-        : (0.0052 + 0.00041 * q) * (1 - row * 0.08);
+        ? (0.0125 - 0.0046 * q) * (1 - row * 0.07)
+        : (0.0078 - 0.0039 * q) * (1 - row * 0.08);
       let a, b, c, span;
       if (open) {
         // Closed radius of curvature near the wrist and swept tips.
         const hand = smoothstep(q, 0.39, 1);
-        const x = -0.005 + 0.021 * sin(2.91 * q);
+        const x = -.004 + .024*sin(2.87*q)-.008*hand;
         const z = 0.001 + 0.088 * q;
-        const tipX = -0.053 + 0.009 * sin(q * PI) - 0.012 * hand;
-        const tipZ = 0.003 + 0.112 * q + 0.032 * hand;
+        const tipX = -.047 + .008*sin(q*PI) - .014*hand - .008*smoothstep(q,.85,1);
+        const tipZ = 0.002 + 0.1 * q + 0.034 * hand + .005*smoothstep(q,.91,1);
         a = v(x, 0.009 + 0.0015 * row, s * z);
         c = a.clone().lerp(v(tipX, -0.0038 * hand, s * tipZ), scale);
         b = a
@@ -931,11 +952,11 @@ function swallowWing(s, open) {
           .add(v(0.003, 0.0045, s * 0.0033));
         span = v(0.126 + hand * 0.52, 0.049, s * (1 - 0.07 * hand));
       } else {
-        const z = 0.0111 + 0.00053 * row;
-        a = v(-0.02 + 0.023 * q, 0.0075 + 0.00073 * row - 0.003 * q, s * (0.0029 + 0.00061 * row));
+        const z = 0.0108 + 0.00095 * row;
+        a = v(-0.012 + 0.015 * q, 0.0076 + 0.0009 * row - 0.0065 * q, s * (0.0029 + 0.00061 * row));
         c = a
           .clone()
-          .lerp(v(-0.049 - 0.043 * q, 0.0056 - 0.0028 * q + 0.00044 * row, -s * (0.001 + 0.009 * q)), scale);
+          .lerp(v(-0.049 - 0.048 * q, 0.008 - 0.008 * q + 0.00044 * row, -s * (0.001 + 0.013 * q)), scale);
         b = a
           .clone()
           .lerp(c, 0.31)
@@ -951,11 +972,11 @@ function swallowWing(s, open) {
         span,
         radius,
         C(hue, 0.84 + seed * 0.29),
-        style.dark,
+        style.swallow,
         8,
         seed,
         10,
-        open ? 0.26 : 0.51,
+        open ? 0.21 + 0.44 * smoothstep(q, 0.78, 1) : 0.51,
       );
     }
   }
@@ -966,8 +987,8 @@ function swallowTail(brake) {
   for (const s of sides)
     for (let j = 0; j < 6; j++) {
       const q = j / 5;
-      const tip = j === 5 ? 0.094 : j === 4 ? 0.061 : 0.039 + 0.013 * q;
-      const width = brake ? 0.043 : 0.0178;
+      const tip = j === 5 ? 0.101 : j === 4 ? 0.059 : 0.039 + 0.018 * q;
+      const width = brake ? 0.043 : 0.012;
       const start = v(0, 0.00065 * q, s * (0.0008 + 0.0062 * q));
       const end = v(-tip, 0.0012 - 0.004 * q, s * (0.002 + q * width + (j === 5 ? 0.004 : 0)));
       const mid = start
@@ -976,13 +997,9 @@ function swallowTail(brake) {
         .add(v(0, 0.0026, 0.0017 * s));
       const span = v(0.13 * q * s, 0, 1);
       const color = C(j % 2 ? blackwing : blue, 0.78 + q * 0.27);
-      feather(g, start, mid, end, span, 0.0042, color, style.dark, 4, 0.17 * j, 10, 0.36);
-      // Small pale windows on the inner vanes, visible when the tail fans out.
-      if (j > 0 && j < 5) {
-        const p = start.clone().lerp(end, 0.721);
-        p.z -= 0.0013 * s;
-        ellipsoid(g, [p.x, p.y + 0.00105, p.z], [0.0044, 0.00068, 0.00225], C(0xe4e4da), 0, 8, 4);
-      }
+      const kind = j === 5 ? style.streamer : j === 0 ? style.swallow : style.spotted;
+      if (j === 5) mid.z -= s * 0.001;
+      feather(g, start, mid, end, span, j === 5 ? 0.0052 : 0.00445, color, kind, 4, 0.17 * j, 24, 0.36);
     }
   return g;
 }

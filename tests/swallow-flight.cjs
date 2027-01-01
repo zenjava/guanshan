@@ -22,6 +22,19 @@ function check(hunt, wind, fps) {
   const air = {uVelocity:{value:new T.Vector2(.814*wind,-.58*wind)},uRain:{value:0}};
   const rows = tick.inspect().filter(a=>a.id.startsWith(hunt?'glade':'porch')).map((a,i)=>{
     const root=scene.getObjectByName('南安 · 家燕 '+(i+(hunt?3:1)));
+    // Verify the actual village and hunt instances, including the upstroke morph.
+    const tail = root.getObjectByName('家燕 · 深叉尾与白尾斑').geometry;
+    const wing = root.getObjectByName('右翼').children[0].geometry;
+    assert.equal(tail.attributes.position.count, 12 * 25 * 5);
+    assert.equal(wing.attributes.position.count, (19 + 16 + 12) * 11 * 5);
+    for (const [geometry,count] of [[tail,1],[wing,2]]) {
+      const shapes = geometry.morphAttributes.position;
+      assert.equal(shapes.length,count);
+      for (const shape of shapes) {
+        assert.equal(shape.count,geometry.attributes.position.count);
+        assert(shape.array.every(Number.isFinite));
+      }
+    }
     return {root, wing:root.getObjectByName('右翼'), tail:root.getObjectByName('家燕 · 深叉尾与白尾斑'),
       last:root.position.clone(), q:root.quaternion.clone(), started:false, landed:false,
       glide:0, flap:0, turn:0, flare:0, maxSpeed:0};

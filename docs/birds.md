@@ -13,6 +13,10 @@
 2. 白鹇依据[国家林草局](https://www.forestry.gov.cn/lyj/1/dfdt/20260901/686788.html)、[昆明动物研究所](https://datacenter.kiz.ac.cn/DataBase/BirdDetail/380)和[物种照片](https://birdsoftheworld.org/bow/species/silphe/cur/multimedia?media=photos)，表现后披黑冠、红色面部裸皮、黑色腹羽、带深色细纹的白羽、白色中央长尾羽及红足。默认在楼后林缘活动，间或低头、步行或短距离振翅。
 3. 照片只作外形参考。翅膀、尾羽、喙、足爪和躯干均由三维几何生成。羽轴、羽枝、颜色分区和受潮光泽在材质里计算。网页无须下载或分发上述照片。
 
+## 家燕成鸟造型
+
+参考[香港观鸟会的家燕成鸟照片](https://avifauna.hkbws.org.hk/species/0300/036500)与 [Birdfact 飞行照片](https://www.birdfact.com/birds/swallow)。调整额头到短喙的过渡、鼻孔、嘴角刚毛和眼缘，收窄胸带中央，腹部保留暖白色。两翼各有三层羽片，收翼、展翼与腕部弯曲共用顶点顺序。十二根尾羽中最外侧一对逐渐收细，白斑在羽片自身的纹理坐标上绘制，展尾时随羽片转动。比例为游戏造型，照片仅供观察。
+
 ## 家燕飞行动力学
 
 [野外觅食研究](https://pmc.ncbi.nlm.nih.gov/articles/PMC4992715/)测得平均空速 9.5 m/s、平均转弯半径 5.1 m，6.6 Hz 是含滑翔的全程平均拍频。[风洞实验](https://pubmed.ncbi.nlm.nih.gov/11533124/)中两只家燕的拍频最低点分别在 8.9 和 8.7 m/s，低速时抬身、展尾。社区项目 [Flappy](https://github.com/purdue-biorobotics/flappy) 供动力学分解参考，未引入外部仿真器。
