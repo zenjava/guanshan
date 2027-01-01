@@ -810,6 +810,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
         lobby:lobby.visible,map:arenaSite.plan.id,arenaName:arenaSite.plan.name,
         participants:active?total+1:0,cover:arenaSite.plan.blocks.length,
         navigation:active?red.navigation:null,
+        ...(active && arenaSite.heaven && { guards:red.guards }),
         view:(mounted?.first ?? walker.firstPerson)?'first':'third',
         ...(mounted ? {mounted:true,dragon:mounted.status} : {}),
         hp,

@@ -21,6 +21,8 @@
 
 | 命令 | 重点 |
 | --- | --- |
+| `node tests/digital-human.cjs` | 关节层级、眼球和眼睑、手部变形、44 帧跑姿、武器握点、切换造型、天庭守军分级显示 |
+| `node tests/digital-human.browser.cjs` | 构建后用 Chromium 检查离线试演、切换造型、转眼、发丝、握拳及第一人称 |
 | `node tests/form-skills.cjs` | 兵器招式与施放声音定义 |
 | `node tests/stage-combat.cjs` | 跨地图施放、蓄力、冷却和转场清理 |
 | `node tests/erlang-ultimate.cjs` | 范围、巨化、攻击和恢复 |

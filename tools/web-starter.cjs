@@ -2,9 +2,10 @@
 // The application claims these same promises, including any retry or failure.
 const {streamMaterials}=require('../src/world/graphics/scene-resources.js');
 const screen=document.getElementById('loading');
-const studio=new URLSearchParams(location.search).get('portraits')==='1';
+const query=new URLSearchParams(location.search);
+const studio=query.get('human')==='1'?2:Number(query.get('portraits')==='1');
 const [url,integrity]=SCENE_TARGETS[+studio];
-screen.stage(.1,studio?'正在准备四山造像':'正在载入村庄');
+screen.stage(.1,studio===2?'正在装配数字人':studio?'正在准备四山造像':'正在载入村庄');
 function load(attempt){
   const script=document.createElement('script');
   script.src=url+(attempt?'?retry='+attempt:'');

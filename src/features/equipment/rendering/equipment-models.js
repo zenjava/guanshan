@@ -160,7 +160,7 @@ export function makeArrow() {
   tube([0, 0, -0.002], [0, 0, 0.012], 0.005, 0.005, 0xe9c390, 'wood', 7);
   return finish('竹羽箭');
 }
-function bow() {
+export function bow() {
   const { profile, tube, box, finish } = sculpt();
   profile(
     [

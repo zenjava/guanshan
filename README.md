@@ -80,6 +80,7 @@
 | 查找院落 | B 打开村落导览。选择古厝，切换全景、门前细节或步行。靠近可开合的木门时，门扇会让行 | [古厝导览](./index.html#guide) |
 | 查找原小学附近 | 在导览中选择原观山小学线索、山间球场 | [红框地块](./index.html#school) · [山间球场](./index.html#court-ground) |
 | 近看植物和鸟 | 点选茶园、松针、檐下家燕或林下白鹇 | [茶树](./index.html#tea) · [松树](./index.html#pine) · [家燕](./index.html#swallow) |
+| 人物试演 | 在人物行走中点「近看人物 → 人物试演」。拖动环视，滚轮或双指缩放，空格暂停，左右方向键逐帧，支持 0.25 倍速 | [眼球和眼睑](./index.html?human=1#eyes) · [造型](./index.html?human=1#heroes) · [守军](./index.html?human=1#guards) · [斜刘海](./index.html?human=1#hair) · [手部](./index.html?human=1#hands) · [跑姿](./index.html?human=1#run) |
 | 人物漫游 | WASD 移动，按住空格跑，K 跳，C 蹲，Z 趴，L 切换视角锁定，J 选择落点 | [人物](./index.html#person) · [屋顶](./index.html#roof) |
 | 御剑 | V 起降，WASD 飞行，空格或 E 上升，Q 下降，Shift 加速。持续上升会逐渐提速，Shift + 空格启动约 20 秒的万米登云 | [御剑](./index.html#fly) · [空岛](./index.html#sky) |
 | 载具 | 按 I，数字 1–6 选择，回车出发。WASD 操纵，Shift 加速，X 制动，R 换乘，E 离开。御剑、骑龙和战机都能按住 Z 快升、B 快降 | [选车](./index.html#rides) · [摩托车](./index.html#motorcycle) · [马](./index.html#horse) · [神龙](./index.html#dragon) · [99B 坦克](./index.html#tank) · [跑车](./index.html#car) · [六代概念机](./index.html#jet) |
@@ -89,7 +90,7 @@
 | 天阙切磋 | 按 R 拜访 15 位神仙，G 换装，T 补给。Q、E、X 使用剑法。擂台 J 攻击，K 闪避，L 施法。获胜后学习技能书。战斗时按 O 打开技能选择，按 Y 施放 | [御剑登云](./index.html#sky) · [操作和资料](./docs/cloud-city.md) |
 | 春景 | 从村落导览中选「风物与漫游」。桃花近摄定位到林中一段实枝，可以拖动环绕、滚轮拉远 | [油菜花](./index.html#canola) · [梯田全貌](./index.html#canola-air) · [桃花近摄](./index.html#peach-flower) · [进桃林](./index.html#peach) · [俯瞰桃林](./index.html#peach-air) · [樱花大道](./index.html#sakura) · [竹径](./index.html#bamboo) |
 | 林间猎场 | G 打开装备栏。1 至 5 选择山刀、弓箭、步枪、狙击枪和仙剑。右键瞄准，左键使用。F 拾取 | [林间猎场](./index.html#hunt) · [家燕停栖点](./index.html#sky-hunt) |
-| 真人 CS | 选地图、步战或骑龙和总人数。天庭千人局有持枪天兵、持弓天兵和 15 位天宫神仙。进入对战默认第一人称，V 切换人称，R 回身，长按左键连发。Esc 暂停释放鼠标，继续后恢复视角并重新请求锁定。P 切换锁定 | [选图大厅](./index.html#cs) · [山田演武场](./index.html#arena-8) · [赤砖古巷百人局](./index.html#arena-alleys-100) · [骑龙打山海货场](./index.html#dragon-arena-wharf-100) · [南天门千人局](./index.html#arena-heaven-1000) |
+| 真人 CS | 选地图、步战或骑龙和总人数。天庭千人局有持枪天兵、持弓天兵、镇门天将和 15 位天宫神仙。进入对战默认第一人称，V 切换人称，R 回身，长按左键连发。Esc 暂停释放鼠标，继续后恢复视角并重新请求锁定。P 切换锁定 | [选图大厅](./index.html#cs) · [山田演武场](./index.html#arena-8) · [赤砖古巷百人局](./index.html#arena-alleys-100) · [骑龙打山海货场](./index.html#dragon-arena-wharf-100) · [南天门千人局](./index.html#arena-heaven-1000) |
 | 天气与声音 | 点右上角天气改变风向、风速、阳光和降水，U 切换声音。首次操作后浏览器才可播放 | [天光与云](./index.html#clouds) |
 | 夜游 | 选「晴夜观星」到屋顶，拖动环顾。「推移」让时间连续前进，「回到原视角」保留夜色 | [屋顶观星](./index.html#stars) · [夜间石阶](./index.html?hour=21#streetlamp) |
 | 观星与烟花 | 从村庄右上角的天气按钮进入「晴夜观星」，选好节目后点「燃放烟花」。三个烟花直达链接打开后自动开演 | [月面](./index.html#moon) · [银河](./index.html#galaxy) · [无人机联演](./index.html#drones) · [随机烟花](./index.html#random-fireworks) · [经典烟花](./index.html#fireworks) |

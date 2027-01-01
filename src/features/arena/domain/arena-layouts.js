@@ -15,7 +15,7 @@ export const arenas=[
   {id:CLASSIC,name:'山田演武场',tag:'经典',hint:'田埂、石垛与木障，适合近距离交锋。',wide:19,deep:22,max:16,ink:'#a7c785',paper:'#223e33',spawn:17.85},
   {id:'alleys',name:'赤砖古巷',tag:'巷战',hint:'绕过照壁，在四座合院、十字街与长巷间穿插。',wide:46,deep:44,max:99,ink:'#f1ae7a',paper:'#51352d',spawn:37.5},
   {id:'wharf',name:'山海货场',tag:'远射',hint:'穿过集装箱通道，沿装卸场两侧绕到龙门吊后方。',wide:60,deep:52,max:99,ink:'#89c9e1',paper:'#243e4d',spawn:45.5},
-  {id:HEAVEN,name:'天庭 · 南天门',tag:'千人',hint:'从南天门穿过云上天宫。持枪天兵、持弓天兵和 15 位天庭神仙守在各处。',wide:96,deep:102,max:HEAVEN_OPPONENTS,spawn:91,ink:'#f7d38c',paper:'#3e5d73'},
+  {id:HEAVEN,name:'天庭 · 南天门',tag:'千人',hint:'从南天门穿过云上天宫。持枪天兵、持弓天兵、镇门天将和 15 位天庭神仙守在各处。',wide:96,deep:102,max:HEAVEN_OPPONENTS,spawn:91,ink:'#f7d38c',paper:'#3e5d73'},
 ];
 export const heavenHalls={gate:73,throne:-72,hallX:54,hallZ:-25,towerX:52,towerZ:29};
 const world={id:WORLD,name:'观山村全图',hint:'在观山村的原有地形上与 499 名 AI 对战。',max:WORLD_OPPONENTS,spawn:arenas[0].spawn,blocks:[]};

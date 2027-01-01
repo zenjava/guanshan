@@ -8,6 +8,7 @@ import { arenaSite, coverDepth, inCover, openPath, atField } from './arena-field
 import { sweepSphere } from '../../hunting/domain/bird-flight.js';
 import { crowdRoutes, neighbours } from './arena-routes.js';
 import { worldArenaTerrain } from './arena-world.js';
+import { guardRank, guardTitles } from '../domain/heaven-guards.js';
 import { HEAVEN_OPPONENTS } from '../domain/arena-layouts.js';
 import { SKY_SKILLS } from '../../skills/storage/sky-skills.js';
 import { skyRivalStyle } from '../../sky/application/sky-combat.js';
@@ -174,14 +175,15 @@ export function opponents({ scene, terrain, walker, camera, onDamage, onHit, onF
       const p = world ? origins[i] : spawn(...origins[i]);
       const deity=heaven?heavenlyRoster.get(i):null;
       const type=deity?'deity':heaven&&i%2?'bow':'rifle';
+      const rank=heaven?guardRank(type,i):0;
       const style=deity?skyRivalStyle(deity.id):null;
       const a = {
         id: 'red-' + i,
-        name: deity?deity.master:heaven?(type==='bow'?'持弓天兵':'持枪天兵')+' · '+(i+1):
+        name: deity?deity.master:heaven?guardTitles[rank]+' · '+(i+1):
           i<roles.length?roles[i]:roles[i%roles.length]+'·'+(1+Math.floor(i/roles.length)),
         index: i,
         model,
-        type, deity, style,
+        type, deity, style, rank,
         p,
         prev: p.clone(),
         gun: V(),
@@ -583,6 +585,7 @@ export function opponents({ scene, terrain, walker, camera, onDamage, onHit, onF
     get people() {
       return people;
     },
+    get guards(){return heaven?guards?.status:undefined},
     get remaining() {
       return enemyCount;
     },

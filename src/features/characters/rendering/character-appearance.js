@@ -1,3 +1,4 @@
+import { playerHuman } from './human/player.js';
 import { Box3, MathUtils } from 'three';
 import { strideScale } from '../../hunting/domain/wildlife-gait.js';
 import { gameSpecies } from '../../hunting/domain/wildlife-range.js';
@@ -33,18 +34,30 @@ function animalModel(id) {
   return animal;
 }
 
-export function characterAppearance(rig) {
+export function characterAppearance(rig, detailed = false) {
+  const human = detailed ? playerHuman(rig) : null;
+  let loaded = false;
   const suits = new Map(), animals = new Map();
   const bodyLayer = rig.mesh.layers.mask;
   let selected = 'default', shape = '', first = false, unarmed = true, swordDrawn = false, casting = false, current, phase = 0, time = 0;
   function refresh() {
-    rig.mesh.layers.mask = selected === 'default' ? bodyLayer : 0;
-    for (const [id, setVisible] of suits) setVisible(id === selected && !shape, first, unarmed, casting, swordDrawn);
+    loaded = !!human?.loaded;
+    const dressed = human?.select(shape ? '' : selected, first, casting, swordDrawn);
+    rig.mesh.layers.mask = !dressed && selected === 'default' ? bodyLayer : 0;
+    for (const [id, setVisible] of suits) setVisible(id === selected && !shape, first, unarmed, casting, swordDrawn, dressed);
     if (current) current.root.visible = !first;
   }
+  refresh();
   return {
+    get humanStatus() { return human?.status; },
     get portrait() { return current?.portrait; },
-    stormGlow(power) { suits.get('thor')?.stormGlow(power); },
+    stormGlow(power) { suits.get('thor')?.stormGlow(power); human?.glow(power); },
+    inspect(on) { human?.inspect(on); },
+    sync(dt, wind, speed, run, cycle, pose) {
+      if (!human) return;
+      if (loaded !== human.loaded) refresh();
+      human.update(dt, wind, speed, run, cycle, pose);
+    },
     select(id) {
       selected = id;
       if (id !== 'default' && !suits.has(id)) {
