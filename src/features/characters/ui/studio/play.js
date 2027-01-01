@@ -1,12 +1,13 @@
 import { V, sin, cos, PI, smooth, max } from '../../rendering/human/sculpt.js';
 import { motion, interp } from '../../rendering/human/motion.js';
 import { sentry } from '../../rendering/human/court.js';
+import { handViews } from './palm.js';
 export const views = [
   ['面部', '全身', '侧面', '上身', '背面'],
   ['全身', '盔冠', '侧面', '上身', '背面'],
   ['双眼', '左眼', '斜侧', '面部', '侧面', '眼球分层'],
   ['正面', '斜侧', '发梢', '俯视', '后脑'],
-  ['手背', '掌心', '虎口', '指节', '指腹'],
+  handViews,
   ['斜侧', '侧面', '正面', '背面', '手腕'],
 ];
 export const gazeKeys = [
@@ -91,11 +92,6 @@ export function posture(s, f) {
   }
   return p;
 }
-export function skinCurve(f) {
-  return [0, 1, 2, 3, 4].map(
-    i => smooth(f, 25 + (4 - i) * 6, 78 + (4 - i) * 6) * (1 - smooth(f, 122 + 4 * i, 178 + 4 * i))
-  );
-}
 export function activeClip(s) {
   if (s.tab === 0 || s.tab === 1) {
     if (s.move === 'walk')
@@ -171,16 +167,7 @@ export function activeClip(s) {
         [179, '向右转'],
       ],
     ];
-  if (s.tab === 4)
-    return [
-      210,
-      [
-        [0, '摊手'],
-        [54, '松握'],
-        [105, '握紧'],
-        [147, '舒展'],
-      ],
-    ];
+  if (s.tab === 4) return s.palm.clip;
   return [
     44,
     [
@@ -194,18 +181,6 @@ export function activeClip(s) {
 export function camera(ctl, s, actor) {
   const view = ctl.S.view,
     place = ctl.camera;
-  if (s.tab === 4) {
-    if (view === '指节') place(V(0, 1.079, 0.001), 0.124, 0.137);
-    else if (view === '虎口') place(V(-0.031, 1.058, -0.017), 0.184, 0.234);
-    else if (view === '指腹') {
-      let point = actor.l.fingers[1][2];
-      place(point.localToWorld(V(0, -0.01, 0)), 0.076, 0.116);
-    } else {
-      let active = s.touch.reduce((a, b) => a + b, 0) / 5;
-      place(V(-0.008, 1 + 0.074 - 0.032 * active, -0.018 * active), 0.307 - 0.045 * active, 0.218);
-    }
-    return;
-  }
   let faceP = (x, y, z) => V(x, y, z).applyMatrix4(actor.face.matrixWorld);
   if (s.tab === 5) {
     if (view === '手腕') place(actor.at(actor.sides[0].wrist), 0.567, 0.74);

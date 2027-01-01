@@ -196,18 +196,21 @@ export function panels(s) {
       note('风带动发梢，雨水增加后，发丝成束、颜色变深，摆幅减小。逐根绘制，共用引导曲线计算运动。');
   } else if (tab === 4) {
     html =
-      title('手部肌理', '观察手背伸肌腱、指节与掌根的体积变化。暂停后可单独弯曲五指。') +
-      detail('手势') +
+      s.palm.panel() +
+      detail('五指屈伸') +
       controls(
         'grip',
         [
           [0, '展开'],
           [1, '松握'],
-          [2, '握拳'],
+          [2, '握紧'],
         ],
         s.preset
       ) +
-      row(btn('播放屈伸', 'auto', !s.curl) + btn(s.relief ? '关闭肌肉联动' : '开启肌肉联动', 'muscle', s.relief)) +
+      row(
+        btn('播放屈伸', 'auto', s.palm.mode === 'flex' && !s.curl) +
+          btn(s.relief ? '关闭肌肉联动' : '开启肌肉联动', 'muscle', s.relief)
+      ) +
       detail('指节弯曲', '单指调节') +
       ['拇指', '食指', '中指', '无名指', '小指'].map((label, i) => meter(label, 'd' + i, 0, 0, 100, 1, '%')).join('') +
       light(s) +

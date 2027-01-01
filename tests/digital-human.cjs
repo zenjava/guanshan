@@ -82,7 +82,8 @@ function testPlayer({ v, tick }) {
   assert.equal(v.mesh.layers.mask, 0);
   checkSkeleton(person);
   const skin = named(person, '手部连续皮肤');
-  assert.equal(skin.geometry.index.count, 103724 * 3);
+  assert.equal(skin.geometry.attributes.position.count, 62058);
+  assert.equal(skin.geometry.index.count, 124112 * 3);
   const initial = skin.geometry.attributes.position.array.slice();
   assert.equal(ap.humanStatus.strands, 100000);
   assert.equal(ap.humanStatus.segments, 6);

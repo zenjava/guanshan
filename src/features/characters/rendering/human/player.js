@@ -65,7 +65,9 @@ function fitArm(l, arm) {
         : swing > 0.28
           ? readyFingers
           : relaxed;
-    l.curl(curl, hold);
+    const staff = hold && kind === 'knife' && arm.staffCenter != null;
+    l.rodCenter = staff ? arm.staffCenter : 0;
+    l.curl(curl, staff ? 'staff' : hold);
   };
 }
 
@@ -209,6 +211,13 @@ export function playerHuman(rig) {
       return {
         id: actor.id,
         joints: actor.bones.length,
+        hands: actor.sides.map(l => ({
+          side: l.s,
+          vertices: l.skin.geometry.attributes.position.count,
+          grip: l.handPose,
+          shaft: l.handPose === 'staff' ? l.rodCenter : null,
+          thumb: l.fingers[0][2].rotation.x,
+        })),
         neck: actor.neck.length,
         first,
         near,

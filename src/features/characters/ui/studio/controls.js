@@ -159,6 +159,9 @@ export function controls(app, design) {
     dirty = false;
   }
   function frame(now) {
+    // The first queued RAF timestamp can predate a slow model build or
+    // the most recent play/resume call. Never rewind the playback clock.
+    now = max(t0, now);
     if (document.hidden) {
       t0 = now;
       return;
