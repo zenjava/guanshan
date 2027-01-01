@@ -7,6 +7,7 @@ import { kit, dress } from './outfit.js';
 import { hand } from './digits.js';
 import { yaw, angle, forward } from './motion.js';
 export const NECK = ['C7', 'C6', 'C5', 'C4', 'C3', 'C2', 'C1', '枕骨'];
+export const neckTurns = [0.072, 0.082, 0.09, 0.103, 0.133, 0.22, 0.212, 0.088];
 function align(a, b, q) {
   let y = a.clone().sub(b).normalize(),
     base = up.clone().applyQuaternion(q);
@@ -228,10 +229,9 @@ export function* assembleActor(key, field = false) {
       rx = clamp(p.nod - p.pitch, -41, 48),
       rz = clamp(p.tilt - p.roll, -31, 31);
     let sum = 0;
-    const turns = [0.072, 0.082, 0.09, 0.103, 0.133, 0.22, 0.212, 0.088];
     for (let i = 0; i < 8; i++) {
       let node = i === 7 ? head : neck[i],
-        wt = turns[i];
+        wt = neckTurns[i];
       let add = settings.neck === i ? settings.bend || 0 : 0;
       node.quaternion.copy(angle(wt * ry + add, rx * (i === 7 ? 0.21 : 0.79 / 7), rz * 0.125));
       sum += wt * ry + add;
@@ -242,7 +242,14 @@ export function* assembleActor(key, field = false) {
     let blink = smooth(u, 2.55, 2.625) * (1 - smooth(u, 2.661, 2.795));
     face.emote?.(settings.expression ?? { air: inhale(blinkSeconds) });
     face.earLight(settings.sun);
-    face.gaze(settings.x ?? 0, settings.y ?? 0, settings.blink ?? blink, settings.sun, settings.reflect ?? 1);
+    face.gaze(
+      settings.x ?? 0,
+      settings.y ?? 0,
+      settings.blink ?? blink,
+      settings.sun,
+      settings.reflect ?? 1,
+      settings.expression
+    );
     r.blink = settings.blink ?? blink;
     root.updateMatrixWorld(true);
     let inv = root.matrixWorld.clone().invert(),

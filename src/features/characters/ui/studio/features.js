@@ -1,3 +1,4 @@
+import { attention } from '../../rendering/human/attention.js';
 import { MeshStandardMaterial, DoubleSide } from 'three';
 import { group, V, PI, cos, sin, smooth, lerp } from '../../rendering/human/sculpt.js';
 import { $, btn, row, meter, cams } from './controls.js';
@@ -25,12 +26,14 @@ function expression(t) {
     smile = band(t, 2.06, 2.83, 3.38, 4.26);
   const speak = band(t, 3.96, 4.55, 5.35, 6.06),
     round = band(t, 5.81, 6.22, 6.9, 7.73);
-  const blink = start => band(t - start, 0, 0.075, 0.091, 0.231);
   return {
+    ...attention(t),
+    yaw: 0,
+    nod: 0,
+    tilt: 0,
     x: 1.8 * sin((t * PI) / 2),
     y: 1.1 * cos((t * PI) / 2),
     air: inhale + 0.1 * round,
-    blink: Math.max(blink(2.255), 0.66 * blink(3.79), blink(5.218), 0.85 * blink(5.488), 0.36 * blink(7.09)),
     brow: 0.24 * inhale + 0.44 * smile,
     asym: 0.22 * smile,
     smile: 0.91 * smile + 0.13 * speak,

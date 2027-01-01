@@ -38,6 +38,26 @@ async function run() {
     const roles = await page.evaluate(() => {
       const stats = [];
       const r = window.review;
+      if (r.ctl.S.end !== 480 || r.state.gaze.mode !== 'natural') throw Error('Default eight-second gaze missing');
+      const sample = f => {
+        r.frame(f);
+        const { eyes } = r.actor.face;
+        return {
+          x: ((eyes[0].rotation.y + eyes[1].rotation.y) * 90) / Math.PI,
+          convergence: ((eyes[0].rotation.y - eyes[1].rotation.y) * 90) / Math.PI,
+          yaw: r.actor.stats.neck,
+          blink: r.actor.blink,
+          gap: eyes[0].userData.state.eyelids.value.x - eyes[1].userData.state.eyelids.value.x,
+        };
+      };
+      const lead = sample(67),
+        follow = sample(101),
+        near = sample(280);
+      if (!(lead.x < -20 && Math.abs(lead.yaw) < 1 && follow.yaw < -12 && near.convergence > 3))
+        throw Error('Gaze did not lead the neck or converge ' + JSON.stringify({ lead, follow, near }));
+      if (!(sample(140).blink > 0.98 && Math.abs(sample(137).gap) > 0.1)) throw Error('Asynchronous lids');
+      // Exercise the established four-second eye study at its original frames as well.
+      r.ctl.go('eyeMode:sequence');
       for (const id of [3, 4, 5, 6, 9, 10, 11]) {
         r.ctl.go('person:' + id);
         r.ctl.go('view:双眼');
@@ -56,8 +76,13 @@ async function run() {
         r.frame(0);
         if (!moves || !closes || layers !== 3 || a.blink !== 0 || a.bones.length !== 71)
           throw Error('Eye or joint regression on ' + id);
+        r.ctl.go('eyeMode:natural');
+        if (!(sample(67).x < -20 && sample(178).x > 5 && sample(140).blink > 0.98))
+          throw Error('Natural gaze regression on ' + id);
+        r.ctl.go('eyeMode:sequence');
         stats.push(id);
       }
+      r.ctl.go('eyeMode:natural');
       r.ctl.go('tab:3');
       r.ctl.go('weather:2');
       r.frame(90);

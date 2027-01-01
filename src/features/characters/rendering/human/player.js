@@ -1,12 +1,12 @@
-import { inhale } from './expressions.js';
+import { attention } from './attention.js';
 // The locomotion solver owns the contacts, weapon socket and hit volumes. Its
 // bind axes differ from the display skeleton. Correct those axes once so that
 // wrists, elbows, ankles and knees track the solver even on slopes or in flight.
-import { Quaternion } from 'three';
+import { Euler, Quaternion } from 'three';
 import { characters } from '../../domain/characters.js';
-import { makeActor } from './rig.js';
+import { makeActor, neckTurns } from './rig.js';
 import { strands } from './hair.js';
-import { D, down, clamp, sin, smooth } from './sculpt.js';
+import { D, down, smooth } from './sculpt.js';
 import { runningArm, readyFingers } from './motion.js';
 import { humanAssets, ensureHumanAssets } from './resources.js';
 import { air } from '../../../../world/weather/application/weather.js';
@@ -134,8 +134,36 @@ function bind(rig, key) {
     }
     for (const handle of handles) handle.visible = !cast && (!drawn || handle.name !== '主刀柄');
   }
-  const breath = { air: 0, open: 0 };
-  function pose(t, swing, phase, kind, fixed) {
+  const focus = attention(0),
+    rotation = new Euler(0, 0, 0, 'YXZ'),
+    offset = new Quaternion();
+  // Compose on the display bones only, after copying the solver pose. Never
+  // feed the idle turn back into the camera, weapon contacts or hit volumes.
+  function follow(t, amount) {
+    attention(t, null, amount, focus);
+    if (!amount) {
+      focus.yaw = focus.nod = focus.tilt = focus.x = focus.y = 0;
+      focus.smile = focus.brow = focus.asym = focus.squint = focus.lift = 0;
+      focus.open = 0.0016 * focus.air;
+      focus.distance = 4;
+      focus.vergence = Math.atan(0.033 / focus.distance) / D;
+      focus.pupil = 1;
+    } else {
+      // The locomotion head already carries a slow idle pan. Substitute
+      // the sampled pan for it, keeping the base neck lean and head pitch.
+      head.rotation.y = 0;
+      for (let i = 0; i < 8; i++) {
+        const joint = i === 7 ? head : neck[i];
+        rotation.set(focus.nod * D * (i === 7 ? 0.21 : 0.79 / 7), focus.yaw * D * neckTurns[i], (focus.tilt * D) / 8);
+        joint.quaternion.multiply(offset.setFromEuler(rotation));
+      }
+      actor.stats.neck = rig.neck.rotation.y / D + focus.yaw;
+    }
+    face.emote(focus);
+    face.earLight(air.uMainLight.value);
+    face.gaze(focus.x, focus.y, focus.blink, air.uMainLight.value, 0.85 - 0.45 * air.uNight.value, focus);
+  }
+  function pose(t, swing, phase, kind, fixed, attentionScale) {
     hips.position.copy(rig.hips.position);
     hips.quaternion.copy(rig.hips.quaternion);
     waist.quaternion.copy(rig.torso.quaternion);
@@ -156,17 +184,9 @@ function bind(rig, key) {
       limbs[j](inverse, hold || fixed ? 0 : swing, phase, hold, kind, flex > 0.01 ? Math.round(flex * 10) / 10 : 0);
     }
     if (firstPerson) return;
-    breath.air = inhale(t);
-    breath.open = 0.0016 * breath.air;
-    face.emote(breath);
-    face.earLight(air.uMainLight.value);
-    const u = t % 3.94;
-    const blink = smooth(u, 2.66, 2.74) * (1 - smooth(u, 2.76, 2.89));
-    const turn = clamp(-rig.head.rotation.y * 25 + sin(t * 0.82) * 3.7, -14, 14);
-    const gaze = fixed ? 0 : turn + 3.5 * (smooth(u, 0.52, 0.66) - smooth(u, 1.67, 1.77));
-    face.gaze(gaze, fixed ? 0 : sin(t * 1.25) * 2, blink, air.uMainLight.value, 0.85 - 0.45 * air.uNight.value);
+    follow(t, attentionScale);
   }
-  return { actor, show, pose, glow };
+  return { actor, show, pose, glow, focus };
 }
 
 export function playerHuman(rig) {
@@ -184,7 +204,7 @@ export function playerHuman(rig) {
     },
     get status() {
       if (!active) return null;
-      const { actor } = active;
+      const { actor, focus } = active;
       const { eyes } = actor.face;
       return {
         id: actor.id,
@@ -196,7 +216,12 @@ export function playerHuman(rig) {
         mouth: actor.face.expression.open,
         breath: actor.face.expression.air,
         earTriangles: actor.face.outerEars[0].children[0].geometry.index.count / 3,
-        blink: eyes[0].userData.state.eyelids.value.x,
+        blink: focus.blink,
+        lids: eyes.map(o => o.userData.state.eyelids.value.x),
+        headYaw: focus.yaw,
+        focusDistance: focus.distance,
+        pupil: focus.pupil,
+        vergence: focus.vergence,
         gaze: eyes.map(o => [o.rotation.y / D, -o.rotation.x / D]),
         strands: hair?.object.visible ? hair.geo.instanceCount : 0,
         segments: hair?.object.visible ? hair.geo.drawRange.count - 1 : 0,
@@ -233,7 +258,9 @@ export function playerHuman(rig) {
       const kind = pose?.kind || 'none';
       const fixed = !!(pose?.aim > 0.02 || pose?.prone > 0.02 || kind !== 'none');
       swing = fixed ? 0 : run;
-      active.pose(clock, swing, phase, kind, fixed);
+      const constrained = fixed || (!near && (pose?.locked || pose?.watch > 0.02 || pose?.phase >= 0));
+      const scale = constrained ? 0 : near ? 1 : 1 - 0.78 * smooth(speed, 0, 3.4);
+      active.pose(clock, swing, phase, kind, fixed, scale);
       if (first) return;
       const x = wind?.x ?? 0,
         z = wind?.z ?? 0;

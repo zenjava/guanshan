@@ -9,6 +9,8 @@ const result = buildSync({
   stdin: {
     contents: `export {loadHumanAssets,humanAssets} from '${home}resources.js'
  export {makeActor,assembleActor} from '${home}rig.js'
+ export {attention} from '${home}attention.js'
+ export {gazeTracker} from './src/features/characters/ui/studio/gaze.js'
  export {motion} from '${home}motion.js'`,
     resolveDir: process.cwd(),
   },
@@ -18,7 +20,7 @@ const result = buildSync({
   write: false,
 });
 new Function('module', 'exports', 'require', result.outputFiles[0].text)(fixture, fixture.exports, require);
-const { loadHumanAssets, humanAssets, makeActor, assembleActor, motion } = fixture.exports;
+const { loadHumanAssets, humanAssets, makeActor, assembleActor, motion, attention, gazeTracker } = fixture.exports;
 
 function brokenEar(body) {
   const [source, layout] = body;
@@ -37,7 +39,52 @@ function brokenEar(body) {
   return [Buffer.concat(parts.map(p => p[1])).toString('base64'), parts.map(([k, b]) => [k, b.length])];
 }
 
+function testGaze() {
+  const sample = frame => attention(frame / 60);
+  const result = {};
+  for (let frame = 0; frame < 480; frame++) {
+    const pose = attention(frame / 60, null, 1, result);
+    assert.equal(pose, result);
+    assert.ok(Object.values(pose).every(Number.isFinite));
+    assert.ok(Math.abs(pose.x) <= 28 && pose.y >= -19 && pose.y <= 18);
+    for (const side of [-1, 1]) {
+      const lid = pose.blink + (side * pose.bias) / 2;
+      assert.ok(lid >= 0 && lid <= 1);
+    }
+    const repeat = sample(frame + 480);
+    for (const k of Object.keys(pose)) assert.ok(Math.abs(pose[k] - repeat[k]) < 1e-10, k);
+  }
+  const glance = sample(67),
+    turn = sample(101);
+  assert.ok(glance.x < -24 && Math.abs(glance.yaw) < 0.5);
+  assert.ok(turn.yaw < -13 && turn.x > -11);
+  assert.ok(sample(137).bias < -0.2 && sample(140).blink > 0.99);
+  assert.ok(sample(280).vergence > 3 && sample(280).pupil < 1);
+  // Peak and recoil include the underlying tilt, not just the nod impulse.
+  assert.ok(Math.abs(sample(368).nod - 4.6942) < 0.0001 && sample(368).smile > 0.6);
+  assert.ok(Math.abs(sample(388).nod + 1.7432) < 0.0001);
+  const gaze = gazeTracker();
+  gaze.target(45, -22, 0);
+  assert.deepEqual([gaze.targetX, gaze.targetY], [29, -16]);
+  const first = gaze.sample(0, 1 / 60, false);
+  assert.ok(first.x > 10 && first.yaw < 1 && gaze.active());
+  gaze.range = 45;
+  const close = gaze.sample(0, 0, true);
+  assert.ok(!gaze.active() && close.vergence > 4 && close.yaw > 14);
+  gaze.range = 400;
+  const far = gaze.sample(0, 0, true, true, 75);
+  assert.ok(far.pupil > close.pupil && far.vergence < 0.5);
+  assert.equal(far.blink, 0.75);
+  assert.equal(far.bias, 0);
+  gaze.clear('sequence');
+  assert.equal(gaze.sample(0), undefined);
+  gaze.clear();
+  assert.deepEqual(gaze.sample(1), sample(60));
+  console.log('Natural gaze, asynchronous lids, near focus, manual target and repeated 480-frame cycle passed');
+}
+
 async function check() {
+  testGaze();
   global.createImageBitmap = async blob => ({ size: blob.size });
   const { body } = pack();
   await assert.rejects(loadHumanAssets(brokenEar(body)), /耳廓网格长度不符/);
