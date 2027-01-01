@@ -1,8 +1,10 @@
+import { practice, practiceMenu } from './practice.js';
 import { studioAssets } from './assets.js';
 import { $, btn, meter, row } from './controls.js';
-export const topics = ['角色造型', '天兵天将', '眼神', '斜刘海', '手部肌理', '奔跑摆臂'];
-export const slug = ['heroes', 'guards', 'eyes', 'hair', 'hands', 'run'];
+export const topics = ['角色造型', '天兵天将', '眼神', '斜刘海', '手部肌理', '奔跑摆臂', '动作拆解', '四段突刺'];
+export const slug = ['heroes', 'guards', 'eyes', 'hair', 'hands', 'run', 'motion', 'combo'];
 export const cast = {
+  0: '杨戬',
   3: '山行访客',
   4: '孙悟空',
   5: '雷神',
@@ -12,14 +14,18 @@ export const cast = {
   11: '镇门天将',
 };
 const notes = {
+  0: '霜银翎甲叠在藏青战袍上。转身时看双肩活动甲片和后背的绣边飘带。',
+  3: '斜刘海从眉尾分成两束，赭色外衣搭配深色肩带。转到背面看背包和横绑的卷垫。',
   4: '金棕短毛从眉弓向额顶抬起，沿着颧骨向耳后散开。下颌收短，眼睑、鼻头与唇缘露出皮肤。',
   5: '去掉嘴唇上方、双颊和下巴的胡须。赤铜色长发向后梳，露出下颌轮廓。蓝灰鳞甲配交叉皮带。',
-  6: '净面、黑发高髻。松绿交领罩衣配墨黑内衫、绛红腰封，三把佩刀各用一套鞘色和缠线。',
+  6: '净面、黑发高髻。松绿交领罩衣配墨黑内衫、绛红腰封。拔刀时白鞘弯刀出鞘，腰间保留两把副刀。',
   9: '朱红短披风配铜盔和分片护腿。端起步枪时，两只手分别握住握把和护木。',
   10: '轻盔配青色短披肩，箭囊斜背。左手推弓，右手拉弦，随手臂张合调整弓梢曲率。',
   11: '双翎、兽面吞肩和深色内衬，配朱红长披风。抬戟时观察胸甲、臂甲和下摆的遮挡。',
 };
 const style = {
+  0: ['霜银', '藏青', '碧玉'],
+  3: ['赭石', '松柏', '皮褐'],
   4: ['金棕绒毛', '赤巾', '铜金箍'],
   5: ['赤铜发', '蓝灰甲', '熟皮'],
   6: ['松绿', '墨黑', '绛红', '象牙白', '绛紫'],
@@ -28,6 +34,8 @@ const style = {
   11: ['绯红', '鎏金', '靛蓝'],
 };
 const palette = {
+  0: ['a8bfd4', '26394c', '47acac'],
+  3: ['c87b32', '33565f', '774932'],
   4: ['b77640', 'ae2917', 'cd964a'],
   5: ['924929', '565e74', '754630'],
   6: ['246343', '171e21', 'a72b2b', 'eddfbe', '62233f'],
@@ -43,7 +51,10 @@ const stats = id => '<div id="' + id + '" class="stats"></div>';
 const choice = (id, ids) =>
   '<div class="grid portraits">' +
   ids
-    .map(n => btn('<img src="' + studioAssets['person' + n] + '" alt="">' + cast[n], 'person:' + n, n === id))
+    .map(n => {
+      const img = studioAssets['person' + n];
+      return btn((img ? '<img src="' + img + '" alt="">' : '') + cast[n], 'person:' + n, n === id);
+    })
     .join('') +
   '</div>';
 const references =
@@ -61,7 +72,7 @@ const light = s =>
   );
 const chooseFace = id =>
   '<select id="cast" aria-label="选择人物">' +
-  [3, 4, 5, 6, 9, 10, 11]
+  [0, 3, 4, 5, 6, 9, 10, 11]
     .map(n => '<option value="' + n + '" ' + (id === n ? 'selected' : '') + '>' + cast[n] + '</option>')
     .join('') +
   '</select>';
@@ -69,7 +80,7 @@ export function panels(s) {
   const { tab, id } = s;
   $('nav').innerHTML = topics.map((t, i) => btn(t, 'tab:' + i, tab === i)).join('');
   const extra =
-    tab === 4 || tab === 5
+    practice(s) || tab === 4 || tab === 5
       ? btn('骨架', 'wire', s.wire)
       : s.features
         ? btn('眼神', 'features:0')
@@ -82,10 +93,11 @@ export function panels(s) {
     btn('＋', 'zoom:.85', false, '放大') +
     btn(document.body.classList.contains('full') ? '展开面板' : '大画面', 'full');
   let html = '';
-  if (tab < 2) {
+  if (practice(s)) html = practiceMenu(s);
+  else if (tab < 2) {
     html =
       title(tab ? '南天门守军' : '人物造型') +
-      choice(id, tab ? [9, 10, 11] : [4, 5, 6]) +
+      choice(id, tab ? [9, 10, 11] : [0, 3, 4, 5, 6]) +
       '<div class="desc"><div class="swatch">' +
       style[id]
         .map((name, j) => '<span><i style="background:#' + palette[id][j] + '"></i>' + name + '</span>')
@@ -242,6 +254,24 @@ export function panels(s) {
       row(btn(s.wire ? '收起骨架' : '骨架透视', 'wire', s.wire) + btn('手部特写', 'tab:4')) +
       light(s) +
       note('一个完整步态共 44 帧。双脚相位相差半个周期，前摆的手与同侧腿反向运动。数值表示当前关节的屈伸角。');
+  }
+  if (tab === 0 || practice(s)) {
+    html +=
+      detail('风雨试演') +
+      controls(
+        'breeze',
+        [
+          [0, '无风'],
+          [1, '侧风'],
+          [2, '风雨'],
+        ],
+        s.breeze
+      );
+    if (tab === 0) {
+      html += row(
+        btn('分解动作', 'tab:6') + (id === 0 ? btn('四段突刺', 'tab:7') : id === 3 ? btn('斜刘海特写', 'tab:3') : '')
+      );
+    }
   }
   $('side').innerHTML = html + '<footer>观山村 · 人物试演</footer>';
 }

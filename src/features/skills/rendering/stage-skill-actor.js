@@ -1,6 +1,7 @@
 import { Group } from 'three';
 import { clamp } from '../../../engine/core/scalars.js';
 import { createVisitor } from '../../player/rendering/walker-visitor.js';
+import { glint } from '../../equipment/rendering/armoury/trail.js';
 import { racks } from '../../equipment/rendering/armoury/models.js';
 
 // A separate casting body gives vehicle, underwater and sport stages the
@@ -11,7 +12,7 @@ export function stageSkillActor(scene, floor) {
   const {group,appearance} = actor;
   group.name = '跨场景技能 · 施法动作';
   group.visible = false;
-  let avatar, animal, attackForm, equipped, attackAge = 0, flying = false;
+  let avatar, animal, attackForm, equipped, trail, attackAge = 0, flying = false;
   const pose = {kind:'none',firstPerson:false,eye:1.6,low:0,prone:0,aim:0,draw:0,kick:0,
     swing:0,pitch:0,locked:false,forward:1,side:0,watch:0,phase:-1};
   const calm = {x:0,z:0};
@@ -41,7 +42,7 @@ export function stageSkillActor(scene, floor) {
       attackAge = 0;
       return true;
     },
-    resetStrike() { attackForm = null; attackAge = 0; },
+    resetStrike() { attackForm = null; attackAge = 0; trail?.clear(); },
     get attackForm() { return attackForm; },
     get group() { return group; },
     lift(size, airborne) {
@@ -65,8 +66,13 @@ export function stageSkillActor(scene, floor) {
       else if (flying && !attackForm) actor.fly(dt,p,heading,0,0,0,calm,true);
       else actor.animate(dt,p,heading,0,calm,false,false,0,0,pose);
       group.updateMatrixWorld(true);
+      if (equipped && (attackForm?.isBasic || attackForm?.basic)) {
+        trail ??= glint(scene);
+        trail.update(dt,equipped,attackForm,pose.phase);
+      } else trail?.clear();
     },
     clear() {
+      trail?.dispose();trail=null;
       group.visible=false;
       group.removeFromParent();
       group.scale.setScalar(1);

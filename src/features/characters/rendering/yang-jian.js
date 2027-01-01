@@ -45,8 +45,8 @@ export function attachYangJian(rig) {
   rig.mesh.add(mesh);
   source.skeleton.dispose();
   const bodyView = createBodyView();
-  return (visible, firstPerson) => {
-    mesh.visible = visible;
-    if (visible) bodyView(mesh, firstPerson);
+  return (visible, firstPerson, unarmed, casting, drawn, dressed) => {
+    mesh.visible = visible && !dressed;
+    if (mesh.visible) bodyView(mesh, firstPerson);
   };
 }

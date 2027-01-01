@@ -1,9 +1,9 @@
 import * as T from 'three';
 import { characterMaterial, characterParts } from './character-models.js';
-import { createLightningArcs, shortDischarge } from '../../../world/weather/application/climate-lightning.js';
+import { createStormChannels } from './storm-channels.js';
 import { thunderstorm } from '../domain/characters.js';
 
-const {atan2, min, max} = Math;
+const {atan2} = Math;
 const radius = thunderstorm.lightRadius;
 
 function thorFigure(material, name) {
@@ -39,7 +39,7 @@ function thorFigure(material, name) {
   for (const [name, geometry] of Object.entries(characterParts('thor', true))) {
     joints[name].add(new T.Mesh(geometry, material));
   }
-  return root;
+  return {root, hammer};
 }
 
 export function createThorStormEffects() {
@@ -47,7 +47,7 @@ export function createThorStormEffects() {
   root.name = '雷暴天气 · 雷神升空';
   const bodyMaterial = characterMaterial.clone();
   bodyMaterial.emissive.setHex(0x177cff);
-  const body = thorFigure(bodyMaterial, '雷神 · 腾空施法');
+  const {root:body, hammer} = thorFigure(bodyMaterial, '雷神 · 腾空施法');
   const spectral = new T.ShaderMaterial({
     transparent:true, depthTest:false, depthWrite:false, blending:T.AdditiveBlending,
     uniforms:{strength:{value:0}, time:{value:0}},
@@ -74,7 +74,7 @@ export function createThorStormEffects() {
       }
     `,
   });
-  const spirit = thorFigure(spectral, '雷神 · 透明巨像');
+  const {root:spirit, hammer:giantHammer} = thorFigure(spectral, '雷神 · 透明巨像');
   const auraMaterial = new T.ShaderMaterial({
     transparent:true, depthWrite:false, blending:T.AdditiveBlending, side:T.DoubleSide,
     uniforms:{strength:{value:0}, time:{value:0}},
@@ -100,35 +100,36 @@ export function createThorStormEffects() {
   const halo = new T.Mesh(new T.PlaneGeometry(2 * radius, 2 * radius), auraMaterial);
   halo.name = '雷神 · 十米蓝光';
   halo.rotation.x = -Math.PI / 2;
-  const light = new T.PointLight(0x2486ff, 0, radius, 1.5);
-  root.add(body, spirit, halo, light);
-  const flash = {value:globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? .36 : .74};
-  const lightning = createLightningArcs(root, flash);
-  lightning.mesh.name = '雷神 · 十道闪电';
-  const paths = [];
-  const away = new T.Vector3();
+  // The deferred light uses the scene depth pass. Changing the number of
+  // Three.js lights mid-cast would recompile every lit material on the map.
+  const light = {position:new T.Vector3(), intensity:0};
+  root.add(body, spirit, halo);
+  let carried;
+  const lightning = createStormChannels(root);
+  const away = new T.Vector3(), source = new T.Vector3();
 
   return {
+    light,
     mount(scene) {
       if (root.parent !== scene) scene.add(root);
     },
-    prune(age) {
-      while (paths.length && age - paths[0].at > 1.05) paths.shift();
-    },
-    bolt(from, to, age) {
-      paths.push({at:age, paths:shortDischarge(from.clone(),to.clone())});
-    },
-    draw({age,caster,yaw,aura,apparition,physical,camera}) {
+    prune:lightning.prune,
+    bolt:lightning.bolt,
+    cloud:lightning.cloud,
+    draw({age,caster,yaw,aura,apparition,physical,camera,pulse,soft,fade,hammerTip,actor,domainRadius}) {
       body.visible = !physical && age < 3.55;
       body.position.copy(caster);
       body.rotation.y = yaw;
       bodyMaterial.emissiveIntensity = .16 + .85 * aura;
-      halo.visible = light.visible = aura > 0;
+      halo.visible = aura > 0;
       halo.position.copy(caster).y += .38;
       auraMaterial.uniforms.strength.value = aura;
       auraMaterial.uniforms.time.value = age;
-      light.position.copy(caster).y += 1.06;
-      light.intensity = 67 * aura;
+      light.position.copy(caster).y += 1.19;
+      light.radius = domainRadius;
+      light.time = age;
+      light.coverage = fade * (soft ? .54 : 1) * T.MathUtils.smoothstep(age,.04,.35);
+      light.intensity = (soft ? .42 : 1) * (.31 * aura + 1.8 * pulse);
       spirit.visible = apparition > 0;
       if (spirit.visible) {
         // Frame the apparition behind the caster in the viewer's sightline.
@@ -146,17 +147,16 @@ export function createThorStormEffects() {
         spectral.uniforms.strength.value = apparition;
         spectral.uniforms.time.value = age;
       }
-      lightning.mesh.visible = paths.length > 0;
-      if (paths.length) {
-        lightning.write(paths.flatMap(bolt => bolt.paths.map(path => ({
-          points:path.points, power:path.power * max(.015, 1 - min(1, (age - bolt.at) / 1.05)),
-        }))));
-      }
+      if (physical && actor && carried === undefined) carried = actor.getObjectByName('雷神 · 背锤') ?? null;
+      const weapon = carried?.visible ? carried.localToWorld(source.set(0,.32,0)) : hammerTip?.(source);
+      const emitter = body.visible ? hammer.localToWorld(source.set(0,.32,0)) : weapon ||
+        (spirit.visible ? giantHammer.localToWorld(source.set(0,.32,0)) : null);
+      lightning.draw(age, emitter, pulse, soft, fade);
     },
     clear() {
+      carried = undefined;
       root.removeFromParent();
-      paths.length = 0;
-      lightning.mesh.visible = false;
+      lightning.clear();
     },
   };
 }

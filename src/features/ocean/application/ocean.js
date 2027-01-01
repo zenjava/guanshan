@@ -186,5 +186,12 @@ export function createOcean({geo,terrain,scene,camera,walker,air,climate,enterWa
     return {hs:q.hs,phase:q.time/(q.tp/Math.sqrt(q.scaleXZ)),
       distance:Math.abs(camera.position.y-q.mean),submerged:camera.position.y<q.mean-.45};
   }
-  return {go,stop,pilot,update,status,audioState,close:ui.close};
+  return {go,stop,pilot,update,status,audioState,close:ui.close,
+    get skillStage(){
+      if(s.mode==='walk')return null;
+      if(s.watch&&s.mode==='boat')return {scene,camera,range:24,freePitch:true};
+      return {scene,camera,origin:pos,lift:s.mode==='dive'?.55:1.2,
+        range:s.mode==='dive'?9:17,freePitch:s.mode==='dive',follow:true};
+    },
+  };
 }

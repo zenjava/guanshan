@@ -147,7 +147,14 @@ export function skyWeapons({scene,camera,gear,player,opponent,combat,palace,grip
     else staffInput.release(source,performance.now());
     return true;
   }
+  function formAction(id,yaw) {
+    if (!available() || !gear.form?.basic || swipe || gear.cooldown) return false;
+    if (formCast && formCast.form.id!==gear.form.id) clearForm();
+    if (formCast) return false;
+    return beginForm(yaw,id==='basic'?gear.form.basic:gear.form);
+  }
   function action(id,yaw){
+    if(id==='basic'||id==='weapon')return formAction(id,yaw);
     const [op,key]=id.split('-');
     if(op==='art')cast(Number(key),yaw);
     else if(op==='aim')toggleAim();
@@ -168,7 +175,7 @@ export function skyWeapons({scene,camera,gear,player,opponent,combat,palace,grip
     messageTime=max(0,messageTime-dt);swipe=max(0,swipe-dt);
     kick*=Math.exp(-14*dt);delay=max(0,delay-dt);
     const kind=gear.kind,bow=kind==='bow',gun=ranged();
-    if(formCast&&fighting&&combat.status.phase!=='fight')clearForm();
+    if(formCast&&(formCast.form.id!==gear.form?.id || fighting&&combat.status.phase!=='fight'))clearForm();
     if(formCast){
       formCast.age+=dt;
       formPhase=min(1,formCast.age/formCast.form.seconds);
@@ -219,30 +226,31 @@ export function skyWeapons({scene,camera,gear,player,opponent,combat,palace,grip
     trail??=glint(scene);
     trail.update(dt,gear.model,form,formPhase);
     advanceFormSkill(formCast,formPhase,pulse=>{
-      areas.show(formCast,pulse,gear.model);
       // A final strike can end the encounter and retire the live cast.
       const cast=formCast;
-      let hit=people.strikeForm(cast,pulse).length>0;
-      if(hit)say('击中蒙面黑衣人 · 已倒地');
+      const strikes=people.strikeForm(cast,pulse);
+      if(strikes.length)say('击中蒙面黑衣人 · 已倒地');
       if(fighting&&combat.status.phase==='fight'){
         if(pulse.zones.some(zone=>formZoneContains(cast,zone,foe))){
           if(combat.strike(pulse.damage*.61,pulse.damage>=56,'#'+form.color.toString(16).padStart(6,'0'))){
-            hits++;hit=true;
+            hits++;strikes.push({point:foe.clone().setY(foe.y+.95)});
           }
         }else say('对手避开了'+form.action,.8);
       }
-      duelCue.emit(contactCue(cast,hit));
+      areas.show(cast,pulse,gear.model,strikes);
+      duelCue.emit(contactCue(cast,strikes.length>0));
     });
     if(formPhase>=1){formCast=null;formPhase=-1;trail.clear()}
   }
   return {
-    enter,leave,clear,update,afterPose,action,staffTrigger,
+    enter,leave,clear,update,afterPose,action,formAction,staffTrigger,
     cancelStaffInput(){staffInput.cancel()},
     get ranged(){return ranged()},get usesGear(){return usesGear()},get aiming(){return aiming&&ranged()},
     get formHeading(){return formCast?.heading},
     get staffCharge(){return staffInput.charge(performance.now())},
     get staffEquipped(){return gear.form===goldenStaff},
     get status(){return {
+      move:formCast?.form.action||null, phase:formPhase,
       kind:gear.kind,form:gear.form?.id||null,aiming,ammo:gear.ammo,shots,hits,impacts,visible:grip.visible,
       cooldown:gear.cooldown,skills:gear.skills.cooldown,casts:gear.skills.count,
       flight:fx?.count||0,note:messageTime?shortNotice:'',

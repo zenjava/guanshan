@@ -40,7 +40,9 @@ export function createSkyJourney({canvas,camera,renderer,scene,render,flight,rid
   let heading=0,originFov=0,altitude=0,velocity=0,stickX=0,stickY=0,far=7200,clock=0;
   let pinch=null,enterCS=false,offsetYaw=0,offsetPitch=0;
   const active=()=>leg!=='off';
+  let queuedSpell;
   function reset(){
+    queuedSpell=undefined;
     city?.cancelStaffInput();
     held.clear();touch.clear();taps.clear();contacts.clear();pinch=null;
     stickX=stickY=0;hud?.release();
@@ -63,8 +65,9 @@ export function createSkyJourney({canvas,camera,renderer,scene,render,flight,rid
     reset();
     if(leg==='city')city.clearSkillInput();
   }
-  function castSkill(){
+  function castSkill(id){
     if(leg!=='city'||city.skillContext!=='fight')return false;
+    queuedSpell=typeof id==='string'?id:undefined;
     taps.add('cast');
     return true;
   }
@@ -266,7 +269,8 @@ export function createSkyJourney({canvas,camera,renderer,scene,render,flight,rid
     input.run=input.sprint||hypot(stickX,stickY)>.91;
     input.attack=!!has('KeyJ')||touch.has('attack')||taps.has('attack');
     input.trigger=touch.has('trigger')||taps.has('trigger');
-    input.dodge=taps.has('dodge');input.cast=!!has('KeyL','KeyY')||touch.has('cast')||taps.has('cast');
+    input.dodge=taps.has('dodge');input.cast=queuedSpell||!!has('KeyL','KeyY')||touch.has('cast')||taps.has('cast');
+    queuedSpell=undefined;
     taps.clear();
   }
   bindKeyboard({release:key});
@@ -513,6 +517,7 @@ export function createSkyJourney({canvas,camera,renderer,scene,render,flight,rid
     get skillStage(){
       if(leg==='city')return {scene:sky.scene,camera,people:city.people,
         origin:city.phase==='walk'?city.position:null,stormOrigin:city.interactive?city.position:null,
+        formAction:city.interactive?city.formAction:null,
         actor:city.interactive?city.skillModel:null,lift:1.15,range:13,castPalm:city.castPalm};
       return {scene:mount.parent,camera,origin:local,lift:dragon?2.16:1.15,range:17,follow:true,freePitch:true,
         castPalm:mount.parent===scene?walker.castPalm:cloudHero?.castPalm};

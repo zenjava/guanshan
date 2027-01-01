@@ -83,17 +83,30 @@ checkWalk();
       }),t)
     }
     async function go(id){
-      await page.evaluate(id=>{
-        const duel = window.villageStatus().duel;
-        if(duel?.active && /^arena(?:-12|-16)?$/.test(id)){
-          if(!duel.mode)document.querySelector('#arena-pause').click();
-          document.querySelector('[data-rivals="'+(id.split('-')[1]||8)+'"]').click();
-          document.querySelector('#arena-ready').click();
-        }else if(location.hash==='#'+id)dispatchEvent(new HashChangeEvent('hashchange'));
+      const baseline=process.argv.includes('baseline');
+      if (id==='arena' && !baseline) id='arena-8';
+      const match=/^arena(?:-(8|12|16))?$/.exec(id);
+      const duel=match && (await state()).duel;
+      if(duel?.active){
+        if(!duel.mode)await page.evaluate(()=>document.querySelector('#arena-pause').click());
+        const count=match[1]||8;
+        if(baseline){
+          await click('[data-rivals="'+count+'"]');
+          await el('#arena-ready').click();
+        }else{
+          await click('#arena-options');
+          const size='#match-lobby [data-n="'+count+'"]';
+          await click(size);
+          assert.equal(await el(size).getAttribute('aria-pressed'),'true');
+          await click('#match-lobby .match-start');
+          await page.waitForFunction(()=>villageStatus().gear.mouseLook);
+        }
+      }else await page.evaluate(id=>{
+        if(location.hash==='#'+id)dispatchEvent(new HashChangeEvent('hashchange'));
         else location.hash=id;
       },id);
       await wait();await wait();
-      if (/^arena(?:-12|-16)?$/.test(id) && !process.argv.includes('control') && !process.argv.includes('baseline'))
+      if (match && !process.argv.includes('control') && !baseline)
         await require('./tools/arena-free-pointer.cjs')(page);
     }
     if(process.argv.includes('shortcuts')){
@@ -191,7 +204,7 @@ checkWalk();
       const death=await page.waitForFunction(()=>window.villageStatus().duel.mode==='loss',null,{timeout:90000});
       await advance(1.34);let s=await log('idle');assert.equal(s.hp,0);
       await shot('arena/end');assert(await el('#arena-result').isVisible());
-      await click('[data-rivals="8"]');await click('#arena-ready');await advance(.39);
+      await go('arena-8');await advance(.39);
       s=await log('retry');assert.equal(s.hp,100);assert.equal(s.remaining,8);
       await page.setViewportSize({width:1260,height:720});
       await page.keyboard.press('5');
@@ -246,25 +259,53 @@ checkWalk();
      const key=code=>page.keyboard.press(code);
      const report=async step=>{const p=await state(),s=p.duel;
        console.log(step,[s.active,s.hp,s.remaining,s.mode,s.shots,s.fire,...s.art],p.character,p.gear.kind,p.gear.last?.name,p.gear.last?.hit,s.targets.filter(q=>q.hp!==100).map(q=>[q.name,q.hp]));return p};
-     await go('arena');await advance(.42);
+     // The opening rifle and scope both sight red-0 straight down the centre
+     // lane. Let a passing patrol clear the line before the single test shot.
+     const clearLane=()=>page.waitForFunction(()=>{
+       const {duel,gear,character}=villageStatus();
+       return duel.people.every(({position:[x,,z],kind,downAt,speed=0,heading=0})=>{
+         if(downAt!==null || (kind!=='masked' && gear.kind!=='sniper'))return true;
+         if(z>=character.z || z<=duel.targets[0].position[2])return true;
+         const now=x-character.x, ahead=now+Math.sin(heading)*speed*.45;
+         return now*ahead>0 && Math.min(Math.abs(now),Math.abs(ahead))>.45;
+       });
+     },null,{timeout:10000});
+     // #arena opens the map chooser, whose simulation clock stays paused.
+     await go('arena-8');await advance(.42);
      let p=await report('start');assert(p.duel.active&&p.duel.remaining===8);await shotD('field');
-     await click('#gear-aim');await advance(.41);await shotD('aim');
+     await click('#gear-aim');await advance(.41);await shotD('aim');await clearLane();
      await click('#gear-fire');await advance(.57);p=await report('shot');console.log('first shot',p.gear.last,p.eye,p.facing);assert.equal(p.gear.last?.target,'red-0');assert.equal(p.duel.targets[0].hp,52);
      await shotD('tags');await key('5');await advance(.28);await shotD('sword');
      await key('q');await advance(.079);await shotD('slash');
      await advance(.65);await key('e');await advance(.16);await shotD('fan');
-     await advance(.75);p=await report('swords');await key('x');await advance(.35);await shotD('sky');
+     await advance(.75);p=await report('swords');
+     // Seven Swords can turn toward a nearby masked patrol. Face the opposite
+     // red flank before casting Sky Sword, using the actual free mouse cursor.
+     const {width,height}=page.viewportSize();
+     await page.mouse.move(width/2,height/2);
+     const {duel,character,viewYaw}=await state();
+     const patrol=duel.people.find(a=>a.kind==='masked'&&a.downAt===null&&
+       Math.hypot(a.position[0]-character.x,a.position[2]-character.z)<23);
+     // The classic spawn faces -Z. Aim 55 degrees off centre so the patrol
+     // on the other side is outside the 52-degree auto-target half-angle.
+     const side=patrol && patrol.position[0]<character.x?-1:1;
+     const yaw=Math.PI+side*55*Math.PI/180;
+     const delta=Math.atan2(Math.sin(yaw-viewYaw),Math.cos(yaw-viewYaw));
+     const sensitivity=Number(await el('#arena-sensitivity').inputValue())/100;
+     await page.mouse.move(width/2-delta/(.0056*sensitivity),height/2);
+     assert(Math.cos((await state()).viewYaw-yaw)>.999,'Free cursor did not turn to the red flank');
+     await key('x');await advance(.35);await shotD('sky');
      await advance(.46);await shotD('sky2');await advance(.75);p=await report('land');
      assert(p.duel.remaining<8&&p.duel.art.every(n=>n>0));
      await page.waitForFunction(()=>window.villageStatus().duel.hp<100,null,{timeout:40000});await shotD('hurt');await report('hp');
      await click('#arena-pause');await page.waitForTimeout(340);await shotD('pause');
      const paused=await state();await page.waitForTimeout(320);assert.equal(paused.duel.age,(await state()).duel.age);
-     await click('[data-rivals="16"]');await click('#arena-ready');await advance(.42);p=await report('16');assert(p.duel.remaining===16&&p.duel.hp===100);
+     await go('arena-16');await advance(.42);p=await report('16');assert(p.duel.remaining===16&&p.duel.hp===100);
      await shotD('crowd');await page.setViewportSize({width:390,height:844});await shotD('phone');await click('#gear-toggle');await shotD('bag');
-     await click('[data-gear=sword]');await advance(.35);await click('[data-art="3"]');await advance(.19);await shotD('phone-blade');await advance(1.3);await report('phone finisher');
+     await click('[data-gear=sword]');await advance(.35);await click('[data-art="3"]');await advance(.19);await shotD('phone-blade');await advance(1.3);p=await report('phone finisher');assert.equal(p.duel.art[2],1);
      await page.setViewportSize({width:844,height:390});await shotD('wide');await click('#arena-leave');await advance(.36);p=await report('exit');assert(!p.duel.active);
      await page.setViewportSize({width:1366,height:768});await go('arena-12');await advance(.26);p=await report('12');assert(p.duel.remaining===12);
-     await key('4');await click('#gear-aim');await advance(.55);await shotD('scope');await click('#gear-fire');await advance(.57);p=await report('scoped');console.log('scoped',p.gear.last,p.eye,p.facing);assert.equal(p.gear.last?.target,'red-0');assert.equal(p.duel.targets[0].hp,0);await shotD('sniper-impact');
+     await key('4');await click('#gear-aim');await advance(.55);await shotD('scope');await clearLane();await click('#gear-fire');await advance(.57);p=await report('scoped');console.log('scoped',p.gear.last,p.eye,p.facing);assert.equal(p.gear.last?.target,'red-0');assert.equal(p.duel.targets[0].hp,0);await shotD('sniper-impact');
      await click('#gear-aim');await advance(.32);
      await key('g');await advance(.12);await shotD('fullpack');await key('Escape');
      await el('#arena-resume').waitFor({state:'visible'});await click('#arena-resume');await advance(.19);

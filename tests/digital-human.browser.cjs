@@ -58,7 +58,7 @@ async function run() {
       if (!(sample(140).blink > 0.98 && Math.abs(sample(137).gap) > 0.1)) throw Error('Asynchronous lids');
       // Exercise the established four-second eye study at its original frames as well.
       r.ctl.go('eyeMode:sequence');
-      for (const id of [3, 4, 5, 6, 9, 10, 11]) {
+      for (const id of [0, 3, 4, 5, 6, 9, 10, 11]) {
         r.ctl.go('person:' + id);
         r.ctl.go('view:双眼');
         r.frame(31);
@@ -103,16 +103,33 @@ async function run() {
       if (r.ctl.S.frame !== 11 || r.ctl.S.speed !== 0.25) throw Error('View change reset playback');
       return stats;
     });
-    assert.equal(roles.length, 7);
+    assert.equal(roles.length, 8);
     console.log('角色检查完成', roles.length);
     await page.locator('#next').click();
     assert.equal(await page.locator('#scrub').inputValue(), '12');
     await page.setViewportSize({ width: 390, height: 844 });
     await frame(page);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await go('?human=1&inspect=1&figure=0#cast');
+    assert.equal(await page.evaluate(() => window.review.actor.id), 0);
+    assert.equal(await page.locator('.portraits img').count(), 5);
+    await page.locator('[data-act="breeze:2"]').click();
+    await frame(page);
+    assert.ok(await page.evaluate(() => review.hair.object.material.uniforms.wet.value > 0.8));
+    await page.locator('[data-act="person:6"]').click();
+    await page.locator('#side [data-act="tab:6"]').click();
+    await page.locator('[data-act="exercise:guard"]').click();
+    assert.equal(
+      await page.evaluate(() => {
+        review.frame(80);
+        return review.actor.weapon.children[0]?.name;
+      }),
+      '白鞘弯刀'
+    );
     await go('?inspect=1#person');
     await page.locator('#walker-portrait').click();
     for (const [id, figure] of [
+      ['yang', 0],
       ['wukong', 4],
       ['thor', 5],
       ['zoro', 6],
@@ -154,7 +171,7 @@ async function run() {
       assert.equal(status.human.strands, first ? 0 : 100000);
     }
     assert.deepEqual(errors, []);
-    console.log('人物试演、七套造型、风雨、手部与跑姿、变身和天庭千人局视角检查通过');
+    console.log('人物试演、八套造型、风雨、手部与跑姿、变身和天庭千人局视角检查通过');
   } finally {
     await browser.close();
   }

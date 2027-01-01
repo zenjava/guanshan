@@ -191,11 +191,16 @@ export function createRaceWorld(shared){
     if(down)held.add(e.code);else held.delete(e.code);
     syncKeys();
   }
+  let previewTime=0;
   function frame(dt){
     const playing=state.phase==='running'&&!state.modal;
     if(playing){advance(dt);ui.update()}
-    if(playing||dirty){
-      stage.paint(state);dirty=false;
+    const preview=state.phase==='lobby'&&!state.modal;
+    previewTime=preview ? previewTime+dt : 0;
+    if(playing||dirty||previewTime>=1/18){
+      stage.paint(state,playing?dt:previewTime);
+      previewTime=0;
+      dirty=false;
     }
   }
   return {

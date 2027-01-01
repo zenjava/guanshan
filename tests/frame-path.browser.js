@@ -143,17 +143,36 @@ export function framePathChecks(equal){
         equal([main.inert,prompt.hidden],[false,false]);
       }finally{main.remove()}
     },
-    '技能栏更换容器、冷却、重新施放和隐藏'(){
+    '技能栏跨场景定位、独立冷却、重新施放和隐藏'(){
       const gear=document.createElement('section');gear.id='gear-dock';document.body.append(gear);
-      const dock=createSpellDock(()=>{},()=>{});
-      const skill={id:'palm',name:'掌法',color:'#fff'};
+      const casts=[];
+      const dock=createSpellDock({open(){},cast:id=>casts.push(id),castBlade(){},invoke(){}});
+      let time=1.1;
+      const state={
+        avatar:'default',gear:'none',primary:'rulai',actions:[],
+        skills:[{id:'rulai',name:'如来神掌',color:'#fff'},{id:'xianglong',name:'降龙十八掌',color:'#fc0'}],
+        remaining:id=>id==='rulai'?time:0,timers:{cooldown:[0,0,0],freeze:0},
+      };
+      const panel=document.getElementById('spell-dock');
+      const current=()=>panel.querySelector('[data-skill-cast]');
       try{
-        dock.draw('hunt',skill,1.1);
-        const panel=gear.querySelector('#spell-dock'),button=panel.querySelector('[data-skill-cast]');
-        equal([button.disabled,button.querySelector('span').textContent],[true,'1.1 秒']);
-        dock.draw('walk',skill,0);equal([panel.parentNode===document.body,button.disabled],[true,false]);
+        dock.draw('hunt',state);
+        // The shared dock is now placed against each scene's obstacles. It
+        // must not be clipped or hidden by the travelling equipment drawer.
+        equal([panel.parentNode===document.body,panel.dataset.where,gear.contains(panel)], [true,'hunt',false]);
+        equal([current().disabled,current().querySelector('output').textContent],[true,'1.1']);
+        equal(current().getAttribute('aria-label').includes('1.1 秒'),true);
+        current().click();
+        panel.querySelector('[data-spell-id="xianglong"]').click();
+        equal(casts,['xianglong']);
+        time=0;
+        dock.draw('walk',state);
+        equal([panel.parentNode===document.body,panel.dataset.where,current().disabled],[true,'walk',false]);
+        equal(panel.querySelectorAll('[data-spell-id]').length,2);
+        current().click();
+        equal(casts,['xianglong','rulai']);
         dock.draw('');equal(panel.hidden,true);
-      }finally{document.getElementById('spell-dock')?.remove();gear.remove()}
+      }finally{dock.draw('');panel.remove();gear.remove()}
     }
   };
 }

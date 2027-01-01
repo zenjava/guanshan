@@ -303,11 +303,17 @@ export function createBasketball({scene,camera,audio,enter,night}){
     }
     ui.progress(play,paused);
   }
+  let crowdTime=0,crowdStep=0;
   function update(now){
     const dt=frameTime?Math.min(.19,Math.max(0,(now-frameTime)/1000)):0;
     frameTime=now;
-    if(!dirty&&screen!=='live'&&(screen!=='replay'||paused||loading))return -1;
-    const run=screen==='live';
+    // The background walkers keep their own menu clock. Never advance a
+    // match, replay or a village cooldown while the menu is open.
+    const menu=screen==='menu',run=screen==='live';
+    crowdTime=menu?crowdTime+dt:0;
+    if(!dirty&&!run&&(screen!=='replay'||paused||loading)&&crowdTime<1/18)return -1;
+    crowdStep=menu?crowdTime:run?dt:0;
+    crowdTime=0;
     if(run)stepLive(dt);
     else if(screen==='replay')stepReplay(dt);
     const frame=play?.frame||rec?.interpolate(Math.max(0,acc/step));
@@ -336,6 +342,7 @@ export function createBasketball({scene,camera,audio,enter,night}){
       events:sim?.frame.events.map(e=>e.type),error:rec?.error||null};
   }
   return {open,keepRoute,update,invalidate,get status(){return status()},get active(){return !!screen},
+    get crowdStep(){return crowdStep},
     get skillContext(){return screen==='live'&&sim?'court':''},
     get skillStage(){return {scene,camera,origin:courtToWorld(sim.players.player.root),lift:1.25,range:6}},
     clearSkillInput(){input.clear();frameTime=0},

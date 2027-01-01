@@ -21,17 +21,18 @@ import {
 const { gold, brass, light, iron, black, jade, leather } = colors;
 // Dye, trousers, outer trim, hardware, gloves, lining
 const dyes = [
-  [0x1d2941, 0x182637, 0x596678, 0xb2b6bd, 0x48342c, 0x4c2631],
-  [0x626548, 0x515239, 0x393e2c, 0x958663, 0x372f25, 0xa53232],
-  [0x48545c, 0x353e4c, 0x333839, 0x70766a, 0x282523, 0x9f3029],
+  [0x192d43, 0x132639, 0x8197a7, 0xd6e6f2, 0x48342c, 0x4c2631],
+  [0x746e54, 0x515039, 0x484935, 0x968866, 0x372f25, 0xa53a2a],
+  [0x515e65, 0x353e4c, 0x30383e, 0x787f7b, 0x282523, 0x9a3028],
   [0xb16b24, 0x363f43, 0x4c3425, brass, 0xb48060, 0x2d424d],
   [0x77321f, 0x533321, 0x6b4124, gold, 0x673c26, 0xae2917],
   [0x393e4d, 0x43342c, 0x563322, 0x999ca6, 0x51372a, 0x43332e],
   [0x185738, 0x181e20, 0x101f1e, brass, 0xb77a53, 0x235b41],
-  [0x252732, 0x24262a, 0x363236, 0x73614c, 0x241f1c, 0x171a20],
-  [0x997757, 0x354555, 0x664738, brass, 0xa5684a, 0x977554],
+  [0x242834, 0x222732, 0x3f4248, 0x967344, 0x241f1c, 0x763127],
+  [0x40605e, 0x3e494b, 0x243e3c, 0xb99264, 0xa5684a, 0xc4a777],
 ];
 export const kit = id => {
+  if (id === 12) return { id, bulk: 0.96, glove: dyes[7][4] };
   let [coat, pants, trim, metal, glove, lining] = dyes[id];
   return {
     id,
@@ -44,8 +45,8 @@ export const kit = id => {
     cs: id === 1 || id === 2,
     armour: id === 0 || id === 4,
     casual: id === 3 || id === 8,
-    robe: id === 6 || id === 7,
-    bulk: [1.02, 1, 0.91, 0.97, 0.98, 1.14, 1, 0.96, 0.97][id],
+    robe: id === 6,
+    bulk: [1.02, 1.025, 0.956, 0.97, 0.98, 1.14, 1, 1, 0.95][id],
   };
 };
 function buckle(p, x, y, z, width, height, c = brass) {
@@ -102,7 +103,7 @@ function emblem(p, c, y, z, r) {
   bulb(p, jade, 0, y, z + 0.027, r * 0.19, r * 0.23, 0.009, 'glint');
 }
 function jacket(p, k) {
-  const { coat, trim, metal, lining, id, armour, cs, casual, robe, bulk } = k;
+  const { coat, trim, metal, lining, id, armour, casual, robe, bulk } = k;
   const b = bulk;
   loft(
     p,
@@ -131,7 +132,7 @@ function jacket(p, k) {
   );
   loft(
     p,
-    cs ? trim : lining,
+    lining,
     [
       [0.542, 0.13, 0.089],
       [0.57, 0.093, 0.081],
@@ -189,24 +190,6 @@ function jacket(p, k) {
     }
     emblem(p, metal, 0.413, 0.16, 0.073);
     emblem(p, metal, 0.408, -0.152, 0.061);
-  } else if (cs) {
-    box(p, trim, 0, 0.342, 0.139, 0.306, 0.307, 0.087, 0.036, 'woven');
-    box(p, trim, 0, 0.342, -0.136, 0.292, 0.313, 0.093, 0.034, 'woven');
-    for (let s of [-1, 1]) {
-      box(p, trim, s * 0.124, 0.525, 0, 0.076, 0.057, 0.211, 0.025, 'woven');
-      box(p, metal, s * 0.124, 0.496, 0.108, 0.066, 0.082, 0.044, 0.011, 'woven', [-0.35, 0, 0]);
-      buckle(p, s * 0.124, 0.506, 0.135, 0.05, 0.034, black);
-      for (let j = 0; j < 4; j++) box(p, trim, s * 0.168, 0.23 + 0.035 * j, 0, 0.037, 0.027, 0.219, 0.006, 'woven');
-    }
-    for (let j = 0; j < 6; j++)
-      for (let s of [-1, 1]) box(p, metal, 0, 0.229 + 0.04 * j, 0.183 * s, 0.282, 0.021, 0.009, 0.003, 'woven');
-    for (let i = -1; i <= 1; i++) pocket(p, 0.093 * i, 0.278, 0.209, 0.083, 0.153, trim, metal);
-    box(p, black, 0.074, 0.405, 0.204, 0.055, 0.108, 0.038);
-    rod(p, black, [0.079, 0.45, 0.205], [0.083, 0.598, 0.188], 0.006, 0.004, 'leather');
-    box(p, lining, -0.057, 0.419, 0.192, 0.125, 0.045, 0.007, 0.004, 'woven');
-    for (let i = 0; i < 3; i++)
-      box(p, 0xe6dfc1, -0.077 + 0.019 * i, 0.418, 0.196, 0.009, 0.024, 0.002, 0, 'woven', [0, 0, -0.3]);
-    pocket(p, 0, 0.35, -0.19, 0.196, 0.233, trim, metal);
   } else if (casual) {
     for (let s of [-1, 1]) {
       if (id === 3) {
@@ -363,7 +346,7 @@ function jacket(p, k) {
   batch(p);
 }
 function waist(p, k) {
-  const { coat, trim, pants, metal, id, armour, cs } = k;
+  const { coat, trim, pants, metal, id, armour } = k;
   loft(
     p,
     pants,
@@ -411,7 +394,7 @@ function waist(p, k) {
       bulb(p, gold, 0.187 * sin(a), 0.095, 0.143 * cos(a), 0.004, 0.005, 0.004, 'steel');
     }
     if (id === 3) pocket(p, s * 0.124, 0.043, -0.1, 0.074, 0.098, trim, coat, s * 2.39);
-    if (cs || id === 7) pocket(p, s * 0.181, 0.028, 0.036, 0.081, 0.11, trim, coat, s * 1.28);
+    if (id === 7) pocket(p, s * 0.181, 0.028, 0.036, 0.081, 0.11, trim, coat, s * 1.28);
   }
   if (id === 6) {
     sash(p);
@@ -421,10 +404,10 @@ function waist(p, k) {
 }
 function leg(thigh, calf, foot, toe, k, s) {
   const { pants, metal, trim, coat, id, armour, robe, cs } = k;
-  const boot = cs ? 0x594a39 : id === 8 ? 0x493a2e : 0x2e2524;
+  const boot = cs ? (id === 1 ? 0x61503b : 0x2a2b2d) : id === 8 ? 0x493a2e : 0x2e2524;
   loft(
     thigh,
-    pants,
+    cs ? 0xffffff : pants,
     [
       [0.071, 0.048, 0.067],
       [0.026, 0.092, 0.105],
@@ -436,7 +419,7 @@ function leg(thigh, calf, foot, toe, k, s) {
       [-0.448, 0.073, 0.075],
       [-0.488, 0.04, 0.05],
     ],
-    'woven',
+    cs ? k.camo : 'woven',
     0.006
   );
   if (id === 6) {
@@ -486,7 +469,7 @@ function leg(thigh, calf, foot, toe, k, s) {
   }
   loft(
     calf,
-    pants,
+    cs ? 0xffffff : pants,
     [
       [0.046, 0.041, 0.046],
       [0.005, 0.07, 0.074],
@@ -497,7 +480,7 @@ function leg(thigh, calf, foot, toe, k, s) {
       [-0.391, 0.054, 0.062],
       [-0.431, 0.047, 0.058],
     ],
-    'woven',
+    cs ? k.camo : 'woven',
     0.006
   );
   if (armour || cs) {
@@ -603,7 +586,7 @@ function arm(upper, lower, k, s) {
   const { coat, lining, trim, id, metal, armour, cs } = k;
   loft(
     upper,
-    coat,
+    cs ? 0xffffff : coat,
     [
       [0.057, 0.002, 0.002],
       [0.049, 0.027, 0.034],
@@ -616,7 +599,7 @@ function arm(upper, lower, k, s) {
       [-0.318, 0.057, 0.062],
       [-0.359, 0.039, 0.046],
     ],
-    'woven',
+    cs ? k.camo : 'woven',
     0.005
   );
   if (armour) {
@@ -640,6 +623,21 @@ function arm(upper, lower, k, s) {
           v[0] += s * 0.018;
         }
       );
+      loft(
+        upper,
+        trim,
+        [
+          [y - 0.071, r + 0.007, r + 0.016],
+          [y - 0.071, 0.071, 0.079],
+        ],
+        'steel',
+        0,
+        36,
+        (v, a, t) => {
+          v[1] += sin(a) * 0.022 * s;
+          v[0] += s * 0.018 * (1 - t);
+        }
+      );
       ring(upper, j === 0 ? gold : metal, 0.018 * s, y - 0.069, 0, r + 0.006, r + 0.016, 0.004, 'glint', [
         0,
         0,
@@ -661,13 +659,10 @@ function arm(upper, lower, k, s) {
       'woven',
       0.002
     );
-    box(upper, black, s * 0.071, -0.217, 0, 0.012, 0.058, 0.088);
-    for (let j = -1; j <= 1; j++)
-      box(upper, 0xe9d3ac, s * 0.079, -0.215, j * 0.017, 0.003, 0.036, 0.009, 0, 'woven', [0.36, 0, 0]);
   }
   loft(
     lower,
-    coat,
+    cs ? 0xffffff : coat,
     [
       [0.052, 0.001, 0.001],
       [0.043, 0.047, 0.046],
@@ -678,10 +673,10 @@ function arm(upper, lower, k, s) {
       [-0.255, 0.041, 0.044],
       [-0.293, 0.037, 0.039],
     ],
-    'woven',
+    cs ? k.camo : 'woven',
     0.004
   );
-  if (armour || cs || id === 5 || id === 6) {
+  if (armour || id === 5 || id === 6) {
     loft(
       lower,
       trim,
@@ -693,6 +688,15 @@ function arm(upper, lower, k, s) {
       ],
       armour ? 'steel' : 'leather',
       0.001
+    );
+    loft(
+      lower,
+      trim,
+      [
+        [-0.275, 0.047, 0.046],
+        [-0.276, 0.032, 0.033],
+      ],
+      armour ? 'steel' : 'leather'
     );
     for (let j = 0; j < 4; j++) {
       let r = 0.065 - 0.006 * j;
@@ -736,3 +740,5 @@ export function* dress(r) {
     yield;
   }
 }
+
+export { leg, arm, pocket, buckle };

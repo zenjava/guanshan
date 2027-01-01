@@ -1,168 +1,220 @@
-import {keyLabel, plainKey} from '../../engine/platform/browser/keyboard-bindings.js';
+import {plainKey} from '../../engine/platform/browser/keyboard-bindings.js';
+import {browserStorage} from '../../engine/platform/browser/storage.js';
 import {sceneGroups} from './scene-catalog.js';
+import {allDestinations} from './scene-destinations.js';
+import {sceneArt} from './scene-art.js';
+import {ico,emblem} from './scene-icons.js';
+import {bindShortcutEditor} from './shortcut-editor.js';
+import css from './scene-menu.css';
 
-export function bindSceneMenu({shortcuts, allowed, prepare, launch, refresh}) {
-  const trigger = document.getElementById('scene-open');
-  const dialog = document.getElementById('scene-menu');
-  const scenes = document.getElementById('scene-list');
-  const settings = document.getElementById('shortcut-list');
-  const showScenes = document.getElementById('scene-tab');
-  const showSettings = document.getElementById('shortcut-tab');
-  const status = document.getElementById('shortcut-status');
-  const cards = new Map(), rows = new Map();
-  let recording = null, ignoreRelease = '';
+const storageKey='guanshan.navigation.v1';
+const $=id=>document.getElementById(id);
+function button(text,cls) {
+  const button=document.createElement('button');
+  button.type='button';
+  button.className=cls;
+  button.textContent=text;
+  return button;
+}
 
-  function element(tag, text, className) {
-    const node = document.createElement(tag);
-    node.textContent = text;
-    if (className) node.className = className;
-    return node;
+export function bindSceneMenu({shortcuts, allowed, prepare, launch, follow, refresh, pauseControls, skills}) {
+  const style=document.createElement('style');
+  style.textContent=css;
+  document.head.append(style);
+  const trigger=$('scene-open'),dialog=$('scene-menu'),scenes=$('scene-list'),settings=$('shortcut-list');
+  const search=$('scene-search'),filters=$('scene-filters'),status=$('shortcut-status');
+  const cards=new Map(),pinned=new Set();
+  let recent=[],isSettings=false,filter=-1,parent='',resume=null;
+  const editor=bindShortcutEditor({shortcuts,refresh:update});
+  const consumed=new Set();
+
+  function persist() {
+    try {browserStorage.set(storageKey,JSON.stringify({pinned:[...pinned],recent}))}
+    catch {status.hidden=false;status.textContent='浏览器不允许保存，本次更改仅在当前页面生效。'}
   }
-  function button(text, className) {
-    const result = element('button',text,className);
-    result.type = 'button';
-    return result;
+  function close() {
+    if (!dialog.open) return;
+    editor.cancel();
+    dialog.close();
+    trigger.setAttribute('aria-expanded','false');
+    resume?.();
+    resume=null;
   }
-  for (const {label, scenes:items} of sceneGroups) {
-    const section = document.createElement('section');
-    const grid = element('div','','scene-grid');
-    section.append(element('h3',label),grid);
-    scenes.append(section);
-    for (const [id,name,description,buttonId] of items) {
-      const card = id === 'chick' ? element('a','','scene-card') : button('','scene-card');
-      card.id = buttonId ?? 'scene-'+id;
-      card.dataset.scene = id;
-      const hint = element('kbd','','scene-key');
-      card.append(element('strong',name,'scene-name'),hint,element('small',description));
-      if (id === 'chick') {
-        card.href = 'chick/index.html';
-        card.dataset.version = dialog.dataset.chickVersion;
-        const badge = element('span','','scene-save');
-        badge.hidden = true;
-        card.append(badge);
-      }
-      if (id === 'atlas') {
-        card.setAttribute('aria-haspopup','dialog');
-        card.setAttribute('aria-controls','shanhe-map');
-      }
-      if (id === 'guide') card.setAttribute('aria-controls','tour-guide');
-      if (!buttonId) card.onclick = () => launch(id);
-      grid.append(card);
-      cards.set(id,{card,hint});
+  function visit(id) {
+    recent=[id,...recent.filter(key=>key!==id)].slice(0,6);
+    persist();
+    close();
+  }
+  for (const scene of allDestinations) {
+    const {id,name,description,buttonId,children}=scene;
+    const row=document.createElement('div');
+    row.className='scene-item';
+    const card=id==='chick'?document.createElement('a'):button('','scene-card');
+    card.className='scene-card';
+    card.id=buttonId ?? 'scene-'+id;
+    card.dataset.scene=id;
+    card.innerHTML='<span class="scene-land"></span><span class="scene-copy"><strong class="scene-name"></strong><kbd class="scene-key"></kbd><small></small></span>';
+    const hint=card.querySelector('kbd');
+    card.querySelector('strong').textContent=name;
+    card.querySelector('small').textContent=description;
+    if (id==='chick') {
+      card.href='chick/index.html';
+      card.dataset.version=dialog.dataset.chickVersion;
+      const badge=document.createElement('span');
+      badge.className='scene-save';
+      badge.hidden=true;
+      card.querySelector('.scene-copy').append(badge);
     }
-  }
-
-  for (const {label, actions} of shortcuts.groups) {
-    const section = document.createElement('section');
-    section.append(element('h3',label));
-    settings.append(section);
-    for (const action of actions) {
-      const row = element('div','','shortcut-row');
-      const record = button('','shortcut-record');
-      const clear = button('清除','shortcut-clear');
-      clear.setAttribute('aria-label','清除'+action.label+'的快捷键');
-      row.append(element('span',action.label),record);
-      if (!action.keys.length) row.append(clear);
-      section.append(row);
-      rows.set(action.id,{action,record,clear});
-      record.onclick = () => {
-        recording = recording === action.id ? null : action.id;
-        status.textContent = recording ? `按下「${action.label}」的新按键，Esc 取消。` : '';
-        update();
-      };
-      clear.onclick = () => {
-        recording = null;
-        const {saved} = shortcuts.set(action.id,null);
-        status.textContent = saved ? '已清除快捷键。' : '已清除快捷键，浏览器无法保存设置。';
-        update();
-        record.focus();
-      };
+    if (id==='atlas') {
+      card.setAttribute('aria-haspopup','dialog');
+      card.setAttribute('aria-controls','shanhe-map');
     }
+    if (id==='guide') card.setAttribute('aria-controls','tour-guide');
+    if (!buttonId) card.onclick=()=>scene.parent?follow(id):launch(id);
+    card.addEventListener('click',()=>visit(id),true);
+    row.append(card);
+    const star=button('','scene-star');
+    star.innerHTML=ico('star',16);
+    star.setAttribute('aria-label','收藏'+name);
+    star.onclick=()=>{
+      if (pinned.has(id)) pinned.delete(id);
+      else pinned.add(id);
+      persist();render(false);
+    };
+    row.append(star);
+    if (children.length) {
+      const branch=button(children.length+' 处','scene-branch');
+      branch.insertAdjacentHTML('beforeend',ico('right',12));
+      branch.setAttribute('aria-label','查看'+name+'的分支');
+      branch.onclick=()=>{parent=id;search.value='';render()};
+      row.append(branch);
+    }
+    scenes.append(row);
+    cards.set(id,{scene,row,card,star,hint});
   }
+  try {
+    const data=JSON.parse(browserStorage.get(storageKey));
+    if (Array.isArray(data?.recent)) recent=data.recent.filter(id=>cards.has(id)).slice(0,6);
+    if (Array.isArray(data?.pinned)) data.pinned.filter(id=>cards.has(id)).forEach(id=>pinned.add(id));
+  } catch {}
 
   function update() {
-    for (const [id,{action,record,clear}] of rows) {
-      const label = shortcuts.label(id) || '未设置';
-      record.textContent = recording === id ? '按下新按键…' : label;
-      record.setAttribute('aria-label',`${action.label}，当前${label}，点击改键`);
-      record.setAttribute('aria-pressed',String(recording === id));
-      clear.hidden = !shortcuts.keys(id).length;
-    }
     for (const [id,{card,hint}] of cards) {
-      hint.textContent = shortcuts.label('scene:'+id);
-      hint.hidden = !hint.textContent;
-      if (id !== 'chick') card.title = hint.textContent ? card.querySelector('small').textContent+' ('+hint.textContent+')' : card.querySelector('small').textContent;
+      hint.textContent=shortcuts.label('scene:'+id);
+      hint.hidden=!hint.textContent;
+      if (id!=='chick') card.title=card.querySelector('small').textContent+(hint.hidden?'':' ('+hint.textContent+')');
     }
-    trigger.title = '打开场景与玩法 ('+shortcuts.label('menu')+')';
+    for (const [id,action] of [['scene-open','menu'],['scene-skills','skills'],['shortcut-open','keys']]) {
+      const label=shortcuts.label(action);
+      $(id).querySelector('kbd').textContent=label;
+      $(id).title=$(id).getAttribute('aria-label')+' ('+label+')';
+    }
     refresh();
   }
-  function show(bindings) {
-    recording = null;
-    status.textContent = '';
-    scenes.hidden = bindings;
-    settings.hidden = !bindings;
-    status.hidden = !bindings;
-    dialog.scrollTop = 0;
-    showScenes.setAttribute('aria-pressed',String(!bindings));
-    showSettings.setAttribute('aria-pressed',String(bindings));
-    update();
+  function render(top=true) {
+    const words=search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const match=(...parts)=>words.every(word=>parts.join(' ').toLowerCase().includes(word));
+    let count=0;
+    if (isSettings) {
+      count=editor.filter(filter,match);
+    } else {
+      for (const [id,{scene,row,star,card}] of cards) {
+        row.hidden=parent ? scene.parent!==parent :
+          filter===-2 ? !pinned.has(id) : filter===-3 ? !recent.includes(id) :
+          (filter!==-1 && filter!==scene.group) || (!words.length && !!scene.parent);
+        if (row.hidden || !match(id,scene.name,scene.label,scene.description)) {row.hidden=true;continue}
+        row.style.order=filter===-3?recent.indexOf(id):0;
+        star.setAttribute('aria-pressed',String(pinned.has(id)));
+        const art=card.firstElementChild;
+        if (!art.firstChild) art.append(sceneArt(scene));
+        count++;
+      }
+    }
+    $('scene-empty').hidden=!!count;
+    $('scene-empty').textContent=words.length?'没有匹配项，试试其他关键词。':filter===-2?'点亮场景旁的星标即可收藏。':'还没有最近到访的场景。';
+    $('scene-result').textContent=count+(isSettings?' 项':' 处');
+    $('scene-return').hidden=!parent;
+    $('scene-return').textContent=parent?'‹  '+cards.get(parent).scene.name:'';
+    for (const tab of filters.children) tab.setAttribute('aria-pressed',String(!parent && +tab.dataset.index===filter));
+    if (top) (isSettings?settings:scenes).scrollTop=0;
   }
-  showScenes.onclick = () => show(false);
-  showSettings.onclick = () => show(true);
-  document.getElementById('shortcut-reset').onclick = () => {
-    recording = null;
-    status.textContent = shortcuts.reset() ? '已恢复默认快捷键。' : '已恢复默认，浏览器无法保存设置。';
-    update();
-  };
-  trigger.onclick = () => {
-    if (!allowed() || dialog.open) return;
-    prepare();
-    show(false);
-    trigger.focus({preventScroll:true});
+  function show(bindings) {
+    isSettings=bindings;
+    filter=-1;parent='';search.value='';
+    status.hidden=!bindings;
+    status.textContent='';
+    scenes.hidden=bindings;
+    settings.hidden=!bindings;
+    $('shortcut-toolbar').hidden=!bindings;
+    $('scene-menu-title').textContent=bindings?'快捷键':'场景与玩法';
+    $('scene-tab').setAttribute('aria-pressed',String(!bindings));
+    $('shortcut-tab').setAttribute('aria-pressed',String(bindings));
+    search.placeholder=bindings?'搜索操作、玩法或按键':'搜索地点、玩法与分支';
+    filters.replaceChildren();
+    function add(index,text) {
+      const item=button(text,'scene-filter');
+      item.dataset.index=index;
+      item.onclick=()=>{parent='';filter=index;render()};
+      filters.append(item);
+    }
+    add(-1,'全部');
+    (bindings?shortcuts.groups:sceneGroups).forEach(({label},i)=>add(i,label));
+    if (!bindings) {add(-2,'收藏');add(-3,'最近')}
+    render();
+  }
+  function open(bindings=false) {
+    if (dialog.open) return;
+    if (!allowed()) {
+      if (!bindings || !(resume=pauseControls())) return;
+    } else prepare();
+    shortcuts.clear();
+    $('scene-tab').disabled=!!resume;
+    $('scene-skills-tab').disabled=!!resume;
+    show(bindings);
     dialog.showModal();
     trigger.setAttribute('aria-expanded','true');
-    showScenes.focus();
-  };
-  document.getElementById('scene-close').onclick = () => dialog.close();
-  dialog.addEventListener('close',() => {
-    recording = null;
-    trigger.setAttribute('aria-expanded','false');
+    $(bindings?'shortcut-tab':'scene-tab').focus();
+  }
+  $('scene-mark').innerHTML=emblem;
+  $('scene-search-mark').innerHTML=ico('search',18);
+  for (const [id,icon] of [['scene-open','navigation'],['shortcut-open','keys'],['scene-skills','skills']])
+    $(id).insertAdjacentHTML('afterbegin',ico(icon,17));
+  $('scene-tab').onclick=()=>show(false);
+  $('shortcut-tab').onclick=()=>show(true);
+  $('scene-return').onclick=()=>{parent='';render()};
+  $('scene-skills').onclick=()=>skills();
+  $('scene-skills-tab').onclick=()=>{close();skills()};
+  $('shortcut-open').onclick=()=>open(true);
+  trigger.onclick=()=>open();
+  search.oninput=()=>render();
+  $('scene-close').onclick=close;
+  dialog.oncancel=e=>{e.preventDefault();close()};
+  dialog.addEventListener('click',e=>{
+    if (e.target===dialog && !dialog.matches(':hover')) close();
   });
-  dialog.addEventListener('focusin',e => {
-    if (!recording || e.target === rows.get(recording).record) return;
-    recording = null;
-    status.textContent = '';
-    update();
-  });
-  dialog.addEventListener('click',e => {
-    if (e.target.closest('[data-scene]')) dialog.close();
-  },true);
   update();
 
   return {
-    activate(id) {if (allowed()) cards.get(id)?.card.click()},
+    activate(id){if (allowed()) cards.get(id)?.card.click()},
+    previous(){if (allowed()) cards.get(recent.find(id=>id!=='chick' && id!==location.hash.slice(1)))?.card.click()},
+    settings(id){open(true);if(dialog.open&&id)editor.begin(id)},
     key(e) {
-      if (e.type === 'keyup' && ignoreRelease === e.code) {
-        ignoreRelease = '';
-        e.preventDefault();
-        e.stopImmediatePropagation();
+      if (e.type==='keyup' && consumed.delete(e.code)) {
+        if (dialog.open && editor.active) editor.key(e);
+        e.preventDefault();e.stopImmediatePropagation();
         return true;
       }
       if (!dialog.open) return false;
       e.stopImmediatePropagation();
-      if (e.type === 'keyup' || !recording || e.code === 'Tab') return true;
-      e.preventDefault();
-      if (e.repeat || !plainKey(e)) return true;
-      ignoreRelease = e.code;
-      if (e.code === 'Escape') {
-        recording = null;
-        status.textContent = '';
-      } else {
-        const {error,saved} = shortcuts.set(recording,e.code);
-        status.textContent = error || (saved ? `已设为 ${keyLabel(e.code)}。` : '已改键，浏览器无法保存设置。');
-        if (!error) recording = null;
+      if (e.type==='keyup') return true;
+      consumed.add(e.code);
+      if (editor.active) editor.key(e);
+      else if (plainKey(e) && e.code==='Escape') {
+        e.preventDefault();
+        if (search.value) {search.value='';render()}
+        else if (parent) {parent='';render()}
+        else close();
       }
-      update();
       return true;
     },
     refresh:update,

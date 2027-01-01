@@ -1,15 +1,16 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, LineBasicMaterial, LineLoop, Mesh, MeshBasicMaterial, Vector3 } from 'three';
 import { formZoneOutline } from '../domain/form-skills.js';
+import { weaponWave, contactSparks } from './weapon-wave.js';
 import { hammerLightning } from './hammer-lightning.js';
 
 export function formSkillEffects(scene, floorAt) {
   const traces = [];
-  function show(cast, pulse, model) {
+  function show(cast, pulse, model, strikes = []) {
     const material = new LineBasicMaterial({ color: cast.form.color, transparent: true, opacity: .98,
       blending: AdditiveBlending, depthWrite: false, toneMapped: false });
-    const lines = [];
+    const lines = [], waves = [];
     let lightning, arc;
-    for (const zone of pulse.zones) {
+    for (const [lane, zone] of pulse.zones.entries()) {
       const angle = cast.heading + (zone.angle ?? 0), s = Math.sin(angle), c = Math.cos(angle);
       function groundAt(u, v, out) {
         u += zone.side ?? 0;
@@ -29,6 +30,9 @@ export function formSkillEffects(scene, floorAt) {
         const line = new LineLoop(geometry, material);
         scene.add(line);
         lines.push(line);
+      }
+      if (cast.form.basic && !cast.form.cyclone) {
+        waves.push(weaponWave(scene,cast,zone,lane,groundAt));
       }
       if (cast.form.id === 'mjolnir') {
         const tip = model?.localToWorld(new Vector3(0, 0, cast.form.tip));
@@ -53,9 +57,18 @@ export function formSkillEffects(scene, floorAt) {
         scene.add(arc);
       }
     }
-    traces.push({ lines, material, lightning, arc, age: 0, life: cast.form.goldLightning ? .8 : .5 });
+    if (cast.form.isBasic || cast.form.basic) {
+      // The damage system, not the edge animation, decides where to spark.
+      for (const strike of strikes.slice(0,8)) {
+        if (strike.point) waves.push(contactSparks(scene,cast.form,strike.point));
+      }
+    }
+    const life = cast.form.goldLightning ? .8 : waves.length ? .69 : cast.form.isBasic ? .32 : .5;
+    const opacity = material.opacity = cast.form.isBasic ? .46 : cast.form.basic ? .92 : .98;
+    traces.push({lines,material,lightning,arc,waves,age:0,life,opacity});
   }
-  function dispose({ lines, material, lightning, arc }) {
+  function dispose({ lines, material, lightning, arc, waves }) {
+    for (const wave of waves) wave.dispose();
     for (const line of lines) {
       line.removeFromParent();
       line.geometry.dispose();
@@ -76,7 +89,8 @@ export function formSkillEffects(scene, floorAt) {
         dispose(trace);
         traces.splice(i, 1);
       } else {
-        trace.material.opacity = .98 * (1 - trace.age / trace.life) ** 1.65;
+        for (const wave of trace.waves) wave.update(trace.age);
+        trace.material.opacity = trace.opacity * (1 - trace.age / trace.life) ** 1.65;
         trace.lightning?.fade(trace.age);
         if (trace.arc) trace.arc.material.opacity = trace.material.opacity;
       }

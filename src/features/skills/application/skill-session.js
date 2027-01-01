@@ -1,7 +1,7 @@
 // One place owns pause/resume semantics and the live skill target. A hidden
 // skill bar ('') is intentional and must not fall back to the village.
 export function createSkillSession({world, activities, journeys, duel, rides, journey,
-  equipment, walker, flight, pauseWorld, focus, blocked, villageMode, scene, camera, floorAt}) {
+  equipment, walker, flight, pauseWorld, focus, blocked, villageMode, scene, camera, floorAt, coastStage}) {
   let alreadyPaused = false;
   function getMode(allowHiddenHud = false) {
     if (blocked() || duel.lobby.visible) return '';
@@ -13,6 +13,7 @@ export function createSkillSession({world, activities, journeys, duel, rides, jo
     if (journeys.cave.active) return journeys.cave.skillStage;
     if (activities.active) return activities.skillStage;
     if (mode === 'scenic') return {scene, camera};
+    if (mode === 'hunt') return coastStage?.() ?? undefined;
     return world.stage(mode);
   }
   function combatStage() {
@@ -92,6 +93,22 @@ export function createSkillSession({world, activities, journeys, duel, rides, jo
   }
   return {
     getMode, getStage, pause, resume, castBlade,
+    castSkill(mode,id) {
+      if (mode==='arena') return duel.castSkill(id);
+      if (mode==='fight') return journey.castSkill(id);
+      return false;
+    },
+    arenaCooldown(id) {
+      if (id==='erlang') return duel.erlangCooldown;
+      if (id==='jingubang') return duel.staffCooldown;
+      return duel.characterCooldown;
+    },
+    arenaAction(action,animal) {
+      if (action==='hero') return duel.castCharacter();
+      if (action==='transform') return duel.transformCharacter(animal);
+      if (action==='ultimate') return equipment.weaponUltimate();
+      return false;
+    },
     weatherStage, combatStage, selectAvatar, selectShape,
     timers:duel.bladeSkills,
     get provider() { return rides.spellProvider },

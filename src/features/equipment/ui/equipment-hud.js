@@ -1,3 +1,4 @@
+import { formKey } from './form-keys.js';
 import { erlangSpear, goldenStaff } from '../domain/forms.js';
 
 const svg = (paths, view = '0 0 24 24') =>
@@ -183,6 +184,20 @@ body.gear-open #gear-pouch{animation:gear-unfold .16s ease-out}
 #gear-destinations #gear-arena:hover{background:#a14e2b}
 @media(max-height:640px){#gear-pouch{gap:8px}#gear-items button{height:77px}#gear-items .figure{height:40px}}
 #gear-fire[data-form]{width:auto;min-width:62px;border-radius:30px;padding:0 10px;white-space:nowrap}
+#gear-tools[data-pair] #gear-basic,#gear-tools[data-pair] #gear-fire{width:auto;min-width:72px;height:55px;padding:0 12px;gap:4px;border-radius:19px;white-space:nowrap;line-height:1.2}
+#gear-tools[data-pair] #gear-basic{background:#103a35ed;color:#d8f8e8;border:1px solid #9bdab99c}
+#gear-tools[data-pair] #gear-fire{background:#5b351fed;color:#ffe6b5}
+#gear-tools[data-pair] button span{font-size:13px}
+#gear-tools[data-pair] small{font-size:11px;opacity:.84}
+#gear-tools[data-pair] kbd{margin-inline-start:4px}
+#gear-tools[data-pair] #gear-fire>svg{display:none}
+#gear-tools[data-pair] button[data-wait=true]{filter:saturate(.46);opacity:.74}
+#gear-tools[data-pair] button:active{filter:brightness(1.35)}
+@media(max-width:760px){
+ #gear-tools[data-pair] #gear-basic,#gear-tools[data-pair] #gear-fire{min-width:57px;height:48px;padding:0 7px;border-radius:16px}
+ #gear-tools[data-pair] button span{font-size:11px}
+ body.gear-in-sight #gear-tools[data-pair],body.in-arena #gear-tools[data-pair]{gap:5px}
+}
 #gear-tools #gear-ultimate{width:auto;min-width:62px;padding:0 10px;border-radius:28px;white-space:nowrap;color:#ffe6aa}
 #gear-tools #gear-ultimate[data-wait=true]{color:#d9d5c8}
 #gear-tools #gear-ultimate[data-active=true]{border-color:#9ceaff;color:#d8f7ff}
@@ -249,7 +264,8 @@ export function makeHud() {
   </div>
   <div id="gear-tools" hidden>
     <button type="button" class="glass" id="gear-aim" title="切换瞄准 · 也可按住右键" aria-pressed="false">${ring}<span>瞄准</span></button>
-    <button type="button" class="glass" id="gear-fire" aria-keyshortcuts="[" title="使用当前装备 · 左键或 [">${use}<span>使用</span><kbd aria-hidden="true">[</kbd></button>
+    <button type="button" class="glass" id="gear-basic" hidden><small>普攻<kbd></kbd></small><span></span></button>
+    <button type="button" class="glass" id="gear-fire" aria-keyshortcuts="[" title="使用当前装备 · 左键或 [">${use}<small hidden>技能<kbd></kbd></small><span>使用</span><kbd aria-hidden="true">[</kbd></button>
     <button type="button" class="glass" id="gear-ultimate" hidden aria-keyshortcuts="N"><span></span><kbd>N</kbd></button>
     <progress id="gear-charge" max="1" value="0" hidden aria-label="金箍棒蓄力"></progress>
   </div>
@@ -282,6 +298,7 @@ export function makeHud() {
     stow: $('#gear-stow'),
     refill: $('#gear-stock'),
     hunt: $('#gear-hunt'),
+    basic: $('#gear-basic'),
     fire: $('#gear-fire'),
     ultimate: $('#gear-ultimate'),
     aim: $('#gear-aim'),
@@ -295,7 +312,9 @@ export function makeHud() {
     },
     showHit(on){ui.impact.toggleAttribute('hidden',!on)},
     wait(on){
-      if(ui.fire.dataset.wait!==String(on))ui.fire.dataset.wait=String(on);
+      if(ui.fire.dataset.wait!==String(on)){
+        ui.fire.dataset.wait=ui.basic.dataset.wait=String(on);
+      }
     },
     focusCard(kind,canvas){
       if(!ownsFocus(canvas))return;
@@ -330,7 +349,12 @@ export function makeHud() {
       label = x?.name ?? '装备';
     const entry = ui.traditional;
     entry.setAttribute('aria-pressed',String(!!form));
-    if (ui.toggle.dataset.kind !== kind || ui.toggle.dataset.form !== (form?.id || '')) {
+    $('#gear-tools').toggleAttribute('data-pair',!!form?.basic);
+    ui.basic.hidden=$('#gear-fire small').hidden=!form?.basic;
+    $('#gear-fire > kbd').hidden=!!form?.basic;
+    const key = form?.basic && formKey('basic'), skill = form?.basic && formKey('weapon');
+    if (ui.toggle.dataset.kind !== kind || ui.toggle.dataset.form !== (form?.id || '') ||
+        (form?.basic && (ui.basic.getAttribute('aria-keyshortcuts') !== key || ui.fire.getAttribute('aria-keyshortcuts') !== skill+' ['))) {
       ui.toggle.dataset.form = form?.id || '';
       ui.fire.toggleAttribute('data-form', !!form);
       ui.toggle.dataset.kind = kind;
@@ -339,6 +363,15 @@ export function makeHud() {
       $('#gear-fire span').textContent = form === goldenStaff ? '普攻' : x?.action || '使用';
       ui.fire.title = form === goldenStaff ? '左键或 [ 接续五段普攻 · 长按左键蓄力' :
         kind === 'rifle' ? '[ 单发 · 按住左键连发' : '使用当前装备 · 左键或 [';
+      if (form?.basic) {
+        $('#gear-basic span').textContent=form.basic.action;
+        $('#gear-basic kbd').textContent=key;
+        $('#gear-fire small kbd').textContent=skill;
+        ui.basic.title='普攻 · '+form.basic.action+'（'+key+'）';
+        ui.fire.title='技能 · '+form.action+'（'+skill+'、左键或 [）';
+        ui.basic.setAttribute('aria-keyshortcuts',key);
+        ui.fire.setAttribute('aria-keyshortcuts',skill+' [');
+      } else ui.fire.setAttribute('aria-keyshortcuts','[');
       staffCharge(0);
       ultimateStatus('', null);
     }
@@ -364,7 +397,7 @@ export function makeHud() {
     ui.refill.title = infiniteAmmo ? '箭矢和弹药无限' : full ? '箭矢和弹药已满' : '补满箭矢和弹药 (T)';
     $('#gear-stock span').textContent = infiniteAmmo ? '无限' : full ? '已满' : '补给';
     const help = $('#gear-help');
-    help.hidden = !x;
+    help.hidden = !x || !!form?.basic;
     if (x) help.textContent = form === goldenStaff ? '[ 五段普攻 · 长按左键蓄力' :
       form === erlangSpear ? '[ 四段突刺 · 步战大招 N' :
       form ? '[ '+form.action+' · G 换装' :

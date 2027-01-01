@@ -163,14 +163,13 @@ export function shortDischarge(from, to, random = Math.random) {
 
 // Each segment is a camera-facing analytic capsule. The hot channel and the
 // surrounding blue-white halo share one instanced draw, with real terrain occlusion.
-export function createLightningArcs(scene, flash) {
-  const cap = 512;
+export function createLightningArcs(scene, flash, {capacity = 512, tint, width = 1} = {}) {
   const base = new T.PlaneGeometry(2, 2);
   const geometry = new T.InstancedBufferGeometry();
   geometry.index = base.index;
   geometry.attributes = base.attributes;
   const create = (name) => {
-    const attr = new T.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
+    const attr = new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
     attr.setUsage(T.DynamicDrawUsage);
     geometry.setAttribute(name, attr);
     return attr;
@@ -179,7 +178,10 @@ export function createLightningArcs(scene, flash) {
     to = create('toPoint');
   const pixels = new T.Vector2(1, 1);
   const material = new T.ShaderMaterial({
-    uniforms: { uFlash: flash, uSize: { value: pixels } },
+    uniforms: {
+      uFlash: flash, uSize: { value: pixels }, uWidth: {value:width},
+      uTint: {value:tint ?? new T.Color(.531,.674,1)},
+    },
     transparent: true,
     depthTest: true,
     depthWrite: false,
@@ -187,6 +189,7 @@ export function createLightningArcs(scene, flash) {
     side: T.DoubleSide,
     vertexShader: `attribute vec4 fromPoint,toPoint;
       uniform vec2 uSize;
+      uniform float uWidth;
       varying vec2 local;
       varying vec3 shape;
       void main(){
@@ -200,7 +203,7 @@ export function createLightningArcs(scene, flash) {
         float phase=position.y*.5+.5;
         float weight=mix(fromPoint.w,toPoint.w,phase);
         float distanceFade=exp(-.00064*max(0.,a.w-280.));
-        float width=(.39+.74*weight)*clamp(uSize.y/820.,.82,1.9);
+        float width=uWidth*(.39+.74*weight)*clamp(uSize.y/820.,.82,1.9);
         float extent=width*11.;
         vec4 c=mix(a,b,phase);
         vec2 offset=(position.x*side+position.y*dir)*extent;
@@ -210,6 +213,7 @@ export function createLightningArcs(scene, flash) {
         shape=vec3(reach,width,weight*distanceFade);
       }`,
     fragmentShader: `uniform float uFlash;
+      uniform vec3 uTint;
       varying vec2 local;
       varying vec3 shape;
       void main(){
@@ -217,7 +221,7 @@ export function createLightningArcs(scene, flash) {
         float d=length(vec2(local.x,cap))/max(.001,shape.y);
         float core=exp(-d*d*2.86);
         float fringe=(.21*exp(-d*.71)+.022*exp(-.235*d))*exp(-cap*.49);
-        vec3 energy=vec3(.926,.962,1.)*core*5.26+vec3(.531,.674,1.)*fringe*1.83;
+        vec3 energy=vec3(.926,.962,1.)*core*5.26+uTint*fringe*1.83;
         gl_FragColor=vec4(energy*shape.z*uFlash,1.);
       }`,
   });
@@ -234,22 +238,31 @@ export function createLightningArcs(scene, flash) {
     mesh,
     write(paths) {
       let k = 0;
-      for (const { points, power } of paths) {
-        const taper = (i) =>
-          power === 1
-            ? (0.915 + 0.082 * Math.sin(i * 0.283)) * (0.08 + 0.92 * smooth(i, 0, 17))
-            : power * (1 - i / (points.length + 0.7)) ** 0.86;
-        for (let i = 1; i < points.length; i++) {
-          if (k >= cap) break;
-          const a = points[i - 1],
-            b = points[i];
-          from.setXYZW(k, a.x, a.y, a.z, taper(i - 1));
-          to.setXYZW(k, b.x, b.y, b.z, taper(i));
-          k++;
+      for (const {points, power, level = 1, progress = 1, offset} of paths) {
+        const end = Math.min(points.length - 1, Math.floor((points.length - 1) * progress));
+        const trunk = power === 1;
+        const dx = offset?.x ?? 0, dy = offset?.y ?? 0, dz = offset?.z ?? 0;
+        const taper = i => level * (trunk
+          ? (0.915 + 0.082 * Math.sin(i * 0.283)) * (.08 + .92 * smooth(i, 0, Math.min(17, points.length * .18)))
+          : power * (1 - i / (points.length + 0.7)) ** 0.86);
+        let strength = taper(0);
+        for (let i = 1; i <= end && k < capacity; i++) {
+          const a = points[i - 1], b = points[i];
+          from.setXYZW(k, a.x+dx, a.y+dy, a.z+dz, strength);
+          strength = taper(i);
+          to.setXYZW(k++, b.x+dx, b.y+dy, b.z+dz, strength);
         }
+        if (k === capacity) break;
       }
       geometry.instanceCount = k;
-      from.needsUpdate = to.needsUpdate = true;
+      if (k) {
+        // Upload only visible segments. The storm shares one pool across waves.
+        for (const attribute of [from, to]) {
+          attribute.clearUpdateRanges();
+          attribute.addUpdateRange(0, 4 * k);
+          attribute.needsUpdate = true;
+        }
+      }
     },
   };
 }

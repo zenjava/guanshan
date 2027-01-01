@@ -520,8 +520,8 @@ function longArm(scoped, detailed = true) {
   return obj;
 }
 
-// Distant opponents share the base mesh. Only the visitor can inspect the inlays.
-export function crowdRifle() { return longArm(false, false); }
+// Distant and close opponents share the same weapon dimensions and muzzle point.
+export function crowdRifle(scoped = false, detailed = false) { return longArm(scoped, detailed); }
 
 export function makeGear() {
   return { knife: fieldKnife(sculpt()), bow: bow(), rifle: longArm(false), sniper: longArm(true) };

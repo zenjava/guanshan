@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { runFoot, sideStep } from '../../../player/domain/body-motion.js';
 import { V, Q, up, front, TAU, D, PI, cos, sin, lerp, clamp, max, min, smooth } from './sculpt.js';
 export function interp(rows, f) {
   let i = 1;
@@ -69,8 +70,7 @@ export function motion(name, frame, id, rig = {}) {
   p.yaw = 2 * b;
   p.look = 6 * sin((t * PI) / 2);
   p.nod = 1.3 * cos((t * PI) / 2);
-  let walk = ['walk', 'run', 'patrol'].includes(name),
-    cs = id === 1 || id === 2;
+  let walk = ['walk', 'run', 'patrol'].includes(name);
   if (walk) {
     let run = name === 'run',
       route = name === 'patrol';
@@ -113,7 +113,7 @@ export function motion(name, frame, id, rig = {}) {
       p.look = 18 + 19 * sin(a * 3);
     }
   }
-  if (name === 'run' && !cs && !rig.legacy) {
+  if (name === 'run' && !rig.legacy) {
     let phase = (frame / 44) % 1,
       t = TAU * phase;
     p.pitch = 10.8 + 1.28 * cos(2 * t + 0.76);
@@ -128,24 +128,7 @@ export function motion(name, frame, id, rig = {}) {
     for (let j = 0; j < 2; j++) {
       let u = (phase + 0.5 * j) % 1,
         s = j ? 1 : -1;
-      let v = interp(
-        [
-          [0, 0.234, 0.0, -6],
-          [0.067, 0.108, 0.0, 0],
-          [0.18, -0.11, 0.0, 0],
-          [0.27, -0.28, 0, 14],
-          [0.353, -0.435, 0.002, 36],
-          [0.43, -0.542, 0.082, 58],
-          [0.494, -0.552, 0.179, 69],
-          [0.599, -0.381, 0.295, 64],
-          [0.684, -0.1, 0.244, 46],
-          [0.76, 0.142, 0.159, 25],
-          [0.869, 0.332, 0.074, 1],
-          [0.938, 0.327, 0.024, -8],
-          [1, 0.234, 0, -6],
-        ],
-        u
-      );
+      const v = runFoot(u, []);
       p.foot[j].set(s * (0.071 + 0.021 * sin(PI * u) ** 2), v[2], v[1]);
       p.toe[j] = v[3];
       p.footYaw[j] = s * 3;
@@ -156,6 +139,89 @@ export function motion(name, frame, id, rig = {}) {
       p.running.push({ upper, lower, hand });
     }
     p.curl = readyFingers;
+  }
+  if (name === 'low' || name === 'jump') {
+    const jump = name === 'jump',
+      flight = jump ? clamp((frame - 28) / 39, 0, 1) : 0;
+    const crouch = jump
+      ? interp(
+          [
+            [0, 0],
+            [19, 1],
+            [28, 0],
+            [46, 0.24],
+            [67, 0],
+            [76, 0.86],
+            [102, 0],
+          ],
+          frame
+        )[1]
+      : smooth(frame, 4, 44) * (1 - smooth(frame, 67, 109));
+    const rise = 4.905 * (39 / 60) ** 2 * flight * (1 - flight),
+      tuck = sin(flight * PI);
+    p.root.set(0, 0.943 - 0.345 * crouch + rise, -0.205 * crouch);
+    p.pitch = 31 * crouch + 3;
+    p.yaw = 0;
+    p.nod = p.pitch * 0.13;
+    for (let i = 0; i < 2; i++) {
+      const s = i ? 1 : -1;
+      p.foot[i].set(s * 0.172, rise + (i ? 0.27 : 0.108) * tuck, (0.22 * s - 0.08) * tuck);
+      p.toe[i] = 33 * tuck;
+      p.hand[i].set(
+        s * (0.266 + 0.21 * tuck),
+        p.root.y + 0.016 + 0.269 * crouch + 0.677 * tuck,
+        0.151 + 0.327 * crouch + 0.239 * tuck
+      );
+    }
+  }
+  if (name === 'dodge') {
+    const a = sideStep(frame / 84, []),
+      k = smooth(frame, 3, 20) * (1 - smooth(frame, 48, 73));
+    p.root.fromArray(a, 1);
+    p.foot[1].fromArray(a, 4);
+    p.foot[0].fromArray(a, 7);
+    [p.yaw, p.pitch, p.roll] = a.slice(10);
+    p.look = 10 * k;
+    p.nod = 5 * k;
+    p.hipTurn = -7 * k;
+    p.hand[0].set(p.root.x - 0.292 + 0.051 * k, 1.012 + 0.135 * k, 0.241 + 0.133 * k);
+    p.hand[1].set(p.root.x + 0.321 - 0.24 * k, 1.07 + 0.21 * k, 0.234 + 0.188 * k);
+    p.curl = 0.62;
+    p.evade = true;
+  }
+  if (name === 'hand') {
+    p.hand[0].set(-0.197, 1.294, 0.384);
+    p.hand[1].set(0.214, 1.32, 0.39);
+    p.palms = true;
+    p.nod = 19;
+    p.look = 12;
+    p.curl = Array.from(
+      { length: 5 },
+      (_, i) => smooth(frame, 19 + (4 - i) * 7, 57 + (4 - i) * 7) * (1 - smooth(frame, 98 + i * 6, 146 + i * 6))
+    );
+  }
+  if (name === 'cast') {
+    const [, a, v] = interp(
+      [
+        [0, 0, 0],
+        [27, 1, 0],
+        [43, 0.1, 1],
+        [57, 0.09, 0.93],
+        [93, 0, 0],
+      ],
+      frame
+    );
+    const push = smooth(frame, 27, 43) * (1 - smooth(frame, 57, 89));
+    p.foot[1].z = 0.286;
+    p.foot[0].z = -0.272;
+    p.root.y = 0.865 - 0.15 * a - 0.1 * v;
+    p.root.z = 0.185 * v - 0.098 * a;
+    p.pitch = 9 + 12 * v;
+    p.yaw = 24 * a - 33 * v;
+    p.curl = 0.32 * a;
+    p.hand[0].set(-0.295, 1.09 - 0.13 * v, 0.395 * a - 0.019);
+    p.hand[1].set(0.204 - 0.116 * push, 1.224 + 0.039 * push, 0.193 + 0.696 * push);
+    p.palmStrike = push;
   }
   if (name === 'watch') {
     let f = interp(

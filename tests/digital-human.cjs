@@ -11,6 +11,7 @@ const bundle = buildSync({
     export {motion} from './src/features/characters/rendering/human/motion.js';
     export {createHeavenGuards} from './src/features/arena/rendering/arena-heaven-guards.js';
     export {guardRank} from './src/features/arena/domain/heaven-guards.js';
+    export {racks} from './src/features/equipment/rendering/armoury/models.js';
     export {air} from './src/world/weather/application/weather.js';
   `,
     resolveDir: process.cwd(),
@@ -23,7 +24,8 @@ const bundle = buildSync({
 }).outputFiles[0].text;
 const fixture = { exports: {} };
 new Function('module', 'exports', 'require', bundle)(fixture, fixture.exports, require);
-const { createVisitor, humanAssets, loadHumanAssets, motion, createHeavenGuards, guardRank, air } = fixture.exports;
+const { createVisitor, humanAssets, loadHumanAssets, motion, createHeavenGuards, guardRank, racks, air } =
+  fixture.exports;
 const at = o => o.getWorldPosition(new Vector3());
 const named = (root, name) => {
   const obj = root.getObjectByName(name);
@@ -164,6 +166,7 @@ function testPlayer({ v, tick }) {
   }
   ap.view(false);
   for (const [id, role, n] of [
+    ['yang', '杨戬', 0],
     ['thor', '雷神', 5],
     ['zoro', '三刀游侠', 6],
     ['wukong', '孙悟空', 4],
@@ -176,6 +179,25 @@ function testPlayer({ v, tick }) {
     assert.equal(ap.humanStatus.id, n);
     checkSkeleton(model);
     assert.equal(v.mesh.children.filter(o => o.name.startsWith('数字人 · ') && o.visible).length, 1);
+    assert.equal(named(v.mesh, '封神 · 杨戬 · 可操控角色').visible, false);
+    if (id === 'yang') {
+      named(model, '银甲 · 云纹护心');
+      named(model, '银甲 · 天眼额饰');
+      assert.equal(ap.humanStatus.strands, 100000);
+      const ribbons = named(model, '银甲 · 双飘带').children;
+      assert.equal(ribbons.length, 2);
+      const shape = ribbons[0].geometry.attributes.position;
+      const initial = shape.array.slice();
+      tick({}, 3.1, 0.33);
+      assert(shape.array.every(Number.isFinite));
+      assert(shape.array.some((x, i) => Math.abs(x - initial[i]) > 0.05));
+      ap.view(true);
+      tick();
+      assert(ribbons.every(o => !o.visible));
+      ap.view(false);
+      tick();
+      assert(ribbons.every(o => o.visible));
+    }
     if (id === 'thor') {
       ap.stormGlow(0.81);
       let lit = 0;
@@ -215,10 +237,32 @@ function testPlayer({ v, tick }) {
   }
   ap.select('yang');
   tick();
-  assert.equal(ap.humanStatus, null);
+  assert.equal(ap.humanStatus.id, 0);
+  assert.equal(ap.humanStatus.joints, 71);
   ap.select('default');
   tick();
   assert.equal(named(v.mesh, '数字人 · 山行访客'), person);
+}
+function testScabbard() {
+  const rack = racks();
+  const curved = rack.get('jian', 'zoro');
+  const straight = rack.get('jian', 'default');
+  assert.notEqual(curved, straight);
+  assert.equal(straight, rack.get('jian', 'yang'));
+  assert.equal(curved, rack.get('jian', 'zoro'));
+  assert.equal(curved.name, '白鞘弯刀');
+  const hilt = named(curved, '主刀柄');
+  assert(hilt.position.z > 0 && hilt.position.z < 0.14);
+  let reach = 0;
+  curved.traverse(o => {
+    if (!o.isMesh) return;
+    const vertices = o.geometry.attributes.position;
+    assert(vertices.array.every(Number.isFinite));
+    for (let j = 0; j < vertices.count; j++) reach = Math.max(reach, vertices.getZ(j));
+  });
+  assert(reach > 0.95 && reach < 0.98);
+  assert.equal(rack.get('erlang', 'zoro'), rack.get('erlang'));
+  rack.dispose();
 }
 function testGuards() {
   const scene = new Scene(),
@@ -303,12 +347,26 @@ async function main() {
   assert.equal(humanAssets.ready, false);
   const player = visitor();
   assert.notEqual(player.v.mesh.layers.mask, 0);
+  const ap = player.v.appearance;
+  ap.select('yang');
+  player.tick();
+  assert.equal(ap.humanStatus, null);
+  assert.equal(named(player.v.mesh, '封神 · 杨戬 · 可操控角色').visible, true);
   global.createImageBitmap = async blob => ({ size: blob.size });
   const data = pack();
-  assert.equal(Object.keys(data.portraits).length, 6);
+  assert.equal(Object.keys(data.portraits).length, 8);
+  for (const n of [0, 3, 4, 5, 6, 9, 10, 11])
+    assert(data.portraits['person' + n]?.startsWith('data:image/jpeg;base64,'));
   assert.ok(await loadHumanAssets(data.body));
   assert.equal(await loadHumanAssets(data.body), true);
+  player.tick();
+  assert.equal(ap.humanStatus.id, 0);
+  assert(named(player.v.mesh, '数字人 · 杨戬').visible);
+  assert.equal(named(player.v.mesh, '封神 · 杨戬 · 可操控角色').visible, false);
+  ap.select('default');
+  player.tick();
   testPlayer(player);
+  testScabbard();
   testGuards();
   console.log(
     'Digital human · skeleton, eye motion, skin, running, weather, grips, costumes, transformations and guard levels passed'

@@ -24,7 +24,7 @@
 
 ## 人物试演
 
-点「近看人物 → 人物试演」在新标签页打开实时三维场景。访客、孙悟空、雷神和三刀游侠会沿用当前选择。试演中的调光、风雨和动作设置只在本页生效，回到游戏可继续原来的行程。
+点「近看人物 → 人物试演」在新标签页打开实时三维场景。杨戬、访客、孙悟空、雷神和三刀游侠会沿用当前选择。试演中的调光、风雨和动作设置只在本页生效，回到游戏可继续原来的行程。
 
 - 打开[五官](../index.html?human=1#features)，或从「眼神」选择「五官」。切到「独立耳廓」拖动查看耳后，可高亮耳轮、内褶、耳甲和耳垂。鼻子与嘴巴可拆开部件，拖动滑杆观察鼻翼、双唇、下牙弓和舌体。点「恢复动画」继续播放。
 - [眼神](../index.html?human=1#gaze)默认展示完整面部。[双眼近景](../index.html?human=1#eyes)可放大观察。八秒的「自然注视」包括直视、循声、扫视、看近处、回眸与点头。眼球先转向，七节颈椎和头部随后跟进。选择「原试演」可重放原有的四秒眼球练习。
@@ -33,6 +33,22 @@
 - 在[斜刘海](../index.html?human=1#hair)中切换 8 万、10 万或 12 万根发丝并调整风雨。在[手部肌理](../index.html?human=1#hands)中翻转手掌，单指弯曲并比较肌肉起伏。在[奔跑摆臂](../index.html?human=1#run)中按落地、蹬离等阶段逐帧核对肩、肘和手腕。
 - [掌侧与拇指](../index.html?human=1#hand)默认以四分之一速度播放开合。选择「张开」「对指」「握拳」或「握杆」定格，可单看小指掌缘、食指根部、虎口背面和拇指比例。点「查看开掌剖面」检查虎口厚度。握杆时可切换杆身实色、半透和隐藏。
 - 拖动旋转，按住 Shift 拖动平移，双击恢复视角。空格播放或暂停，左右方向键逐帧，时间轴可直接定位。放慢速度后仍可切换角度。离线文件与网页支持相同的试演入口。
+
+### 全身动作与四段突刺
+
+- 在[动作拆解](../index.html?human=1#motion)切换 12 个形体，检查呼吸、行走、奔跑、跳跃、侧闪、下蹲、转头、握拳、出掌、持械和巡走。点阶段按钮可单独播放或循环一小段。空格暂停，左右方向键逐帧检查。骨架透视可单看颈部或手指。转头片段允许对七节颈椎和枕骨单独叠加角度。
+- 在[四段突刺](../index.html?human=1#combo)可播放全套、四个单段或三个衔接。按「实战」使用 1.56 秒时间线，按「原速」查看 144 帧、2.40 秒的动作源。下方数字按钮停在判定帧。「刀迹」显示拟合后刀尖和两侧刃的实际路径。「范围」沿起手朝向显示战斗规则的判定区。试演不会对任何目标造成伤害。
+- 跑姿以同侧足着地为零相位。平地向前跑时共用足踝曲线，游戏按实际步幅缩放，保留坡地和屋面的接触求解。手腕旋转沿前臂分解，握点由武器驱动。跳跃保持原控制器的起跳冲量、落地和墙面检测。天宫侧闪由原有 0.29 秒闪避进度驱动，不改无敌窗口。戏台上的位移和起跳高度仅用于分解动作。
+- 地面金点显示分段重心估算，权重参考 [de Leva 的成人身体分段参数](https://pubmed.ncbi.nlm.nih.gov/8872282/)。不含武器、甲衣和背包质量。握点使用[两骨反向运动学](https://www.theorangeduck.com/page/simple-two-joint)约束，接触时刻采用[单调三次插值](https://docs.scipy.org/doc/scipy/reference/generated/scipy.interpolate.PchipInterpolator.html)。动作、曲线和刀迹均由本项目实现。
+- `node tests/body-motion.cjs` 检查关键帧、动作间切换与角色的关节数，`node tests/erlang-thrust.cjs` 检查战斗接触和时序。`node tests/digital-human.cjs` 验证人物装配、第一人称握点、变身和天兵。
+
+## 人物造型
+
+人物近看可以选择杨戬、山行访客、孙悟空、雷神和三刀游侠。前往 `?human=1&figure=0#cast` 查看银甲杨戬，切换上身、背面和侧风，检查额饰、肩甲和双飘带。选择「分解动作」可保留当前人物，再逐帧检查持械和步态。按「四段突刺」进入杨戬的实战连招。
+
+- 杨戬使用编号 0 的共用骨架。加载人物图集时显示原有轻量角色，加载完成后仅显示新造型。肩甲随上臂转动，双飘带从肩背取固定点。回看突刺时按当前帧与前六帧的位移差估算飘带拖尾，向后拖动进度条也可复现。
+- 山行访客的侧分刘海、雷神赤发和三刀游侠束发使用同一套发丝引导线。风向换算到头部局部坐标，湿度改变发束聚拢、光泽和摆幅。孙悟空面部短毛沿四个方向分区生长，近景绘制 173,500 根。
+- 三刀游侠装备剑时使用白鞘弯刀。切换人物会还原对应剑身，招式、伤害与冷却沿用原来的剑位。主刀出鞘时隐藏鞘口刀柄，发动三刀招式时同时隐藏两个副刀柄。使用 `?inspect=1#person` 可从 `villageStatus().gear.modelName` 核对当前兵器模型。
 
 ## 人物与物理
 
@@ -93,3 +109,14 @@ node checks/walker/look.cjs
 `assets/walker-skin.webp` 是内置图片生成工具默认模式创建的虚构成年人物肤色与五官纹理，使用 `cwebp -q 91 -m 5` 编码。三维人物及动画均由项目代码生成，未引用现成角色模型。以下是生成纹理时使用的提示词。
 
 > Create one square photographic skin texture reference for an original physically modelled 3D game character. A single straight-on orthographic face of a fictional handsome adult Chinese man aged 29, outdoorsy modern traveler from Fujian, healthy neutral light-medium golden-tan complexion, masculine well-defined slightly angular jaw, straight natural black brows, dark brown almond-shaped eyes, tapered double eyelids, full defined lips closed with just a faint natural hint of smile, straight medium-width nose. Original person unrelated to any celebrity, natural imperfections, clean-shaven, extremely subtle stubble around jaw and philtrum. Short black hair pushed neatly UP and away from forehead, entire forehead and ears uncovered. Head perfectly upright, exact symmetry axis down center of frame, looking straight forward, nose tip pointing directly at lens, both ears equally visible. Extreme close-up square texture reference: entire face from chin to hairline occupies 82 percent of image height. The chin should be near bottom, top hair can be slightly cropped. No shoulders, no hands. Completely even, neutral, cross-polarized diffuse studio lighting from all around, no specular sheen, NO dramatic side lighting, no strong nose shadow, no bokeh, no depth of field, uniform warm beige background. Photogrammetry source quality, crisp realistic pores and micro hairs, natural colors, unretouched skin, flat diffuse albedo, in sharp focus. No text, no labels, no signs, no logos, no makeup, no glasses, no face accessories. Exactly one person, one front view filling frame.
+
+
+## 地图人物与训练木偶
+
+村庄、猎场、湖畔、篮球场、普通真人 CS、岩洞各厅和地府庭院、天庭步行区、雪场、赛马和漂移场共用地图人物系统。黑衣人戴兜帽和面巾，村民背竹篓，训练木偶有分节木身和胸靶。每种造型各复用一套 71 关节近景骨架，远处保留分节的手臂、膝盖和脚。原有的玩家、主持人、守军与赛事选手各自保留独立动作。
+
+人物在落点附近巡走，会看向下一段路、转弯、短暂停步，再继续走。步长由实际位移决定，落地时脚底固定在地形上。每次选择短路段前，先查地面、前方和两侧能否落脚，再避开同伴和玩家。球场人物沿边线外活动。赛马大厅、车库和篮球菜单只推进场边人物，比赛计时和暂停状态独立。
+
+原有黑衣人和普通人的数量配置不变。在有可用落点时另放一个训练木偶。木偶与普通人一样只受狙击命中，不加入红队和黑衣人的技能、车辆结算。倒地后停止寻路，保留原先 30 秒清理时间。抛射物按子步内人物与弹体的相对位移检查当前模型。
+
+可在 `?inspect=1&hour=12#hunt` 或 `?inspect=1&hour=12#cave` 查看。对应的 `villageStatus().people` 和 `villageStatus().cave.people` 列出人物编号、造型、位置、累计行走米数、朝向、速度和近景关节数。运行 `node tests/people-patrol.cjs` 检查地形、邻距、支撑脚、切图、倒地、场边移动和命中。

@@ -3,7 +3,7 @@ import { vec3 } from '../../../engine/spatial/coordinates.js';
 import { coverDepth } from './arena-field.js';
 import { createSkyEffects } from '../../sky/rendering/sky-combat-effects.js';
 import { sourceHeight, targetHeight } from '../../skills/rendering/accents.js';
-import { currentSkySkill, skyRemaining, useSkySkill, spellPulses, spellFactor } from '../../skills/storage/sky-skills.js';
+import { currentSkySkill, learnedSkySkill, skyRemaining, useSkySkill, spellPulses, spellFactor } from '../../skills/storage/sky-skills.js';
 
 const V = () => vec3();
 const { min, max } = Math;
@@ -213,14 +213,16 @@ export function createArenaSky({ scene, camera, walker, terrain, mounted, red, a
     }
   }
 
-  function cast() {
-    if (!refresh()) {
+  function cast(id) {
+    refresh();
+    const skill = id ? learnedSkySkill(id) : selected;
+    if (!skill) {
       announce('请先在技能窗口学习并装备一项技能',1.05);
       return false;
     }
-    const skill = selected;
-    if (s.cooldown > 0) {
-      announce(skill.name + ' · 还需 ' + s.cooldown.toFixed(1) + ' 秒',.7);
+    const remaining=skyRemaining(skill.id);
+    if (remaining > 0) {
+      announce(skill.name + ' · 还需 ' + remaining.toFixed(1) + ' 秒',.7);
       return false;
     }
     const origin = source();
@@ -242,7 +244,8 @@ export function createArenaSky({ scene, camera, walker, terrain, mounted, red, a
     }
     fx ??= createSkyEffects(scene,camera);
     if(skill.innate&&!mounted)walker.castPalm?.(skill.id);
-    s.cooldown = skyRemaining(skill.id);
+    s.cooldown = skyRemaining(selected?.id);
+    s.lastCast=skill.id;
     if (skill.shield) {
       ward = skill;
       s.shieldId = skill.id;

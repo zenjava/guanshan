@@ -208,7 +208,8 @@ export function camera(ctl, s, actor) {
     return;
   }
   if (view === '面部' || (view === '侧面' && s.tab === 0)) {
-    place(faceP(0, s.id === 6 ? 0.112 : 0.101, 0.017), s.id === 6 ? 0.469 : s.id === 4 ? 0.434 : 0.425, 0.42);
+    if (s.id === 0) place(faceP(0, 0.126, 0.017), 0.508, 0.424);
+    else place(faceP(0, s.id === 6 ? 0.112 : 0.101, 0.017), s.id === 6 ? 0.469 : s.id === 4 ? 0.434 : 0.425, 0.42);
     return;
   }
   if (view === '上身') {

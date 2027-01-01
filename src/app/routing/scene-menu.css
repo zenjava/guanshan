@@ -1,0 +1,129 @@
+#scene-nav {
+  display:flex;align-items:center;gap:1px;padding:4px;border-radius:15px;
+  background:linear-gradient(130deg,#102d2af5,#0a1b1be8);box-shadow:0 4px 14px #07191833;
+  border:1px solid #ebd7a859;pointer-events:auto
+}
+#scene-nav button {
+  min-height:34px;display:flex;align-items:center;justify-content:center;gap:6px;
+  font:500 13px/1.2 system-ui,sans-serif;border-radius:10px;color:#fff0ce;background:none;padding:6px 10px
+}
+#scene-nav svg{color:#eccf92}
+#scene-nav button:hover,#scene-nav #scene-open{background:#e5d1a11a}
+#scene-nav #scene-open:hover{background:#e5d1a133}
+#scene-nav kbd,.scene-key{
+  padding:2px 4px;border:1px solid #cbdccc42;border-radius:4px;background:#051a1959;
+  font:500 11px/1.1 system-ui,sans-serif;color:#eed19b;white-space:nowrap
+}
+#scene-menu {
+  --gold:#efce91;--muted:#acc2b9;--stroke:#c7dbca22;
+  --side:20px;--keys:minmax(0,1fr) 106px 106px;
+  position:fixed;inset:0 auto 0 max(2vw,env(safe-area-inset-left));margin:auto 0;
+  box-sizing:border-box;width:min(700px,96vw);max-width:96vw;height:min(820px,94dvh);max-height:94dvh;
+  padding:var(--side);color:#fff4dc;color-scheme:dark;background:linear-gradient(140deg,#183e39,#0d2422 56%,#0a201f);
+  border:1px solid #ffe4aa54;border-radius:22px;box-shadow:0 18px 84px #05181788;
+  font:14px/1.45 system-ui,sans-serif;overflow:hidden;overscroll-behavior:contain
+}
+#scene-menu[open]{display:flex;flex-direction:column;gap:10px}
+#scene-menu::backdrop{background:linear-gradient(90deg,#0714149c,#07141438);backdrop-filter:blur(3px)}
+#scene-menu *{box-sizing:border-box;scrollbar-color:#b5dfce40 transparent;scrollbar-width:thin}
+#scene-menu [hidden]{display:none!important}
+#scene-menu button,#scene-menu a {
+  min-width:0;max-width:100%;border:0;background:none;border-radius:9px;
+  color:inherit;font:inherit;display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:7px 10px
+}
+#scene-menu button:hover,#scene-menu .scene-item:hover{background-color:#ffffff10}
+#scene-menu button:disabled{opacity:.35;cursor:default}
+#scene-menu button[aria-pressed=true]:not(.scene-star),#scene-menu #shortcut-swap{color:#19332c;background:var(--gold)}
+#scene-menu :is(button,a,input):focus-visible,#scene-nav button:focus-visible{outline:2px solid #f5d093;outline-offset:-2px}
+#scene-menu .scene-header,#scene-menu .scene-tabs,.scene-find,#scene-filters,#shortcut-toolbar{display:flex;align-items:center;gap:6px;flex-shrink:0}
+#scene-menu h2,#scene-menu h3,#scene-menu p{margin:0}
+#scene-menu h2{font:600 24px/1.25 "Songti SC",serif;letter-spacing:.08em;flex:1}
+#scene-menu h3{font:600 14px/1.5 system-ui,sans-serif;color:var(--gold);letter-spacing:.09em}
+#scene-mark,#scene-mark svg{display:block;color:var(--gold);width:40px;height:40px}
+#scene-menu .scene-tabs{background:#071c1b70;border-radius:12px;padding:4px;gap:1px}
+#scene-menu #scene-close{font-size:24px;color:var(--muted);width:36px;height:36px}
+.scene-find{padding:5px 12px;background:#06181772;border:1px solid var(--stroke);border-radius:11px;color:var(--muted)}
+#scene-search-mark{display:flex}
+#scene-search{font:inherit;flex:1;min-width:0;background:none;outline:none;border:none;color:#fff4dc;padding:5px}
+#scene-search::placeholder{color:#abc0b5}
+#scene-result{font-size:12px}
+#scene-filters{overflow:auto;gap:3px}
+#scene-filters .scene-filter{flex:none;white-space:nowrap;font-size:13px;padding:7px 11px;background:#ffffff08}
+#scene-menu #scene-return{align-self:flex-start;color:var(--gold);background:#ffffff0c}
+#scene-list,#shortcut-list{min-height:0;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;padding-right:3px}
+#scene-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.scene-item{position:relative;min-height:102px;border-radius:13px;background:#ffffff08;border:1px solid var(--stroke);overflow:hidden}
+#scene-menu .scene-card{
+  display:flex;justify-content:flex-start;text-align:left;white-space:normal;gap:12px;width:100%;height:100%;
+  padding:0 46px 0 0;border-radius:12px;text-decoration:none
+}
+.scene-land{align-self:stretch;position:relative;flex:0 0 31%;max-width:102px}
+.scene-land canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;touch-action:auto}
+.scene-copy{padding:10px 0;line-height:1.3}
+.scene-name{font-size:15px;font-weight:600}
+.scene-key{display:inline-block;margin-left:4px}
+.scene-card small,.scene-card .scene-save{display:block;font-size:12px;line-height:1.5;color:var(--muted);margin-top:5px}
+.scene-card .scene-save{color:var(--gold)}
+#scene-menu .scene-star,#scene-menu .scene-branch{position:absolute;right:2px;color:var(--muted);padding:0;min-width:37px}
+#scene-menu .scene-star{top:3px;height:36px}
+#scene-menu .scene-star[aria-pressed=true]{color:var(--gold)}
+.scene-star[aria-pressed=true] svg{fill:currentColor}
+#scene-menu .scene-branch{bottom:4px;border-radius:7px;gap:0;font-size:11px;height:33px;background:#ccefd60e}
+#scene-empty{color:var(--muted);text-align:center;padding:30px 2px}
+#scene-menu #shortcut-toolbar,.shortcut-row{display:grid;grid-template-columns:var(--keys);gap:8px;align-items:center}
+#shortcut-toolbar{color:var(--muted);font-size:13px;text-align:center}
+#scene-menu #shortcut-reset{justify-self:start;background:#ffffff0b;color:var(--gold)}
+#shortcut-status{min-height:17px;font-size:12px;line-height:1.4;color:var(--gold)}
+#shortcut-list section+section{margin-top:18px}
+.shortcut-row small{display:block;color:var(--muted);font-size:11px}
+.shortcut-row{border-bottom:1px solid var(--stroke);min-height:46px;padding:4px 0}
+#scene-menu .shortcut-record,#scene-menu #shortcut-editor button{background:#ffffff0b;border:1px solid var(--stroke);min-height:34px}
+#scene-menu .shortcut-record:hover,#scene-menu #shortcut-editor button:hover{background:#d6c28d24;border-color:#ffe9ad77}
+#scene-menu .shortcut-record[data-empty=true]{color:#a4bbb0;font-size:12px;background:none;border-style:dashed}
+#shortcut-editor{position:absolute;inset:0;display:grid;align-items:center;padding:var(--side);background:#02110fd1;backdrop-filter:blur(4px);overflow:auto}
+#shortcut-editor>div{background:#14322e;border-radius:16px;box-shadow:0 12px 32px #0004;padding:16px;border:1px solid var(--stroke)}
+#shortcut-note{min-height:48px;padding:9px 0;color:#f2e9ce}
+#shortcut-keyboard>div,#shortcut-editor footer{display:flex;gap:4px;margin:5px 0}
+#scene-menu #shortcut-keyboard button{flex:1 1 0;padding:4px 0;border-radius:7px}
+#shortcut-editor footer{justify-content:flex-end;margin:15px 0 0}
+#scene-menu #shortcut-editor button[aria-pressed=true],#scene-menu #shortcut-editor #shortcut-swap{background:var(--gold);color:#18332c}
+#scene-menu:has(#shortcut-editor:not([hidden]))>:not(#shortcut-editor){pointer-events:none}
+@media(max-width:680px),(max-height:540px){
+  #scene-nav kbd{display:none}
+  #scene-nav button{padding:5px 8px;font-size:12px;gap:4px}
+  #scene-menu{--side:12px;--keys:minmax(0,1fr) 80px 80px}
+  #scene-menu[open]{gap:7px}
+  #scene-menu h2{font-size:19px;letter-spacing:0}
+  #scene-mark{display:none}
+  #scene-menu .scene-tabs button,#scene-filters .scene-filter{font-size:12px;padding:7px 9px}
+  #scene-menu .scene-tabs button{padding-inline:7px}
+  #scene-menu #scene-close{width:30px}
+  #scene-menu .scene-card{gap:9px}
+  #scene-menu .scene-item{min-height:88px}
+  #scene-list{gap:8px}
+  #shortcut-editor>div{padding:10px;font-size:12px}
+  #shortcut-keyboard>div{gap:2px}
+  #scene-menu #shortcut-keyboard button{min-height:36px;font-size:12px}
+  #scene-menu #shortcut-editor footer button{padding:6px 8px}
+  #scene-menu .shortcut-record{font-size:12px;padding-inline:3px}
+}
+@media(max-width:560px){
+  #scene-list{grid-template-columns:1fr}
+  #scene-menu #scene-filters{gap:2px}
+  #scene-menu #scene-filters .scene-filter{padding-inline:6px}
+  #scene-menu #shortcut-keyboard>div:first-child{flex-wrap:wrap}
+  #scene-menu #shortcut-keyboard>div:not(:last-child) button{flex-basis:12%}
+  #shortcut-keyboard>div{flex-wrap:wrap}
+  #scene-menu #shortcut-keyboard>div:last-child button{flex-basis:21%}
+}
+@media(max-height:480px){
+  #scene-menu{--side:8px}
+  #scene-menu[open]{gap:4px}
+  #scene-menu .scene-header,#scene-menu .scene-find{min-height:32px}
+  #scene-menu .scene-find{padding-block:1px}
+  #scene-menu #shortcut-status:empty{display:none}
+  #scene-menu #shortcut-editor>div{padding:8px}
+  #shortcut-note{min-height:24px;padding:3px 0}
+  #shortcut-editor footer{margin-top:4px}
+  #scene-menu #shortcut-keyboard button{min-height:28px}
+}

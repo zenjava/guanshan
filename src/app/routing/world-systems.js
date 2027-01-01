@@ -17,7 +17,7 @@ export function createWorldSystems({scene, camera, canvas, renderer, render, ter
   const duel = createArena({...shared, villagePeople:people, flight, enterWalk:walk, rememberView:snapshot, pauseWorld,
     borrowMount:temporary => rides.suspend(temporary)});
   const equipment = createEquipment({...shared, renderer, render, flight, wildlife, birds, duel, people,
-    enterWalk:walk, goHunt:village.goHunt, goBirds:village.goBirds,
+    enterWalk:walk, gearChanged:village.gearChanged, goHunt:village.goHunt, goBirds:village.goBirds,
     blocked:() => village.gearBlocked() || journey.active || rides.active || duel.mounted});
   const rides = createRides({...shared, flight, people, air, audioWorld:audio, wildlife, birds,
     boost:() => world.enter('sky', {dragon:true}),

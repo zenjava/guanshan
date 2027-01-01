@@ -155,6 +155,7 @@ export function createGallery({focus,remember,reset,dolly,read,scene}) {
     }
     panel.restoreFocus(restore);
   }
-  return {open,close,zoom:camera.zoom,update:camera.update,
+  return {open,close,zoom:camera.zoom,update:camera.update,key:panel.key,
+    get blocked(){return !!selected&&panel.blocked},
     get active(){return !!selected},get id(){return selected?.key||null}};
 }

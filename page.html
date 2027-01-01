@@ -975,53 +975,6 @@
       #atlas-near{color:#19332c;background:#ecdfb8}
       .tour-row{display:flex;gap:6px;flex-wrap:wrap;max-width:calc(100vw - 2 * var(--gap))}
       #tour-ui:has(#tour-guide:not([hidden])) #atlas-near{display:none}
-      #scene-menu{
-        box-sizing:border-box;width:min(740px,calc(100vw - 28px));max-height:min(84dvh,760px);
-        padding:0;color:#fbefda;background:#132822;border:1px solid #78908768;
-        border-radius:20px;box-shadow:0 22px 80px #061612a6;line-height:1.45;overflow:auto;color-scheme:dark
-      }
-      #scene-menu::backdrop{background:#09181399;backdrop-filter:blur(5px)}
-      #scene-menu .scene-header{
-        position:sticky;top:0;z-index:1;display:grid;grid-template-columns:1fr auto;align-items:center;
-        gap:12px;padding:17px 22px 12px;background:#132822;border-bottom:1px solid #b1c3b22b
-      }
-      #scene-menu h2{font:600 22px/1.25 system-ui,sans-serif;margin:0;letter-spacing:.05em}
-      #scene-menu h3{font:600 13px/1.4 system-ui,sans-serif;color:#dfc48b;margin:0 0 8px;letter-spacing:.08em}
-      #scene-menu section+section{margin-top:18px}
-      #scene-menu button,#scene-menu a{min-width:0;max-width:100%;font:inherit}
-      #scene-close{display:grid;place-items:center;width:36px;height:36px;background:#ffffff0d;border-radius:50%;color:#fbefda}
-      #scene-close svg{width:18px;height:18px}
-      .scene-tabs{display:flex;gap:8px;grid-column:1/-1}
-      .scene-tabs button,#shortcut-reset{padding:6px 13px;min-height:34px;background:#ffffff0d;color:#fbefda}
-      .scene-tabs button[aria-pressed=true]{background:#f1d69f;color:#26382c}
-      #scene-list,#shortcut-list{padding:16px 22px 21px}
-      .scene-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-      #scene-menu .scene-card{
-        display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;gap:3px 6px;
-        min-height:56px;padding:8px 10px;white-space:normal;text-align:left;text-decoration:none;color:#fbefda;
-        background:#ffffff09;border:1px solid #e7f0e21a;border-radius:11px
-      }
-      #scene-menu .scene-card:hover,#scene-close:hover,#shortcut-reset:hover,.shortcut-row button:hover{background:#ffffff18}
-      .scene-card strong{font-size:14px}
-      .scene-card small{grid-column:1/-1;color:#b9c8be;font-size:11px}
-      .scene-card .scene-save{grid-column:1/-1;color:#f1d69f;font-size:11px}
-      .scene-key{align-self:center;font-size:11px;color:#f5d093;white-space:nowrap}
-      .shortcut-toolbar{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:14px}
-      .shortcut-toolbar p{margin:0;color:#b9c8be;font-size:12px}
-      #shortcut-reset{flex:none}
-      #shortcut-status{grid-column:1/-1;min-height:18px;color:#ffda9b;margin:0;font-size:12px}
-      .shortcut-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:7px;min-height:40px;border-bottom:1px solid #e7f0e217;font-size:13px}
-      .shortcut-row button{padding:4px 10px;min-height:31px;background:#ffffff0d;color:#fbefda}
-      #scene-menu .shortcut-record{min-width:96px;justify-content:center}
-      .shortcut-row button[aria-pressed=true]{background:#f1d69f;color:#26382c}
-      .shortcut-row .shortcut-clear{color:#c7d3cb}
-      @media(max-width:660px){.scene-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-      @media(max-width:520px){
-       #scene-menu .scene-header{padding:12px 13px 9px;gap:7px}
-       #scene-list,#shortcut-list{padding:12px 13px 15px}
-       .scene-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-       #scene-open,#atlas-near{padding:7px 10px;font-size:12px}
-      }
       #tour-actions:has(#tour-special:not([hidden])) button{padding-inline:7px;letter-spacing:0}
       #tour-here #tour-actions:has(#tour-stone:not([hidden])){flex-wrap:wrap;gap:4px}
       #tour-here #tour-actions:has(#tour-stone:not([hidden])) button{padding-inline:7px}
@@ -1385,10 +1338,11 @@
       </div>
       <div id="tour-ui">
        <div class="tour-row">
-        <button id="scene-open" class="glass" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="scene-menu">
-         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM3 15l5-5 5 5 3-3 5 5"/><circle cx="16.5" cy="8.5" r="1.5"/></svg>
-         场景与玩法
-        </button>
+        <div id="scene-nav" role="group" aria-label="探索与操作">
+          <button id="scene-open" type="button" aria-label="场景与玩法" aria-haspopup="dialog" aria-expanded="false" aria-controls="scene-menu">场景<kbd></kbd></button>
+          <button id="scene-skills" type="button" aria-label="技能与装备" aria-haspopup="dialog">技能<kbd></kbd></button>
+          <button id="shortcut-open" type="button" aria-label="快捷键" aria-haspopup="dialog" aria-controls="scene-menu">按键<kbd></kbd></button>
+        </div>
         <button id="atlas-near" class="glass" hidden></button>
        </div>
        <div id="tour-here" hidden class="glass">
@@ -1618,19 +1572,40 @@
     </dialog>
     <dialog id="scene-menu" aria-labelledby="scene-menu-title" data-chick-version="__CHICK_VERSION__">
       <div class="scene-header">
+        <span id="scene-mark" aria-hidden="true"></span>
         <h2 id="scene-menu-title">场景与玩法</h2>
-        <button type="button" id="scene-close" aria-label="关闭场景与玩法"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
         <div class="scene-tabs" role="group" aria-label="面板内容">
           <button type="button" id="scene-tab" aria-pressed="true" aria-controls="scene-list">场景</button>
+          <button type="button" id="scene-skills-tab">技能</button>
           <button type="button" id="shortcut-tab" aria-pressed="false" aria-controls="shortcut-list">快捷键</button>
         </div>
-        <p id="shortcut-status" role="status" hidden></p>
+        <button type="button" id="scene-close" aria-label="关闭场景与玩法">×</button>
       </div>
+      <label class="scene-find">
+        <span id="scene-search-mark"></span>
+        <input id="scene-search" type="search" aria-label="搜索场景或快捷键" autocomplete="off" />
+        <span id="scene-result"></span>
+      </label>
+      <div id="scene-filters" role="group" aria-label="分类"></div>
+      <button type="button" id="scene-return" hidden></button>
+      <div id="shortcut-toolbar" hidden>
+        <button type="button" id="shortcut-reset">恢复默认</button><span>主键</span><span>副键</span>
+      </div>
+      <p id="shortcut-status" role="status" hidden></p>
+      <p id="scene-empty" hidden></p>
       <div id="scene-list"></div>
-      <div id="shortcut-list" hidden>
-        <div class="shortcut-toolbar">
-          <p>点击按键进行修改。设置保存在当前浏览器。</p>
-          <button type="button" id="shortcut-reset">恢复默认</button>
+      <div id="shortcut-list" hidden></div>
+      <div id="shortcut-editor" role="dialog" aria-labelledby="shortcut-label" hidden>
+        <div>
+          <h3 id="shortcut-label"></h3>
+          <p id="shortcut-note" role="status"></p>
+          <div id="shortcut-keyboard"></div>
+          <footer>
+            <button type="button" id="shortcut-shift" aria-pressed="false">⇧ 组合</button>
+            <button type="button" id="shortcut-clear">清除</button>
+            <button type="button" id="shortcut-cancel">取消</button>
+            <button type="button" id="shortcut-swap" hidden>交换按键</button>
+          </footer>
         </div>
       </div>
     </dialog>

@@ -1,3 +1,5 @@
+import { lightningCue } from '../../../engine/resources/audio-events.js';
+import { thunderAt } from '../../characters/application/thunder-cue.js';
 import { vec3 } from '../../../engine/spatial/coordinates.js';
 import { animalForms, cloneCount, heroCooldowns, thunderRadius } from '../../characters/domain/characters.js';
 import { wukongCloneMeshes } from '../../characters/rendering/wukong-clones.js';
@@ -17,7 +19,7 @@ const slashes = [-.28, .28, 0].map((angle, i) => ({
 const slam = { zones: [{ kind: 'circle', radius: thunderRadius }] };
 const cloneLife = 15;
 
-export function arenaCharacters({ scene, terrain, walker, opponents, announce, strikeForm, sound, travel = false }) {
+export function arenaCharacters({ scene, camera, terrain, walker, opponents, announce, strikeForm, sound, travel = false }) {
   const clones = [], motion = worldArenaTerrain(terrain), targetRay = vec3(), from = vec3(), to = vec3();
   const effects = formSkillEffects(scene, (x, z) => terrain.ground(x, z));
   let cloneMeshes, cloneAge = 0, cooldown = 0, cast, hits = 0;
@@ -152,6 +154,7 @@ export function arenaCharacters({ scene, terrain, walker, opponents, announce, s
       if (opponents.hurt(enemy, enemy.hp, cast.origin).hit) hits++;
     }
     effects.show(cast, slam, gear.model);
+    if (camera) lightningCue.emit(thunderAt('slam',cast.origin,camera));
     sound('weapon-impact', { form: 'mjolnir', formSound: [.56, 140], ultimate: true, hit:hits>0 });
     announce('雷神重砸 · 淘汰 ' + hits);
   }

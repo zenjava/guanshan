@@ -7,6 +7,7 @@ import {buildingDamage} from './world/village/application/building-damage.js';
 import {vegetationDamage} from './world/flora/application/vegetation-damage.js';
 import {villageVisibility} from './world/graphics/village-visibility.js';
 import {bindVillageKeys,bindVillagePointer} from './app/input/village-input.js';
+import {publishKeyHints} from './engine/platform/browser/keyboard-bindings.js';
 import {createVillageShortcuts} from './app/input/village-shortcuts.js';
 import {bindSceneMenu} from './app/routing/scene-menu.js';
 import {listedScenes} from './app/routing/scene-catalog.js';
@@ -35,6 +36,7 @@ import {createSkillSession} from './features/skills/application/skill-session.js
 import {createCourtPresence} from './features/basketball/application/court-presence.js';
 import {createBattleSkills} from './features/skills/application/battle-skills.js';
 import {thunderstorm} from './features/characters/domain/characters.js';
+import {stormSettings} from './features/characters/ui/storm-settings.js';
 import {createThorStorm} from './features/characters/application/thor-storm.js';
 import {directMatch} from './features/arena/domain/arena-layouts.js';
 import {isLake} from './world/water/domain/watershed.js';
@@ -69,16 +71,21 @@ const $ = (s) => document.querySelector(s),
   dialog = $('dialog'),
   modes = [...document.querySelectorAll('nav button')];
 const shortcuts = createVillageShortcuts();
+publishKeyHints(shortcuts);
+let skillSession;
 const walkKey = e => shortcuts.control(e,'walk');
 const flightKey = e => shortcuts.control(e,'flight');
-const keyHint = id => shortcuts.label(id);
+const walkScope = () => equipment?.travellingGear.form?.basic ? 'walk:armed' : 'walk';
+function keyHint(id) {
+  return shortcuts.label(id,walkScope());
+}
 const camera = new T.PerspectiveCamera(39, 1, 0.055, 7200),
   clamp = T.MathUtils.clamp;
 const handoff=cameraHandoff(camera);
 const lens=inspector(camera,canvas,(u,v)=>render.pick(u,v));
 let drawVillageScene,gallery,guide,equipment,wildlife,people,plantTick,loot,duel,hosts,drawShadows,drawArena,drawRide,basketball,starOrigin,starReturn;
 let fireworks,danger,rides,journey,activities,battleSkills,atlas,journeys;
-let world,court;
+let world,court,thorStorm;
 const gated=()=>activities?.active||journeys?.active||world?.occupied||danger?.active||picker?.active||dialog.open||!$('#light').hidden;
 function clearPanels(){
   guide?.reset();equipment.cancel();handoff.cancel();keys.clear();gestures.clear();
@@ -621,15 +628,15 @@ function enterCourt(origin){
   };
 }
 const peopleView=V(), peopleGround=V();
-function peopleAt(t, focus, map) {
+function peopleAt(t, focus, map, step) {
   camera.getWorldDirection(peopleView);
-  people.update(t,map,focus,Math.atan2(peopleView.x,peopleView.z));
+  people.update(t,map,focus,Math.atan2(peopleView.x,peopleView.z),step);
 }
 function drawCourt(dt,elapsed){
   const courtFocus=court.focus;
   changeSky(elapsed,dt,false);
   basketball.illuminate();
-  peopleAt(elapsed,courtFocus,'basketball');
+  peopleAt(elapsed,courtFocus,'basketball',basketball.crowdStep);
   scene.fog.density=Math.min(scene.fog.density,air.uHazeDensity.value*2.85);
   renderer.shadowMap.needsUpdate=true;
   stableShadows(elapsed,courtFocus);
@@ -647,6 +654,10 @@ function pauseWorld(on) {
   } else loop.resume();
   audioWorld.pause(on);
 }
+function stepSkills(dt) {
+  thorStorm.advance(dt);
+  battleSkills.update(dt);
+}
 function stepWorld(now,hidden){
   if(activities.active){
     const dt=timeline.take(now);
@@ -657,7 +668,7 @@ function stepWorld(now,hidden){
   if(journeys.active){
     const dt=timeline.take(now,.12);
     journeys.tick(false,false);
-    battleSkills.update(hidden||!journeys.cave.active?0:dt);
+    stepSkills(hidden||!journeys.cave.active?0:dt);
     if(!hidden&&journeys.cave.active)journeys.cave.frame(dt,timeline.advance(dt),render);
     return;
   }
@@ -667,7 +678,7 @@ function stepWorld(now,hidden){
   // A deferred aiming frame must not consume any simulation time.
   if(owner?.busy?.(timeline.interval(now)))return;
   const dt=timeline.take(now,mode===5?.19:.08);
-  battleSkills.update(hidden||picker?.active||equipment.open?0:dt);
+  stepSkills(hidden||picker?.active||equipment.open?0:dt);
   if(owner?.frame)return owner.frame(now,dt,hidden);
   if(picker?.active){audioWorld?.step(dt,true);picker.redraw();return;}
   if (!dialog.open && !$('#scene-menu').open && $('#light').hidden && !hidden) {
@@ -968,10 +979,12 @@ async function startVillage(loading,boot,jobs){
     const masked = nearestMaskedTarget(stage,from,excluded,range);
     return opponent && (!masked || opponent.distance <= masked.distance) ? opponent : masked;
   }
-  const thorStorm=createThorStorm({target:thunderTarget,announce:notice});
   let stormFrame;
   const view=createVillageRenderer({canvas,camera,scene,boot,lamp:air.uLamp,focusDistance,
-    stormFrame:(stage,lens)=>stormFrame?.(stage,lens,thorStorm.frame(stage,lens))});
+    stormFrame(stage,lens) {
+      thorStorm?.frame(stage,lens);
+      return stormFrame?.(stage,thorStorm?.status?.age,thorStorm?.light);
+    }});
   const {hemi}=view;
   resizeDevice=view.resize;
   ({renderer,sun,pacing}=view);
@@ -982,9 +995,7 @@ async function startVillage(loading,boot,jobs){
   };
   render.pick=view.render.pick;
   await step('renderer',.64,'正在准备村庄材质');
-  const landscape=await buildLandscape({boot,renderer,camera,sun,hemi,jobs,danger:()=>danger,
-    strikeEnemy:(stage,from)=>thunderTarget(stage,from)?.strike(),
-  });
+  const landscape=await buildLandscape({boot,renderer,camera,sun,hemi,jobs,danger:()=>danger});
   ({changeSky,stormFrame,terrain,atlas,plantTick,spring}=landscape);
   plantDamage.configure(terrain.ground,air);
   drawShadows=shadowRegion(scene,renderer,sun);
@@ -1002,7 +1013,7 @@ async function startVillage(loading,boot,jobs){
   walker=createWalker({scene,camera,canvas,ground:terrain.ground,roofAt:terrain.roofAt,isBlocked:terrain.isBlocked,stairPoint,walkLane,walkingPose,stages,walkKey});
   ocean=createOcean({geo:marineGeo,scene,terrain,camera,walker,air,climate,enterWalk,notice,openMap:()=>journeys.open(),unlockAudio:()=>audioWorld.unlock()});
   await step('walker',.928);
-  picker=dropMap({geo:marineGeo,ocean,scene,walker,renderer,render,terrain,mapKey:e=>shortcuts.action(e,'walk')==='map',onHunt:huntPost,onWater:entry=>activities.enter('swim',{entry}),onVisit:id=>guide.visit(id,true),onOpen:()=>{keys.clear();manual=0},onDrop:(delta,marineMessage)=>{
+  picker=dropMap({geo:marineGeo,ocean,scene,walker,renderer,render,terrain,mapKey:e=>shortcuts.action(e,walkScope())==='map',onHunt:huntPost,onWater:entry=>activities.enter('swim',{entry}),onVisit:id=>guide.visit(id,true),onOpen:()=>{keys.clear();manual=0},onDrop:(delta,marineMessage)=>{
     anchored=false;loop.reset();canvas.focus({preventScroll:true});
     notice(marineMessage||(walker.onRoof?'已降落在屋顶 · '+keyHint('jump')+' 跳跃 · '+keyHint('flight')+' 起飞':delta<.6?'已落地 · 按住 '+keyHint('sprint')+' 跑步':'已落在附近可站立的地面 · 偏移 '+delta.toFixed(1)+' 米'));
   }});
@@ -1024,12 +1035,13 @@ async function startVillage(loading,boot,jobs){
   const sessionPorts={
     notice,blocked:gated,clearPanels,walk:enterWalk,snapshot:rememberView,
     hash:()=>location.hash,replace:url=>history.replaceState(null,'',url),
-    skills:dt=>battleSkills.update(dt),advance:timeline.advance,
+    skills:stepSkills,advance:timeline.advance,
   };
   ({world,duel,equipment,rides,journey,people}=createWorldSystems({
     scene,camera,canvas,renderer,render,terrain,air,walker,flight,wildlife,birds,basketball,people,
   },{
     ...sessionPorts,audio:audioWorld,pacing,pauseWorld,goHunt,drawCourt,walkKey,
+    gearChanged:()=>sceneMenu.refresh(),
     goBirds:()=>guide.visit('sky-hunt',true),water:id=>activities.enter(id),
     gearBlocked:()=>mode!==5||flight.active||activities?.current?.blocksEquipment||danger?.active||
       picker.active||dialog.open||guide.open||!$('#light').hidden||!$('#climate').hidden||!$('#sound-panel').hidden,
@@ -1091,12 +1103,17 @@ async function startVillage(loading,boot,jobs){
   const session=createSkillSession({
     world,activities,journeys,duel,rides,journey,equipment,walker,flight,pauseWorld,scene,camera,
     focus:()=>canvas.focus({preventScroll:true}),
-    blocked:()=>danger.active||picker.active||dialog.open, floorAt:terrain.ground,
+    blocked:()=>danger.active||picker.active||dialog.open, floorAt:terrain.ground,coastStage:()=>ocean?.skillStage,
     villageMode(allowHiddenHud){
-      if(equipment.open||guide.open||!lightPanel.hidden||
+      if(equipment.open||guide.open||gallery?.blocked||!lightPanel.hidden||
         !weatherPanel.hidden||!soundPanel.hidden||(!allowHiddenHud&&document.body.classList.contains('clean')))return '';
       return mode===5&&walker.active?(flight.active?'fly':'hunt'):'scenic';
     },
+  });
+  skillSession=session;
+  const stormDomain=stormSettings(weatherPanel,$('#weather'),()=>walker.avatar==='thor',()=>thorStorm.status);
+  thorStorm=createThorStorm({weather:landscape,target:thunderTarget,domain:stormDomain,
+    liveStage:session.combatStage,announce:notice,
   });
   function stageEnemies(slot) {
     const list=[];
@@ -1124,8 +1141,12 @@ async function startVillage(loading,boot,jobs){
     return list;
   }
   battleSkills=createBattleSkills({scene,camera,canvas,walker,terrain,wildlife,birds,people,equipment,notice,session,stageEnemies,
+    settings:sceneMenu.settings,
     summonStorm(seconds,stage) {
-      if(!landscape.summonStorm(seconds))return false;
+      if(!landscape.summonStorm())return false;
+      if(stage.launch)stage.hammerTip=out=>equipment.form?.id==='mjolnir'
+        ? equipment.model?.localToWorld(out.set(0,0,equipment.form.tip))
+        : walker.weaponSocket.visible && walker.weaponSocket.getWorldPosition(out);
       thorStorm.start(stage);
       return true;
     }});
@@ -1334,11 +1355,23 @@ const sceneMenu = bindSceneMenu({
     resetInput();walker.clearInput();flight.clear();
     guide.menu(false);
   },
+  follow(id) {
+    if (location.hash==='#'+id) window.dispatchEvent(new HashChangeEvent('hashchange'));
+    else location.hash=id;
+  },
+  skills:()=>battleSkills?.open(),
+  pauseControls() {
+    const current=skillSession?.getMode();
+    if (!current || battleSkills.visible || equipment.open) return null;
+    skillSession.pause(current);
+    return ()=>skillSession.resume(current);
+  },
   launch(id) {
     if (id === 'person') setMode(5);
     else activity(id);
   },
   refresh() {
+    equipment?.refreshKeys?.();
     const hints = [
       ['#home','reset','重置视角'], ['#jump-open','map','在地图上选择人物落点'], ['#hunt-guide','map','查看动物分布与空投位置'],
       ['#heading-lock','lock','镜头跟随人物面向'], ['#hide','hide','隐藏界面'], ['#full','fullscreen','全屏'],
@@ -1352,7 +1385,7 @@ const sceneMenu = bindSceneMenu({
       const button = $(selector);
       if (!button) continue;
       button.title = `${text} (${keyHint(id)})`;
-      const aria = shortcuts.keys(id).map(code=>code.startsWith('Shift')?'Shift':code.replace(/^(Key|Digit)/,'').replace(/^Numpad/,'NumPad'));
+      const aria = shortcuts.keys(id,walkScope()).map(code=>/^Shift(Left|Right)$/.test(code)?'Shift':code.replace(/(^|\+)(Key|Digit)/,'$1').replace(/^Numpad/,'NumPad'));
       button.setAttribute('aria-keyshortcuts',[...new Set(aria)].join(' '));
     }
     $('#hunt-guide kbd').textContent=keyHint('map');
@@ -1363,7 +1396,7 @@ bindVillageKeys({
   get audioWorld(){return audioWorld}, get battleSkills(){return battleSkills},
   get journeys(){return journeys}, get activities(){return activities},
   get duel(){return duel}, get world(){return world}, get danger(){return danger},
-  get match(){return match}, get mode(){return mode}, get picker(){return picker},
+  get gallery(){return gallery},get avatar(){return walker?.avatar}, get match(){return match}, get mode(){return mode}, get picker(){return picker},
   get flight(){return flight}, get equipment(){return equipment},
   get loot(){return loot}, get auto(){return auto},
 },{$,dialog,keys,run,reset,flightToggle,toggleLock,openMap,terrainTour,hide,fullscreen,setMode,resetInput,shortcuts,sceneMenu});

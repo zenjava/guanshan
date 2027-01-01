@@ -1,4 +1,5 @@
 import {divineWeapons, forms, formById, goldenStaff} from '../../equipment/domain/forms.js';
+import { formKey } from '../../equipment/ui/form-keys.js';
 import { arsenal,gearIcon } from '../../equipment/ui/equipment-hud.js';
 
 const titles=['横斩','七剑','天剑'],letters=['Q','E','X'];
@@ -14,6 +15,7 @@ const style=`
 #cloud-city .saber button[data-dim=true]{color:#dedbd3;background:#0b2633cf}
 #cloud-city .sky-kit .pack{border-color:#fdd67485;min-width:75px}
 #cloud-city .sky-kit .pack span{font-weight:550}
+#cloud-city .sky-kit .basic{background:#143d36ef;color:#ccf2de;border-color:#9cd3bcaa}
 #cloud-city .sky-kit .shot{background:#ffe8b4;color:#412b19;border-color:#fff0ca}
 #cloud-city .sky-kit .shot small{color:#4b331f}
 #cloud-city .sky-kit .shot.held{background:#ffce74}
@@ -71,13 +73,14 @@ export function createSkyArmory(el,press){
   <div class="saber">${titles.map((label,i)=>`<button type="button" data-act="art-${i+1}" aria-keyshortcuts="${letters[i]}"><span>${label}</span><small>${letters[i]}</small></button>`).join('')}</div>
   <button type="button" class="pack" data-act="gear" aria-keyshortcuts="G" title="打开装备栏（G）"><span>装备</span><small>G</small></button>
   <button type="button" class="sight" data-act="aim" aria-keyshortcuts="F"><span>瞄准</span><small>F</small></button>
+  <button type="button" class="basic" data-act="basic" hidden><span></span><small></small></button>
   <button type="button" class="shot"><span>开火</span><small>按住</small></button>
   <output class="kit-message" hidden></output>`;
   const cross=document.createElement('div');
   cross.className='sky-cross';cross.hidden=true;
   el.append(kit,cross);
   const q=s=>kit.querySelector(s),pack=q('.pack'),shot=q('.shot'),sight=q('.sight');
-  const saber=q('.saber'),message=q('.kit-message');
+  const saber=q('.saber'),message=q('.kit-message'),basic=q('.basic');
   let trigger=null;
   function release(cancelled=true){
     if(trigger===null)return;
@@ -99,11 +102,18 @@ export function createSkyArmory(el,press){
     set(pack.firstElementChild,spec?spec.name:'装备');
     set(pack.lastElementChild,ranged?'G · '+s.ammo[s.kind]+'/'+spec.capacity:'G · 换装');
     hideIf(sight,!ranged);hideIf(shot,fight||!spec);
+    hideIf(basic,!spec?.basic);
+    if(spec?.basic){
+      set(basic.firstElementChild,spec.basic.action);
+      set(basic.lastElementChild,s.cooldown>0?s.cooldown.toFixed(1)+'s':'普攻 '+formKey('basic'));
+      const label='普攻 · '+spec.basic.action;
+      if(basic.title!==label)basic.title=label;
+    }
     set(sight.firstElementChild,s.aiming?'收镜':s.kind==='sniper'?'开镜':'瞄准');
     if(sight.getAttribute('aria-pressed')!==String(s.aiming))sight.setAttribute('aria-pressed',String(s.aiming));
     const staff=spec===goldenStaff,charging=staff&&s.staffCharge>0;
     if(spec)set(shot.firstElementChild,charging?'蓄力':staff?'普攻':spec.action);
-    set(shot.lastElementChild,charging?Math.floor(s.staffCharge*100)+'%':s.cooldown>0?s.cooldown.toFixed(1)+'s':staff?'长按蓄力':s.form?'点击':'按住');
+    set(shot.lastElementChild,charging?Math.floor(s.staffCharge*100)+'%':s.cooldown>0?s.cooldown.toFixed(1)+'s':staff?'长按蓄力':spec?.basic?'技能 '+formKey('weapon'):s.form?'点击':'按住');
     for(let i=0;i<3;i++){
       const b=saber.children[i],d=s.skills[i];
       set(b.lastElementChild,d>.001?d.toFixed(1)+'s':letters[i]);
@@ -123,8 +133,8 @@ export function createSkyArmory(el,press){
 
 export function armoryList(state){
   const options=Object.entries(arsenal).map(([id,s])=>`<button class="arm-option" type="button" data-act="slot-${s.slot}" aria-pressed="${id===state.kind&&!state.form}"><kbd>${s.slot}</kbd>${gearIcon(id)}<span>${s.name}</span><small>${s.capacity?state.ammo[id]+' / '+s.capacity:id==='sword'?'剑法三式':'近身'}</small></button>`).join('');
-  const card = f => '<button type="button" data-act="form-'+f.id+'" title="'+f.skill.description+'" aria-pressed="'+(state.form===f.id)+'">'+f.name+'<small>'+(f===goldenStaff?'五段普攻 · 蓄力':f.action)+'</small></button>';
+  const card = f => '<button type="button" data-act="form-'+f.id+'" title="'+f.skill.description+'" aria-pressed="'+(state.form===f.id)+'">'+f.name+'<small>'+(f===goldenStaff?'五段普攻 · 蓄力':f.basic?f.basic.action+' · '+f.action:f.action)+'</small></button>';
   const catalogue = '<details class="sky-forms"><summary>十八般兵器</summary><div>'+forms.map(card).join('')+'</div></details>';
   const relic = '<details class="sky-forms"><summary>神兵</summary><div>'+divineWeapons.map(card).join('')+'</div></details>';
-  return options+catalogue+relic+'<p class="kit-help">数字 1–5 切换装备，T 补给。Q 横斩，E 七剑，X 天剑。擂台上按 J 攻击，K 闪避，L 施法。</p>';
+  return options+catalogue+relic+'<p class="kit-help">数字 1–5 切换装备，T 补给。Q 横斩，E 七剑，X 天剑。十八般兵器用 '+formKey('basic')+' 普攻、'+formKey('weapon')+' 施展技能，擂台上空格闪避，L 施法。</p>';
 }

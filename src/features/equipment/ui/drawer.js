@@ -1,4 +1,5 @@
 import { divineWeapons, forms, goldenStaff } from '../domain/forms.js';
+import { formKey } from './form-keys.js';
 import { inspectionStand } from '../rendering/armoury/stand.js';
 
 const css = `
@@ -30,6 +31,10 @@ const css = `
 #arsenal-optics button:last-child{padding:0 11px;font-size:12px}
 #arsenal-equip{gap:10px;display:flex;align-items:center;justify-content:space-between}
 #arsenal-info{display:grid;gap:5px}
+#arsenal-info .arsenal-pair{display:flex;gap:4px 13px;flex-wrap:wrap;font-size:13px;letter-spacing:0}
+#arsenal-info .arsenal-pair span{white-space:nowrap}
+#arsenal-info .arsenal-pair span:first-child{color:#c7ebd8}
+#arsenal-use{flex-shrink:0}
 #arsenal-info strong{font-weight:500;font-size:18px;letter-spacing:.09em;color:#f6d69e}
 #arsenal-info small{font-size:12px;color:#d3dcca}
 #arsenal-use{height:46px;padding:0 23px;gap:10px;background:#ffecc7;border-radius:25px;color:#342811;font-size:16px;font-weight:550}
@@ -129,8 +134,15 @@ export function openCabinet(ui,renderer,modelFor,equip){
     for(const b of list.children)b.setAttribute('aria-pressed',String(b.dataset.form===info.id));
     query('.case-title b').textContent=info.name;
     query('.case-title em').textContent=model.name.split(' · ')[1]||'';
-    query('#arsenal-info strong').textContent=info===goldenStaff?'五段普攻 · 蓄力重击':info.action;
-    query('#arsenal-info small').textContent=info.skill ? info.skill.description + ' 也可按 [ 出招。' :
+    const caption=query('#arsenal-info strong');
+    caption.classList.toggle('arsenal-pair',!!info.basic);
+    if(info.basic){
+      const basic=document.createElement('span'),skill=document.createElement('span');
+      basic.textContent=formKey('basic')+' 普攻 · '+info.basic.action;
+      skill.textContent=formKey('weapon')+' 技能 · '+info.action;
+      caption.replaceChildren(basic,skill);
+    }else caption.textContent=info===goldenStaff?'五段普攻 · 蓄力重击':info.action;
+    query('#arsenal-info small').textContent=info.skill ? info.skill.description + '。左键或 [ 也可出招。' :
       '随身兵器 · 数字 '+(sidearms.indexOf(info)+1)+' 快捷切换';
     const use=query('#arsenal-use');
     use.firstChild.data=held===info.id?'已装备':'装备';
