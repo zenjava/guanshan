@@ -1,8 +1,8 @@
 import { Texture, SRGBColorSpace, RepeatWrapping } from 'three';
 import { readPack, decodeImage, inflate } from '../../../../engine/resources/pack-reader.js';
 
-// A single immutable set per document. The world can render its lightweight
-// character during download. Never swap a half-decoded head into a running pose.
+// Shared by the village and the studio. Publish only a complete set.
+// The village awaits this same promise before constructing detailed actors.
 export const humanAssets = { ready: false, face: null, hand: null, palm: null };
 let pending;
 export function mapFromPixels(pixels, color = true, repeat = 1) {

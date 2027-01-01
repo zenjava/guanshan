@@ -58,6 +58,32 @@
       }, 90);
     });
   };
+  // An appearance failure should not discard the already built landscape.
+  screen.retryAppearance = () => new Promise((resolve, reject) => {
+    clearTimeout(timer);
+    const original = retry.onclick, label = retry.textContent;
+    function leave() {
+      window.removeEventListener('guanshan:failed', interrupt);
+      retry.onclick = original;
+      retry.textContent = label;
+      delete screen.dataset.awaiting;
+    }
+    function interrupt() {
+      leave();
+      reject(new Error('角色准备已中断'));
+    }
+    if (completed) return interrupt();
+    window.addEventListener('guanshan:failed', interrupt, { once: true });
+    screen.dataset.awaiting = 'retry';
+    message.textContent = '人物外观加载失败，场景已保留';
+    retry.hidden = false;
+    retry.textContent = '重试加载';
+    retry.onclick = () => {
+      leave();
+      retry.hidden = true;
+      resolve();
+    };
+  });
   screen.finish = () => {
     if (completed) return;
     screen.stage(1);
