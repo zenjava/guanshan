@@ -5,7 +5,7 @@ const read = name => readFileSync('assets/human/' + name);
 module.exports = (
   asset = (type, bytes) => (type === 'jpg' ? 'data:image/jpeg;base64,' : '') + bytes.toString('base64')
 ) => {
-  const parts = ['face.webp', 'hand.webp', 'palm.gz'].map(name => [name, read(name)]);
+  const parts = ['face.webp', 'hand.webp', 'palm.gz', 'ear.gz'].map(name => [name, read(name)]);
   const layout = parts.map(([name, bytes]) => [name, bytes.length]);
   const body = [asset('bin', Buffer.concat(parts.map(([, bytes]) => bytes))), layout];
   const portraits = Object.fromEntries(
