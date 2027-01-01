@@ -19,6 +19,7 @@ import {createActivities} from './app/routing/activities.js';
 import {buildLandscape} from './app/startup/build-landscape.js';
 import {createGallery} from './features/gallery/application/gallery.js';
 import {startup} from './app/startup/startup.js';
+import {prepareCharacters,primeVisitor} from './app/startup/character-entry.js';
 import * as T from 'three';
 import { air,climate } from './world/weather/application/weather.js';
 import {createRigidWorld} from './features/player/application/rigid.js';
@@ -954,6 +955,7 @@ async function start() {
 async function startVillage(loading,boot,jobs){
   const {step}=boot;
   await step('boot',.61,'正在准备三维场景');
+  const beforeActors=prepareCharacters();
   // Fallback fonts already fit the UI. A failed or slow optional typeface
   // must not prevent geometry or the first interaction from becoming ready.
   document.fonts?.load('40px brush', '观山村番仔楼').catch(()=>{});
@@ -995,6 +997,7 @@ async function startVillage(loading,boot,jobs){
   drawArena=()=>ridge(camera,drawField);
   const marineGeo=geography(terrain);
   mooring(terrain);
+  await beforeActors(loading,renderer,boot.guard);
   walker=createWalker({scene,camera,canvas,ground:terrain.ground,roofAt:terrain.roofAt,isBlocked:terrain.isBlocked,stairPoint,walkLane,walkingPose,stages,walkKey});
   ocean=createOcean({geo:marineGeo,scene,terrain,camera,walker,air,climate,enterWalk,notice,openMap:()=>journeys.open(),unlockAudio:()=>audioWorld.unlock()});
   await step('walker',.928);
@@ -1259,6 +1262,8 @@ async function startVillage(loading,boot,jobs){
   route(location.hash.slice(1));
   window.addEventListener('hashchange',event=>route(location.hash.slice(1),event.oldURL));
   performance.mark('guanshan:route');
+  await primeVisitor(renderer,walker.skillModel,camera,scene);
+  boot.guard();
   loop.start();
   boot.guard();
   $('main').hidden = false;
