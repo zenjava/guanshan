@@ -45,7 +45,7 @@ for (let f = 0; f <= 144; f += .5) {
   if (old) assert(old.distanceTo(tip) < .16, 'tip discontinuity at ' + f);
   old = tip;
   for (const s of [-1,1]) {
-    const hand = bone('Wrist ' + s).localToWorld(new Vector3(-s*.027,-.085,.006));
+    const hand = bone('Wrist ' + s).localToWorld(new Vector3(-s*.038,-.066,0));
     const contact = socket.localToWorld(new Vector3(0,0,s*track[19]*.5));
     close(hand.distanceTo(contact), 0, 'grip at ' + f);
     const foot = at('Boot ' + s), i = s > 0 ? 4 : 7, lift = track[i+1];

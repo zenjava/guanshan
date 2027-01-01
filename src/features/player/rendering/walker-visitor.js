@@ -955,7 +955,9 @@ export function createVisitor(world, weaponSocket = new T.Group(), detailed = tr
     const strikePhase = form ? pose.phase ?? -1 : -1;
     const drive = strikePhase < 0 ? 0 : sin(PI*strikePhase);
     if (form && form !== erlangSpear) sampleForm(form, strikePhase, formFrame);
-    for (const { s, fingers, tips } of limbs) {
+    for (const limb of limbs) {
+      const { s, fingers, tips } = limb;
+      limb.staffCenter = null;
       const flex = gun || bow || (knife && (s < 0 || form?.grip)) ? (bow && s < 0 ? 0.78 : 1) : 0;
       fingers.rotation.z = -0.93 * s * flex;
       tips.rotation.z = -0.98 * s * flex;

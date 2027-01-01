@@ -9,8 +9,8 @@ const vec = () => new Vector3(), quat = () => new Quaternion();
 const up = new Vector3(0, 1, 0), forward = new Vector3(0, 0, 1);
 const shaftTilt = quat().setFromAxisAngle(new Vector3(1, 0, 0), -15 * rad);
 
-// The hand mesh keeps the original visitor contact point. Roll both wrists
-// around the moving shaft without changing the rest axes or the finger rig.
+// Both palms close over a 48 mm shaft. The contact is 38 mm in front of
+// the palm, 66 mm below the wrist, tilted 15 degrees to clear the thumb.
 export function erlangStance(rig, socket, group, world) {
   const { hips, torso, chest, neck, head, limbs } = rig;
   const row = new Float64Array(22), rotation = new Euler(0, 0, 0, 'YXZ');
@@ -113,7 +113,8 @@ export function erlangStance(rig, socket, group, world) {
       x.crossVectors(y, axis);
       a.palm.setFromRotationMatrix(basis.makeBasis(x,y,axis)).multiply(shaftTilt);
       a.elbowGuide.copy(up).applyQuaternion(a.palm);
-      a.offset.set(a.limb.s*.027,.085,-.006).applyQuaternion(a.palm).addScaledVector(axis, a.limb.s*row[19]*.5);
+      a.limb.staffCenter = a.limb.s * row[19] * .5;
+      a.offset.set(a.limb.s*.038,.066,0).applyQuaternion(a.palm).addScaledVector(axis, a.limb.staffCenter);
     }
 
     // Project the single rigid shaft, never the wrists independently. A

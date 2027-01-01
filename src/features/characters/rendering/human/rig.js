@@ -311,7 +311,9 @@ export function* assembleActor(key, field = false) {
       const wq = n.clone().invert().multiply(h);
       twist.quaternion.identity();
       wrist.quaternion.copy(wq);
-      l.curl(settings.curl ?? (target ? 0.98 : p.curl), !!target);
+      const staff = target && (weap.type === 'pole' || weap.type === 'one');
+      l.rodCenter = staff && weap.type === 'pole' && !rank && id === 0 && s === -1 ? -weap.span * 0.5 : 0;
+      l.curl(settings.curl ?? (target ? 0.98 : p.curl), staff ? 'staff' : !!target);
       if (target) {
         error = max(error, handPos.distanceTo(grip));
         if (target.correction)

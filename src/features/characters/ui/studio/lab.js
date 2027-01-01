@@ -5,11 +5,12 @@ import { stage } from './stage.js';
 import { V, D, cos, sin, smooth, max, clamp } from '../../rendering/human/sculpt.js';
 import { makeActor, xray } from '../../rendering/human/rig.js';
 import { macro } from './macro.js';
+import { palmStudy } from './palm.js';
 import { strands } from '../../rendering/human/hair.js';
 import { controls, $, cams, btn, pad } from './controls.js';
 import { precipitation } from './rain.js';
 import { panels, cast, slug, updateStat } from './panels.js';
-import { views, expression, posture, skinCurve, activeClip, camera } from './play.js';
+import { views, expression, posture, activeClip, camera } from './play.js';
 Object.assign(cams, {
   面部: [-13, 4],
   侧面: [-86, 5],
@@ -25,11 +26,6 @@ Object.assign(cams, {
   发梢: [-15, 11],
   俯视: [0, 74],
   后脑: [166, 8],
-  手背: [-6, 7],
-  掌心: [178, 5],
-  虎口: [-91, 6],
-  指节: [-16, 27],
-  指腹: [172, 7],
   手腕: [-72, 13],
   眼球分层: [-59, 10],
 });
@@ -68,6 +64,7 @@ const s = {
   guard: 11,
   eye: 3,
   features: null,
+  palm: null,
   gaze: gazeTracker(),
 };
 let actor,
@@ -94,11 +91,12 @@ S.speed = 0.75;
 ctl.transport();
 function use(id) {
   if (actor) {
+    actor.release?.();
     features.release(actor);
     actor.root.visible = false;
   }
   if (!collection.has(id)) {
-    let r = id === -1 ? macro(app.scene) : makeActor(id);
+    let r = id === -1 ? macro(app) : makeActor(id);
     if (id !== -1) app.scene.add(r.root);
     collection.set(id, r);
   }
@@ -144,6 +142,7 @@ function menu() {
   $('side').scrollTop = top;
 }
 function viewChanged(label) {
+  if (s.palm) s.palm.view(label);
   if (s.features) {
     s.view = label;
     features.stop();
@@ -197,6 +196,7 @@ function page(i, target, detail = false) {
   s.features = i === 2 && detail ? features : null;
   if (s.features) features.reset();
   s.tab = i;
+  s.palm = i === 4 ? palmStudy(ctl, s, clip, menu) : null;
   s.wire = false;
   s.manual = false;
   s.curl = null;
@@ -208,7 +208,7 @@ function page(i, target, detail = false) {
   if (i === 2) s.eye = id;
   use(id);
   choiceViews(i === 2 && location.hash === '#gaze' ? '面部' : undefined);
-  S.speed = s.features || i === 5 ? 0.5 : i === 4 ? 0.75 : 1;
+  S.speed = s.features || i === 5 ? 0.5 : i === 4 ? 0.25 : 1;
   ctl.transport();
   clip();
   menu();
@@ -237,6 +237,7 @@ function userEye() {
 }
 function onPlay() {
   s.features?.play();
+  s.palm?.resume();
   if (s.tab === 2 && s.manual) {
     s.manual = false;
     s.closed = 0;
@@ -252,6 +253,10 @@ function onPlay() {
 function click(k, v) {
   let n = Number(v),
     refresh = true;
+  if (s.palm?.click(k, v)) {
+    menu();
+    return;
+  }
   if (k === 'eyeMode') {
     s.manual = false;
     cancelBlink();
@@ -397,6 +402,7 @@ function input(k, n) {
     activate('reflections', true);
   } else if (/^d[0-4]$/.test(k)) {
     ctl.play(false);
+    s.palm.adjust();
     if (!s.curl) s.curl = s.touch.slice();
     s.curl[Number(k[1])] = n * 0.01;
     s.preset = -1;
@@ -426,6 +432,10 @@ function key(e) {
     viewChanged(S.view);
     return true;
   }
+  if (e.code === 'KeyB' && s.palm) {
+    ctl.go('wire');
+    return true;
+  }
   if (e.code === 'KeyB' && s.tab === 2 && !s.features) {
     ctl.go('blink');
     return true;
@@ -451,11 +461,12 @@ function info(f) {
     : s.tab < 2
       ? cast[s.id]
       : ['', '', '眼神与眨眼', '斜刘海', '手部肌理', '奔跑摆臂'][s.tab];
-  $('title').textContent = name;
+  $('title').textContent = s.palm?.title ?? name;
   $('above').textContent = s.features
     ? '03　/　五官试演'
     : pad(s.tab + 1) + '　/　' + ['角色近看', '南天门', '眼部近看', '风雨试演', '屈伸试演', '步态拆解'][s.tab];
   let act = beats[idx][1];
+  if (s.palm?.section) act = '弧边厚度　' + actor.web.thickness.toFixed(1) + ' mm';
   if (s.tab === 4 && s.curl) act = ['展开', '松握', '握拳'][s.preset] || '单指调节';
   if (s.tab === 2 && s.gaze.mode === 'target') act = '指定目标';
   if (s.tab === 2 && s.manual) act = blink ? '眨眼' : '手动控制';
@@ -489,10 +500,7 @@ function draw(dt, staticPose) {
   hair.object.visible = false;
   let wind = V();
   if (hand) {
-    s.touch = s.curl || skinCurve(f);
-    actor.l.relief = s.relief;
-    actor.curl(s.touch);
-    actor.root.updateMatrixWorld(true);
+    s.palm.sample(actor, f);
     s.touch.forEach((w, i) => setMeter('d' + i, Math.round(w * 100)));
   } else {
     const p = posture(s, f);
@@ -547,7 +555,7 @@ function draw(dt, staticPose) {
       });
     }
   }
-  if (!s.features) camera(ctl, s, actor);
+  if (!s.features && !hand) camera(ctl, s, actor);
   examine(actor, eye && S.view === '眼球分层', s.separation, ctl);
   const full =
     ['全身', '侧面', '正面', '背面', '斜侧'].includes(S.view) &&
@@ -557,12 +565,15 @@ function draw(dt, staticPose) {
   app.camera.getWorldDirection(center);
   center.multiplyScalar((app.size * 0.5) / Math.tan(15 * D)).add(app.camera.position);
   app.key.target.position.copy(center);
-  app.key.position.copy(center).add(light);
-  let d = max(0.227, app.size * 0.81);
-  Object.assign(app.key.shadow.camera, { left: -d, right: d, top: d, bottom: -d, near: 2, far: 12 });
-  app.key.shadow.camera.updateProjectionMatrix();
-  app.key.shadow.normalBias = clamp(d * 0.0025, 0.00037, 0.004);
-  app.key.shadow.bias = -0.000049;
+  if (hand) s.palm.light(app, center);
+  else {
+    app.key.position.copy(center).add(light);
+    let d = max(0.227, app.size * 0.81);
+    Object.assign(app.key.shadow.camera, { left: -d, right: d, top: d, bottom: -d, near: 2, far: 12 });
+    app.key.shadow.camera.updateProjectionMatrix();
+    app.key.shadow.normalBias = clamp(d * 0.0025, 0.00037, 0.004);
+    app.key.shadow.bias = -0.000049;
+  }
   rain(t, center, wind, hairMode ? s.rain / 100 : 0);
   bones(actor, s.wire && (hand || s.tab === 5), hand ? 'hand' : 'body');
   info(f);
@@ -593,7 +604,25 @@ if (inspectMode)
     },
   };
 function route() {
-  if (location.hash === '#features') page(2, s.eye, true);
+  if (/^#hands?(?:\?|$)/.test(location.hash)) {
+    page(4);
+    const [name, args] = location.hash.slice(1).split('?');
+    const params = new URLSearchParams(args);
+    if (name === 'hands') {
+      ctl.go('auto');
+      ctl.go('speed:0.75');
+      ctl.go('view:手背');
+    }
+    if (params.has('detail')) ctl.go('detail:' + clamp(+params.get('detail') | 0, 0, 3));
+    if (params.get('clip') === 'rod') ctl.go('palm:rod');
+    if (params.has('plain')) ctl.go('plain:1');
+    if (params.has('shaft')) ctl.go('shaft:' + clamp(+params.get('shaft') | 0, 0, 2));
+    const view = params.get('view');
+    if (views[4].includes(view)) ctl.go('view:' + view);
+    else if (view === '侧面') ctl.go('view:掌侧');
+    if (params.has('section')) ctl.go('section');
+    else if (params.has('f')) ctl.seek(+params.get('f') || 0);
+  } else if (location.hash === '#features') page(2, s.eye, true);
   else if (location.hash === '#gaze') page(2, s.eye);
   else page(max(0, slug.indexOf(location.hash.slice(1) || 'eyes')));
 }
