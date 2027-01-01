@@ -84,12 +84,12 @@ module.exports=function publish({config,font,template,notices,noPhotos}){
   }
   const art=[artPack(false),artPack(true)];
   const moon=add('jpg',read('assets/lroc_color_2k.jpg'));
-  function script(studio){
-    const bundle=buildChecked(esbuild,{...config,define:{STUDIO_ONLY:String(studio),SPLIT_ART:String(!studio)}}).text;
+  function script(studio,human=false){
+    const bundle=buildChecked(esbuild,{...config,define:{HUMAN_ONLY:String(human),STUDIO_ONLY:String(studio),SPLIT_ART:String(!studio)}}).text;
     const data=Buffer.from(bundle.replace('data:image/jpeg;base64,__LUNAR_MAP__',moon));
     return [add('js',data),'sha256-'+Buffer.from(hash(data),'hex').toString('base64')];
   }
-  const targets=[script(false),script(true)];
+  const targets=[script(false),script(true),script(false,true)];
   const worker=add('js',buildChecked(esbuild,{
     stdin:{contents:"import './src/app/startup/geometry-sky.js';import './src/app/startup/geometry-worker.js';",resolveDir:process.cwd()},
     minify:true,bundle:true,write:false,target:'es2020'
@@ -99,7 +99,8 @@ module.exports=function publish({config,font,template,notices,noPhotos}){
   // Start the integrity-checked entry while the rest of the HTML streams.
   // Portrait URLs request their own bundle and never download the village.
   function preload(targets,initial){
-    const studio=new URLSearchParams(location.search).get('portraits')==='1';
+    const query=new URLSearchParams(location.search);
+    const studio=query.get('human')==='1'?2:Number(query.get('portraits')==='1');
     const [href,integrity]=targets[+studio];
     const link=attrs=>document.head.append(Object.assign(document.createElement('link'),{rel:'preload'},attrs));
     link({href,integrity,as:'script',fetchPriority:'high'});
@@ -111,6 +112,7 @@ module.exports=function publish({config,font,template,notices,noPhotos}){
     .replace('</title>',()=>'</title>'+early)
     .replace(/<style id="village-brush">[^]*?<\/style>/,()=>'<style id="village-brush">'+css+'</style>')
     .replace(/<script>document.getElementById\('loading'\)\.stage\([^)]+\)<\/script>/g,'')
+    .replace('__HUMANS__',()=>JSON.stringify(require('./human-pack.cjs')(add)))
     .replace('__MATERIALS__',()=>JSON.stringify({terrain,snow,art}))
     .replace('__AUDIO__',()=>directory('assets/sound','mp3'))
     .replace('__REFS__',()=>directory('photos','jpg'))

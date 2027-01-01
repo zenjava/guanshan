@@ -1,7 +1,7 @@
 import { heroFace } from './hero-face.js';
 import { limbs, sides } from './character-sculpt.js';
 
-const skin=0xc99371, hair=0x997341, flax=0xc5a26a;
+const skin=0xc99371, hair=0x813e26, flax=0xbd6b41;
 const leather=0x302e31, gunmetal=0x49515a, silver=0xaeb9c1, rim=0xd2d8d6, red=0xa03036;
 
 function head(kit) {
@@ -27,7 +27,7 @@ function head(kit) {
       [x*.102,.152,z*.094-.009,.030,.033],
       [x*.078,.195,z*.078-.003,.033,.030],
       [s*(.004+i*.002),.220,z*.086-.012,.015,.017]];
-    shell('head',i%3===0?flax:i%3===1?0xb18a53:hair,lock,{count:8});
+    shell('head',i%3===0?flax:i%3===1?0x994724:hair,lock,{count:8});
     if(i%2===0)tube('head',0xd1b27a,lock.slice(1,-1).map(([lx,y,lz])=>[lx+x*.017,y,lz+z*.021]),.0028,12);
   }
 }

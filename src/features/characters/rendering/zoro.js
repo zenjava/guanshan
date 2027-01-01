@@ -1,35 +1,24 @@
 import { heroFace } from './hero-face.js';
 import { limbs, sides } from './character-sculpt.js';
 
-const skin=0xd7a47c, shade=0xae7858, robe=0x2f574c, lapel=0x41675b, seam=0x537565;
-const hair=0x4e885f, tips=0x75a878, sash=0x853744, gold=0xcdab6c;
+const skin=0xd7a47c, shade=0xae7858, robe=0x185738, lapel=0x122c22, seam=0x397950;
+const hair=0x211d1b, tips=0x3c3431, sash=0x8c2025, gold=0xcdab6c;
 
 function portrait(kit) {
   const {shell,egg,tube}=kit;
   heroFace(kit,'zoro');
 
-  // Short swept locks, graded from the hairline to the crown. The points lean
-  // rearward together and keep the squared-off temples visible.
-  for(let ring=0;ring<3;ring++){
-    const n=[24,20,12][ring],radius=[.098,.077,.048][ring];
-    for(let i=0;i<n;i++){
-      const a=Math.PI*2*(i+.37*ring)/n, x=Math.sin(a), z=Math.cos(a);
-      const y=.116+.025*ring+.032*z+.007*Math.sin(5*a), r=.021-.002*ring;
-      shell('head',(i+ring)%4===0?tips:(i%2===0?0x60996d:hair),
-        [[x*radius,y,z*radius-.012,.013,.017],[x*(radius+.004),y+.026,z*radius-.013,r*.97,r*.9],
-          [x*(radius+.010),y+.045,z*radius-.023,r*.61,r*.55],
-          [x*(radius+.008)+.006*Math.sin(a*3),y+.047+.011*ring,z*radius-.054,.0015,.002]],{count:6});
-    }
-  }
-  for(let j=0;j<3;j++){
-    const x=.109+.003*j,z=.013-j*.015,y=.058-j*.004;
-    tube('head',gold,[[x,y,z],[x+.008,y-.009,z],[x+.009,y-.030,z+.001],
-      [x+.003,y-.034,z+.001],[x-.002,y-.025,z],[x,y,z]],.0038,11);
-    egg('head',gold,[x,y,z],[.005,.005,.005]);
+  // Keep the high knot and bound hairline legible on the lightweight double.
+  shell('head',hair,[[0,.135,-.018,.101,.101],[0,.181,-.017,.098,.095],
+    [0,.207,-.032,.076,.066],[0,.218,-.041,.044,.036]],{count:17});
+  egg('head',hair,[0,.244,-.043],[.052,.055,.055]);
+  for(const s of sides){
+    tube('head',tips,[[s*.091,.113,.006],[s*.097,.154,-.022],
+      [s*.056,.198,-.029],[s*.014,.223,-.042]],.006,8);
   }
 }
 
-const sayaColors=[0xe8d9b8,0x613c49,0x31353c], cords=[0xe6dbbd,0x8a4546,0x45404c];
+const sayaColors=[0xe8d9b6,0x131620,0x50203a], cords=[0xffefce,0x383a3b,0x752d49];
 function swords({shell,tube,rod,ribbon}) {
   for(let i=0;i<3;i++){
     const start=[-.173-i*.022,.065-i*.035,.070-i*.033];

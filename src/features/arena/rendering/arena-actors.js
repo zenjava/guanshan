@@ -219,7 +219,8 @@ function tailor(mesh, far = false) {
 
 function resources() {
   const grip = new T.Group();
-  const sampler = createVisitor(floor, grip);
+  // This hidden pose source is copied into the squad meshes. Keep it geometry-only.
+  const sampler = createVisitor(floor, grip, false);
   const { mesh } = sampler;
   const rifle = crowdRifle();
   const gun = mergeGeometries(

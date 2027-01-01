@@ -278,6 +278,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
   function togglePortrait(next = !portrait) {
     if (next === portrait || (next && (combat || !active || flying || airborne))) return;
     portrait = next;
+    visitor?.appearance.inspect(next);
     ui.showPortrait(next);
     if (!next) return;
     ui.clear();
@@ -812,14 +813,14 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
   }
   function fitPortraitRange() {
     const frame = visitor.appearance.portrait;
-    if (!frame) return .9;
+    if (!frame) return camera.aspect<.72?clamp(.54/camera.aspect,1.13,1.24):.9;
     const slope = Math.tan(20 * PI / 180);
     return 1.10 * Math.max(frame.halfHeight / slope + frame.radius,
       frame.radius / Math.sin(Math.atan(slope * camera.aspect)));
   }
   function portraitDistance() {
     const frame = visitor.appearance.portrait;
-    const height = frame?.height ?? 1.55 - Math.max(0, portraitRange - 1) * .24;
+    const height = frame?.height ?? (camera.aspect < .72 ? 1.59 : 1.55) - Math.max(0, portraitRange - 1) * .24;
     const center = frame?.center ?? 0;
     pivot.set(visual.x + center*sin(heading), visual.y + height, visual.z + center*cos(heading));
     const h = cos(portraitPitch);
@@ -1064,6 +1065,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     get portrait() {
       return portrait;
     },
+    get humanStatus() { return visitor?.appearance.humanStatus; },
     get running() {
       return running;
     },

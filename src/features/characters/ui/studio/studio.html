@@ -1,0 +1,25 @@
+<header><div class="brand"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.35"><circle cx="24" cy="24" r="21"/><path d="M4 29 16 13l7 9 5-6 15 15M8 34l15-12 5 9 5-4 7 8M12 36h24M18 40h12"/><circle fill="currentColor" cx="30" cy="10" r="1.8"/></svg>观山村<span>人物试演</span></div><nav id="nav"></nav><div class="flag">三维动作</div></header>
+<main>
+<section id="work">
+<div id="stage">
+<canvas id="gl" aria-label="可旋转缩放的三维人物预览"></canvas>
+<div id="shade"></div><div class="heading"><div id="above"></div><h1 id="title"></h1><div id="phase"></div></div>
+<div id="tools"></div><div id="tags"></div>
+<div id="views"></div><div id="extra"></div><div id="msg" role="status"></div>
+</div>
+<div id="player">
+ <div id="beats"></div>
+ <div id="track"><div id="marks"></div><input type="range" id="scrub" aria-label="逐帧查看" min="0" max="144" value="0" step="1"></div>
+ <div id="controls">
+ <button id="reset" title="回到起点" aria-label="回到起点"><svg viewBox="0 0 24 24"><path d="M5 9a8 8 0 1 1 0 7M5 3v6h6"/></svg></button>
+ <button id="prev" title="上一帧 ←" aria-label="上一帧"><svg viewBox="0 0 24 24"><path d="M5 4v16m14-15-11 7 11 7z"/></svg></button>
+ <button id="play" aria-label="播放" title="播放或暂停 空格"></button>
+ <button id="next" title="下一帧 →" aria-label="下一帧"><svg viewBox="0 0 24 24"><path d="M19 4v16M5 5l11 7-11 7z"/></svg></button>
+ <span id="clock"></span><div class="gap"></div><div id="speeds"></div>
+ <button id="loop" title="循环或单次播放"></button>
+ </div>
+</div>
+</section>
+<aside id="side"></aside>
+</main>
+<div id="loading"><div>观山村<small>正在装配三维场景…</small></div></div>

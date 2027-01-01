@@ -1,6 +1,7 @@
 // Keep information near the edge of the view. Only project labels for
 // opponents visible above cover, and sort by range before resolving overlaps.
 import {Vector3} from 'three';
+import { GENERAL } from '../domain/heaven-guards.js';
 
 export function createArenaMarkers(camera, pins) {
   const markers = [], empty = [];
@@ -30,7 +31,7 @@ export function createArenaMarkers(camera, pins) {
     for (const a of list) {
       if (!a.hp || !a.showLabel) continue;
       pt.copy(a.p);
-      pt.y += 1.99 - 0.45 * a.low;
+      pt.y += a.rank ? (a.rank===GENERAL?2.34:2.11) - .23*a.low : 1.99 - .45*a.low;
       const d = pt.distanceToSquared(camera.position);
       pt.project(camera);
       if (pt.z < 0 || pt.z > 1 || Math.abs(pt.x) > 0.96 || Math.abs(pt.y) > 0.93) continue;

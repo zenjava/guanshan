@@ -50,9 +50,9 @@ export function attachCharacter(id, rig) {
     }
     return { part, mesh, arm: armPart.test(part) || part === 'offBlade', accessory, blade };
   });
-  function setVisible(show, first, unarmed, casting, swordDrawn) {
+  function setVisible(show, first, unarmed, casting, swordDrawn, dressed = false) {
     for (const { part, mesh, arm, accessory, blade } of meshes) {
-      mesh.visible = show && (!first || arm) && (!accessory || unarmed) && (!blade || casting) &&
+      mesh.visible = show && (!dressed || accessory || blade) && (!first || arm) && (!accessory || unarmed) && (!blade || casting) &&
         (part !== 'mainHilt' || (!casting && !swordDrawn)) && (part !== 'spareHilts' || !casting);
     }
   }

@@ -786,9 +786,9 @@ export function contactMap() {
   return tex;
 }
 
-export function createVisitor(world, weaponSocket = new T.Group()) {
+export function createVisitor(world, weaponSocket = new T.Group(), detailed = true) {
   const rig = buildVisitor();
-  const appearance = characterAppearance(rig);
+  const appearance = characterAppearance(rig, detailed);
   const { mesh, hips, torso, chest, bag, neck, head, limbs, tails, hemFront } = rig;
   let palmAge=-1,dragonHands=false;
   function castPalm(id){
@@ -1400,6 +1400,7 @@ export function createVisitor(world, weaponSocket = new T.Group()) {
     upperBody(pose, phase, weight, tilt);
     palmPose(dt,pose);
     appearance.pose(dt, speed, pose.kind, pose.form?.id);
+    appearance.sync(dt, wind, speed, palmAge < 0 ? run * weight * (1 - prone) : 0, phase, pose);
   }
   function leap(dt, p, heading, vy, speed, time, pose = {}) {
     clock += dt;
@@ -1442,6 +1443,7 @@ export function createVisitor(world, weaponSocket = new T.Group()) {
     fitShirt();
     upperBody(pose, 0, 0, 0, true);
     palmPose(dt,pose);
+    appearance.sync(dt, null, speed, 0, phase, pose);
   }
   const balance = swordRider(rig, ankleY);
   function fly(dt, position, yaw, bank, pitch, speed, wind, unaided = false) {
@@ -1476,6 +1478,7 @@ export function createVisitor(world, weaponSocket = new T.Group()) {
     }
     fitShirt();
     palmPose(dt);
+    appearance.sync(dt, wind, speed, 0, phase);
   }
   // Rotate the pelvis, not the world origin. The limbs fold independently on
   // impact and the pack supports the shoulders once the visitor is supine.
@@ -1515,6 +1518,7 @@ export function createVisitor(world, weaponSocket = new T.Group()) {
       fingers.rotation.z=tips.rotation.z=-.21*s*(1+curl);
     }
     fitShirt();
+    appearance.sync(0, null, 0, 0, phase);
   }
   return {
     group,

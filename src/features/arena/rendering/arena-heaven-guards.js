@@ -2,11 +2,14 @@ import {
   BoxGeometry, Color, CylinderGeometry, DynamicDrawUsage, Group, InstancedMesh,
   MeshStandardMaterial, Object3D, SphereGeometry, Vector3, Float32BufferAttribute,
 } from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { createVisibility } from '../../../engine/rendering/scene-queries.js';
+import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import {createVisibility} from '../../../engine/rendering/scene-queries.js';
+
+import {RIFLEMAN,ARCHER,GENERAL} from '../domain/heaven-guards.js';
+import {guardDetail} from './heaven-guard-detail.js';
 
 const gilt=0xe6b466, trim=0x956531, ivory=0xe6ded0, hide=0x62403b, skin=0xc18d69;
-const {sin,cos,min,max,PI}=Math;
+const {sin,min,max,PI}=Math;
 
 function sculpt() {
   const parts=[];
@@ -31,7 +34,7 @@ function sculpt() {
   };
 }
 
-function torso(cloth) {
+function torso(cloth,rank) {
   const p=sculpt();
   p.tube(0,1.10,0,.238,.149,.46,cloth,0,PI/7);
   p.box(0,1.13,.14,.315,.33,.093,gilt);
@@ -46,8 +49,21 @@ function torso(cloth) {
   p.ball(0,1.515,.005,.122,.139,.116,skin);
   p.ball(0,1.604,-.021,.137,.142,.129,gilt);
   p.box(0,1.592,.079,.244,.058,.087,trim);
+  const general=rank===GENERAL, archer=rank===ARCHER;
   p.box(0,1.69,.014,.054,.162,.147,cloth,-.34);
   p.tube(0,1.755,-.008,.018,.042,.15,gilt,-.27);
+  // The same silhouettes and colours are legible in the instanced ranks.
+  p.box(0,general?.87:1.04,-.2,general?.57:.362,general?1.05:.61,.044,archer?0x267886:0xa52721,.15);
+  if(general){
+    for(const s of [-1,1]){
+      p.tube(s*.062,1.881,-.087,.012,.022,.335,0xa52721,-.52,0,-s*.27);
+      p.tube(s*.13,1.948,-.313,.017,.013,.373,0x8c231f,-1.91,0,-s*.21);
+      p.box(s*.228,1.377,.013,.161,.071,.268,gilt,0,0,-s*.31);
+    }
+  }else if(archer){
+    p.tube(-.14,1.305,-.232,.083,.068,.47,hide,.05,0,.35);
+    for(let j=-1;j<=1;j++)p.tube(j*.03-.235,1.568,-.225,.014,.009,.209,ivory,.05,0,.35);
+  }else p.tube(0,1.807,-.147,.038,.029,.32,0xbf3831,1.22);
   return p.finish();
 }
 
@@ -67,7 +83,11 @@ function weapon(kind,cloth) {
     p.tube(s*.139,-.129,.216,.047,.055,.242,gilt,-1.62,0,-s*.32);
     p.ball(s*.103,-.123,.321,.055,.045,.054,hide);
   }
-  if(kind==='rifle'){
+  if(kind===GENERAL){
+    p.tube(0,-.122,.321,.021,.019,1.82,hide,0,0,-.99);
+    p.tube(.795,.399,.321,.004,.079,.32,gilt,0,0,-.99);
+    p.box(.71,.414,.321,.14,.163,.024,gilt,0,0,-.56);
+  }else if(kind===RIFLEMAN){
     p.box(.005,-.113,.353,.085,.102,.487,hide);
     p.box(.005,-.104,.465,.102,.067,.28,trim);
     p.tube(.005,-.067,.674,.022,.022,.49,0x42454a,PI/2);
@@ -90,8 +110,11 @@ export function createHeavenGuards(scene,capacity) {
   const leg=boot();
   root.name='天庭 · 天兵天将';
   scene.add(root);
-  const batches=Object.fromEntries([['rifle',0xc04537],['bow',0x267886]].map(([kind,cloth])=>{
-    const parts=[torso(cloth),leg,leg,weapon(kind,cloth)].map(g=>{
+  const nearby=guardDetail(root,capacity),visible=[];
+  const ranks=[RIFLEMAN,ARCHER,GENERAL];
+  const batches=ranks.map(rank=>{
+    const cloth=[0,0x892e26,0x206266,0x151d38][rank];
+    function instance(g){
       const mesh=new InstancedMesh(g,material,capacity);
       mesh.instanceMatrix.setUsage(DynamicDrawUsage);
       mesh.frustumCulled=false;
@@ -99,10 +122,13 @@ export function createHeavenGuards(scene,capacity) {
       mesh.count=0;
       root.add(mesh);
       return mesh;
-    });
-    return [kind,{parts,count:0}];
-  }));
-  function stamp(mesh,index,x,y,z,pitch=0,roll=0){
+    }
+    const pieces=[torso(cloth,rank),leg,leg,weapon(rank,cloth)];
+    if(rank===GENERAL)pieces.push(weapon(RIFLEMAN,cloth));
+    return pieces.map(instance);
+  });
+  function stamp(mesh,x,y,z,pitch=0,roll=0){
+    const index=mesh.count++;
     pose.position.set(x,y,z);
     pose.rotation.set(pitch,0,roll);
     pose.updateMatrix();
@@ -113,29 +139,42 @@ export function createHeavenGuards(scene,capacity) {
   function update(people,camera,time) {
     root.visible=true;
     visibility.update(camera);
-    for(const batch of Object.values(batches))batch.count=0;
+    for(const batch of batches)for(const mesh of batch)mesh.count=0;
+    visible.length=0;
+    nearby.begin(time);
     for(const a of people){
       if(a.type==='deity'||(!a.hp&&a.hit>3.2))continue;
       point.copy(a.p).y+=.9;
-      if(point.distanceToSquared(camera.position)>165**2||!visibility.intersects(point,1.25))continue;
-      const batch=batches[a.type], [body,left,right,held]=batch.parts, i=batch.count++;
-      const stride=sin(time*(5.5+a.speed*1.3)+a.index*2.4)*min(.62,a.speed*.21);
+      const d=point.distanceToSquared(camera.position);
+      if(d>165**2||!visibility.intersects(point,1.45))continue;
+      visible.push(a);
+      nearby.consider(a,d);
+    }
+    nearby.commit();
+    for(const a of visible){
+      if(nearby.includes(a))continue;
+      const [body,left,right,held,gun]=batches[a.rank-1];
+      const stride=sin(nearby.phase(a)*2*PI)*min(.62,a.speed*.21);
       const fall=a.down*a.down;
       rootPose.position.copy(a.p);
       rootPose.position.y-=.23*a.low;
       rootPose.position.y+=.22*fall;
       rootPose.rotation.set(.06*a.speed+1.48*fall,a.yaw,0,'YXZ');
       rootPose.updateMatrix();
-      stamp(body,i,0,0,0);
-      stamp(left,i,-.095,.785,0,stride);
-      stamp(right,i,.095,.785,0,-stride);
+      stamp(body,0,0,0);
+      stamp(left,-.095,.785,0,stride);
+      stamp(right,.095,.785,0,-stride);
       const kick=max(0,1-a.fire*7);
-      stamp(held,i,0,1.28,-.073*kick,a.pitch-.12*kick);
+      const ready=a.tracking>0||a.fire<.5;
+      stamp(gun && ready?gun:held,0,1.28,-.073*kick,a.pitch-.12*kick);
     }
-    for(const {parts,count} of Object.values(batches))for(const mesh of parts){
-      mesh.count=count;
-      if(count)mesh.instanceMatrix.needsUpdate=true;
+    for(const batch of batches)for(const mesh of batch){
+      if(mesh.count)mesh.instanceMatrix.needsUpdate=true;
     }
   }
-  return {update,hide:()=>{root.visible=false}};
+  return {
+    update,
+    hide(){root.visible=false;nearby.clear();visible.length=0},
+    get status(){return {detailed:nearby.status,instanced:batches.map(batch=>batch[0].count),visible:visible.length}},
+  };
 }
