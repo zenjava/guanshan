@@ -135,7 +135,7 @@ const key = params.has('inspect') ? base + ':inspect:' + qa : base;
 
 // Keep the game playable on file: URLs or in a private window where writing
 // storage fails. A blocked write must not lose the book on the next read.
-let session = null, equippedSkill;
+let session = null, equippedSkill, learnedSkills;
 const cooling = new Map();
 // Keep the active book and its recovery clock with the travelling player.
 // Scene objects can be destroyed mid-cast. Swapping slots does not make a
@@ -144,10 +144,22 @@ export function currentSkySkill(){
   if(equippedSkill===undefined)equippedSkill=getSkySkill(readSkySkills().equipped);
   return equippedSkill;
 }
+// The hand is a view of the player's learned books. A direct cast must
+// never temporarily equip a different book or write a new save.
+export function availableSkySkills() {
+  if (!learnedSkills) {
+    const data=readSkySkills();
+    learnedSkills=Object.freeze(ALL_SKILLS.filter(skill=>ownsSkill(data,skill.id)));
+  }
+  return learnedSkills;
+}
+export function learnedSkySkill(id) {
+  return availableSkySkills().find(skill=>skill.id===id);
+}
 export function skyRemaining(id){return cooling.get(id)||0}
 export function useSkySkill(skill){
-  const own=currentSkySkill();
-  if(!own||own.id!==skill?.id||skyRemaining(own.id)>0)return false;
+  const own=learnedSkySkill(skill?.id);
+  if(!own || own!==skill || skyRemaining(own.id)>0)return false;
   cooling.set(own.id,own.cooldown);
   return true;
 }
@@ -158,7 +170,7 @@ export function tickSkySkills(dt){
     else cooling.set(id,t-dt);
   }
 }
-saves.watch(key,()=>{if(!session)equippedSkill=undefined});
+saves.watch(key,()=>{if(!session)equippedSkill=learnedSkills=undefined});
 function known(list) {
   return Array.isArray(list) ? [...new Set(list.filter(id=>SKY_SKILLS.some(s=>s.id===id)))] : [];
 }
@@ -170,6 +182,7 @@ export function readSkySkills() {
   return { books, learned, equipped };
 }
 function save(data) {
+  learnedSkills=undefined;
   equippedSkill=getSkySkill(data.equipped);
   session = saves.save(key,data) ? null : data;
 }

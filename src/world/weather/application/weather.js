@@ -6,7 +6,7 @@ import { controls } from '../ui/climate-panel.js';
 import { createSky, skyLighting } from '../rendering/climate-sky.js';
 import { rainSystem } from '../rendering/climate-rain.js';
 import { forecourtWater } from '../rendering/climate-pools.js';
-import { lightningSystem } from './climate-lightning.js';
+import { lightningSystem, speedOfSound } from './climate-lightning.js';
 import { meteorShower } from '../rendering/night-meteors.js';
 export { wetnessGLSL } from '../rendering/climate-surface.js';
 
@@ -90,7 +90,7 @@ function weatherMap(data) {
   return map;
 }
 
-export function weather(scene, renderer, sun, hemi, { ground, camera, danger, strikeEnemy } = {}) {
+export function weather(scene, renderer, sun, hemi, { ground, camera, danger } = {}) {
   const { field, state } = climate;
   const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   state.reducedSkyMotion = !!reduced?.matches;
@@ -106,7 +106,7 @@ export function weather(scene, renderer, sun, hemi, { ground, camera, danger, st
   hydroUniforms.cloudMap.value=dome.material.uniforms.cloudMap.value;
   const meteors = meteorShower(camera,air);
   const pools = forecourtWater(scene, dome);
-  const lightning = lightningSystem(scene, climate, air, { ground, camera, danger, strikeEnemy });
+  const lightning = lightningSystem(scene, climate, air, { ground, camera, danger });
   const panel = controls(climate, lightning),
     lighting = skyLighting(scene, renderer, sun, hemi, air);
   const rain = rainSystem(scene, climate, { ground, camera, air });
@@ -138,6 +138,7 @@ export function weather(scene, renderer, sun, hemi, { ground, camera, danger, st
     pools.visible = state.wet > 0.026;
     rain();
   }
+  const illumination = {head:air.uStrikeCloud.value};
   function switchStorm(on) {
     climate.setStormOverride(on);
     lightning.clear();
@@ -145,16 +146,27 @@ export function weather(scene, renderer, sun, hemi, { ground, camera, danger, st
   }
   return {
     changeSky,
-    summonStorm(seconds) {
+    summonStorm() {
       if (climate.stormOverride) return false;
       switchStorm(true);
-      setTimeout(() => switchStorm(false), seconds * 1000);
       return true;
     },
-    stormFrame(stage, lens, opening = false) {
-      if (!climate.stormOverride) return -1;
-      if (!opening) lightning.stormFrame(stage, lens);
-      return stage === scene ? -1 : performance.now() * .001 % 1000;
+    endStorm() { if (climate.stormOverride) switchStorm(false); },
+    softLightning() { return lightning.soft; },
+    soundSpeed() { return speedOfSound(state.temperature); },
+    localStorm(stage) { return stage !== scene; },
+    setStormLight(head,foot,power) {
+      if (!climate.stormOverride) return;
+      air.uStrikeCloud.value.copy(head);
+      air.uStrikePoint.value.copy(foot);
+      air.uFlash.value = state.flash = power;
+    },
+    stormFrame(stage, age, light) {
+      if (!climate.stormOverride || !light) return null;
+      illumination.light = light;
+      illumination.time = stage === scene ? -1 : age;
+      illumination.flash = state.flash;
+      return illumination;
     },
   };
 }

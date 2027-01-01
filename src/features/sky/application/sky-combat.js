@@ -2,7 +2,7 @@ import { clamp, smoothstep } from '../../../engine/core/scalars.js';
 import { vec3 } from '../../../engine/spatial/coordinates.js';
 import { linearColor } from '../../../engine/rendering/scene-queries.js';
 import {duelCue} from '../../../engine/resources/audio-events.js';
-import { BREEZE_PALM as palm, awardSkyBook, getSkySkill, currentSkySkill, skyRemaining, useSkySkill, spellPulses, spellFactor } from '../../skills/storage/sky-skills.js';
+import { BREEZE_PALM as palm, awardSkyBook, getSkySkill, learnedSkySkill, currentSkySkill, skyRemaining, useSkySkill, spellPulses, spellFactor } from '../../skills/storage/sky-skills.js';
 import { createSkyEffects } from '../rendering/sky-combat-effects.js';
 
 const { sin, cos, atan2, hypot, min, max, PI } = Math;
@@ -140,7 +140,7 @@ export function createSkyCombat({ scene, camera, player, opponent, onEnd, castPa
   const pending = [];
   let active = false, disposed = false, result = null;
   let style, rival, action, enemyAction, attacks, enemyWait, comboTime, invulnerable, hintTime, finishTime;
-  let attackBuffer, castBuffer, dodgeBuffer, spells=0;
+  let attackBuffer, castBuffer, bufferedSpell, dodgeBuffer, spells=0;
   let palmCd = 0, shieldSkill = null;
   const s = {
     phase: 'idle', id: '', enemyName: '', skill: palm, hp: 100, maxHp: 100, enemyHp: 0, enemyMaxHp: 0,
@@ -284,7 +284,8 @@ export function createSkyCombat({ scene, camera, player, opponent, onEnd, castPa
   function launchSpell(skill) {
     if (skill === palm) palmCd = palm.cooldown;
     else if (!useSkySkill(skill)) { syncSkill(); return; }
-    s.castCd = skill === palm ? palmCd : skyRemaining(skill.id);
+    s.lastCast=skill.id;
+    if (skill===s.skill) s.castCd = skill === palm ? palmCd : skyRemaining(skill.id);
     sound('art', spellSound(skill.id), skill.id, {delay:skill.delay});
     if(skill.innate)castPalm?.(skill.id);
     if (skill.shield) {
@@ -336,9 +337,11 @@ export function createSkyCombat({ scene, camera, player, opponent, onEnd, castPa
     if (s.stunned > 0) return;
     if (dodgeBuffer > 0 && !s.dodgeCd) beginDodge();
     const d = distance(hero, foe);
-    if (!action && castBuffer > 0 && !s.castCd) {
+    const nextSpell=bufferedSpell || s.skill;
+    const ready=nextSpell===s.skill ? !s.castCd : !skyRemaining(nextSpell.id);
+    if (!action && castBuffer > 0 && ready) {
       castBuffer = 0;
-      action = { kind: 'cast', skill: s.skill, age: 0, duration: 0.52 };
+      action = { kind: 'cast', skill: nextSpell, age: 0, duration: 0.52 };
     }
     if (!action && attackBuffer > 0 && !s.attackCd && d <= 3.16) {
       attackBuffer = 0;
@@ -510,7 +513,11 @@ export function createSkyCombat({ scene, camera, player, opponent, onEnd, castPa
     if (!active) return;
     if (!result) syncSkill();
     // The first frame after closing a menu may only redraw the HUD.
-    if (input.cast && !result) castBuffer = 0.26;
+    if (input.cast && !result) {
+      const direct=typeof input.cast==='string';
+      bufferedSpell=direct ? learnedSkySkill(input.cast) : null;
+      castBuffer=!direct||bufferedSpell ? .26 : 0;
+    }
     if (!(dt > 0)) return;
     const delta = min(dt, 0.25);
     motion.set(input.x || 0, 0, input.z || 0).clampLength(0, 1);
@@ -537,6 +544,8 @@ export function createSkyCombat({ scene, camera, player, opponent, onEnd, castPa
       damageEnemy(power,heavy,color);
       return true;
     },
+    get dodgeProgress(){return action?.kind === 'dodge' && s.dodging ? action.age/action.duration : 0},
+    get dodgeSide(){return dash.x*cos(player.heading) - dash.z*sin(player.heading)},
     get canUseGear(){return active&&!result&&!s.stunned&&!s.dodging&&!action},
     get status() { return s; },
     get active() { return active; },

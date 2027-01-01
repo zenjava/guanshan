@@ -129,10 +129,9 @@ export function createOutdoorSkills({ scene, camera, walker, wildlife, birds, pe
     return list;
   }
 
-  function cast(kind, provider, stage) {
+  function cast(kind, provider, stage, skill=currentSkySkill()) {
     if (mode && mode !== kind) clear();
     if (!kind) return false;
-    const skill = currentSkySkill();
     if (!skill) {
       notice('先选择一门已学技能');
       return false;

@@ -143,12 +143,19 @@ export function controls(app, design) {
     $('loop').textContent = S.loop ? '↻ 循环' : '单次';
     $('loop').classList.toggle('on', S.loop);
   }
+  const seconds = design.seconds ?? (frame => frame / 60);
+  const poseFrame = design.poseFrame ?? (t => t * 60);
   function update() {
     let f = Math.round(S.frame);
     $('scrub').value = f;
     $('scrub').style.setProperty('--seek', ((S.frame - S.start) / (S.end - S.start)) * 100 + '%');
     $('clock').innerHTML =
-      (S.frame / 60).toFixed(2) + ' / ' + (S.end / 60).toFixed(2) + ' s <small> · ' + f + ' 帧</small>';
+      (seconds(S.frame) - seconds(S.start)).toFixed(2) +
+      ' / ' +
+      (seconds(S.end) - seconds(S.start)).toFixed(2) +
+      ' s <small> · ' +
+      f +
+      ' 帧</small>';
   }
   function paint(staticPose = false, dt = 0.016) {
     const { clientWidth: w, clientHeight: h } = $('stage');
@@ -169,10 +176,13 @@ export function controls(app, design) {
     let dt = min(0.115, (now - t0) / 1000);
     t0 = now;
     if (S.playing) {
-      let x = S.frame + 60 * dt * S.speed;
-      if (x > S.end) {
+      const time = seconds(S.frame) + dt * S.speed;
+      const end = seconds(S.end),
+        start = seconds(S.start);
+      let x = poseFrame(time);
+      if (time > end) {
         if (S.loop) {
-          x = S.start + ((x - S.end) % (S.end - S.start));
+          x = poseFrame(start + ((time - end) % (end - start)));
           design.onLoop?.();
         } else {
           x = S.end;

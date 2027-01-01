@@ -22,15 +22,6 @@ const button = (action,label,symbol,caption='') =>
   '<button type="button" class="pg-'+action+'" aria-label="'+label+'" title="'+label+'">'+
   icon(symbol)+(caption?'<span>'+caption+'</span>':'')+'</button>';
 
-// Installed upon module import, before village and equipment shortcuts.
-// Allow native keyboard activation, screen reader navigation and zoom.
-let capture;
-if (typeof window!=='undefined') {
-  const dispatch = event => capture?.(event);
-  window.addEventListener('keydown',dispatch,true);
-  window.addEventListener('keyup',dispatch,true);
-}
-
 export function galleryPanel({select,frame,step,close,cancel}){
   let root,ui,list,inventory,sheet,previousFocus,wasInert,sheetTrigger,quiet;
   let viewIndex=0,viewCount=0;
@@ -224,13 +215,11 @@ export function galleryPanel({select,frame,step,close,cancel}){
       quiet=false;
       get('.pg-show').hidden=true;
       root.classList.remove('pg-quiet');
-      capture=keyEvent;
       window.addEventListener('pointerdown',interrupt,true);
   }
   function leave(){
     drawer();
     window.removeEventListener('pointerdown',interrupt,true);
-    capture=null;
     root.hidden=true;
     main.inert=wasInert;
     document.body.classList.remove('botanical');
@@ -242,7 +231,8 @@ export function galleryPanel({select,frame,step,close,cancel}){
     }
     previousFocus=null;
   }
-  return {begin,enter,leave,restoreFocus,drawer,describe,frameControls,
+  return {begin,enter,leave,restoreFocus,drawer,describe,frameControls,key:keyEvent,
+    get blocked(){return quiet||!sheet?.hidden},
     get veil(){return get('.pg-veil')},
     focus(){if(!quiet)get('.pg-open').focus({preventScroll:true})}
   };

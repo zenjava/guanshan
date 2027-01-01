@@ -13,6 +13,8 @@ import {
   V,
   TAU,
   PI,
+  smooth,
+  lerp,
   abs,
   sin,
   cos,
@@ -179,6 +181,79 @@ export function sash(p) {
   }
   batch(rope);
 }
+function handle(p, i, edge, lit) {
+  const grip = group(p);
+  grip.name = i === 0 ? '主刀柄' : '副刀柄';
+  rod(grip, coal, [0, 0, -0.003], [0, 0, 0.027], 0.022, 0.02);
+  for (let j = 0; j < 6; j++) {
+    let a = (TAU * j) / 6 + i * 0.64;
+    ring(
+      grip,
+      i === 1 ? brass : gold,
+      0.023 * cos(a),
+      0.023 * sin(a),
+      0.012,
+      0.014,
+      0.014,
+      0.0035,
+      'glint',
+      [PI / 2, 0, 0],
+      14
+    );
+  }
+  ring(grip, i === 1 ? brass : gold, 0, 0, 0.012, 0.039, 0.039, 0.0036, 'glint', [PI / 2, 0, 0]);
+  rod(grip, i === 1 ? 0x64453b : 0xa87442, [0, 0, 0.02], [0, 0, 0.263], 0.0145, 0.0149, 'leather', 16);
+  for (let sign of [-1, 1])
+    cord(
+      grip,
+      lit,
+      Array.from({ length: 109 }, (_, j) => {
+        let t = j / 108,
+          a = TAU * 6 * t * sign;
+        return [0.0141 * cos(a), 0.0141 * sin(a), 0.028 + 0.226 * t];
+      }),
+      0.0033,
+      'woven',
+      5,
+      1
+    );
+  for (let z of [0.021, 0.253]) rod(grip, edge, [0, 0, z], [0, 0, z + 0.014], 0.0176, 0.0183, 'glint', 16);
+  return batch(grip);
+}
+export function ivoryBlade() {
+  // Draw the same grip out of the ivory scabbard. +Z is the contact axis.
+  const p = group(),
+    h = handle(p, 0, brass, 0xffefce);
+  p.name = '白鞘弯刀';
+  h.position.z = 0.125;
+  h.rotation.y = PI;
+  const d = (u, t, s) => {
+    const tip = smooth(t, 0.883, 1),
+      w = (0.0185 - 0.0041 * t) * (1 - tip);
+    const y = 0.047 * 0.85 * 0.85 * t * t - 0.015 * tip + u * w;
+    const x = s * (0.0058 - 0.002 * t) * (1 - tip) * (1 - 0.91 * abs(u));
+    return [x, y, 0.122 + 0.837 * t];
+  };
+  for (let s of [-1, 1]) {
+    for (let [from, to, color] of [
+      [-1, -0.79, 0xe2e9f1],
+      [-0.79, -0.47, 0x8e9ba6],
+      [-0.47, -0.41, 0xd9e1e8],
+      [-0.41, 0, 0x637986],
+      [0, 0.56, 0x94acc3],
+      [0.56, 1, 0xf0f9ff],
+    ]) {
+      mesh(
+        p,
+        surface(2, 48, (u, t) => d(lerp(from, to, u), t, s), s === -1),
+        color,
+        'steel'
+      );
+    }
+  }
+  rod(p, brass, [0, 0, 0.122], [0, 0, 0.158], 0.0165, 0.015, 'glint', 12);
+  return batch(p);
+}
 export function blades(p) {
   // Three original scabbards with matching braided grips. Attachment is at the left hip.
   const coats = [0xe8d9b6, 0x131620, 0x50203a],
@@ -199,43 +274,7 @@ export function blades(p) {
       let pt = stem(z);
       rod(h, edge, [pt.x, pt.y, z], [pt.x, pt.y, z + 0.008], 0.0203, 0.0203, 'glint');
     }
-    const grip = group(h);
-    grip.name = i === 0 ? '主刀柄' : '副刀柄';
-    rod(grip, coal, [0, 0, -0.003], [0, 0, 0.027], 0.022, 0.02);
-    for (let j = 0; j < 6; j++) {
-      let a = (TAU * j) / 6 + i * 0.64;
-      ring(
-        grip,
-        i === 1 ? brass : gold,
-        0.023 * cos(a),
-        0.023 * sin(a),
-        0.012,
-        0.014,
-        0.014,
-        0.0035,
-        'glint',
-        [PI / 2, 0, 0],
-        14
-      );
-    }
-    ring(grip, i === 1 ? brass : gold, 0, 0, 0.012, 0.039, 0.039, 0.0036, 'glint', [PI / 2, 0, 0]);
-    rod(grip, i === 1 ? 0x64453b : 0xa87442, [0, 0, 0.02], [0, 0, 0.263], 0.0145, 0.0149, 'leather', 16);
-    for (let sign of [-1, 1])
-      cord(
-        grip,
-        lit,
-        Array.from({ length: 109 }, (_, j) => {
-          let t = j / 108,
-            a = TAU * 6 * t * sign;
-          return [0.0141 * cos(a), 0.0141 * sin(a), 0.028 + 0.226 * t];
-        }),
-        0.0033,
-        'woven',
-        5,
-        1
-      );
-    for (let z of [0.021, 0.253]) rod(grip, edge, [0, 0, z], [0, 0, z + 0.014], 0.0176, 0.0183, 'glint', 16);
-    batch(grip);
+    handle(h, i, edge, lit);
     for (let z of [-0.175, -0.198, -0.224]) rod(h, lit, [0, 0.002, z], [0, 0.002, z + 0.018], 0.0205, 0.0206, 'woven');
     batch(h);
   }

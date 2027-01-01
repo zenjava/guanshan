@@ -6,7 +6,7 @@ import { Euler, Quaternion } from 'three';
 import { characters } from '../../domain/characters.js';
 import { makeActor, neckTurns } from './rig.js';
 import { strands } from './hair.js';
-import { D, down, smooth } from './sculpt.js';
+import { clamp, D, down, smooth } from './sculpt.js';
 import { runningArm, readyFingers } from './motion.js';
 import { humanAssets, ensureHumanAssets } from './resources.js';
 import { air } from '../../../../world/weather/application/weather.js';
@@ -56,6 +56,11 @@ function fitArm(l, arm) {
       l.lower.quaternion.slerp(n, swing);
       l.wrist.quaternion.slerp(h, swing);
     }
+    // Decompose forearm twist about the shaft of the radius. This is a pure
+    // local Y rotation, so the wrist position and the held item stay fixed.
+    const hand = l.wrist.quaternion;
+    l.twist.quaternion.set(0, hand.y, 0, hand.w).normalize();
+    hand.premultiply(undo.copy(l.twist.quaternion).invert());
     const curl = hold
       ? (kind === 'rifle' || kind === 'sniper') && l.s < 0
         ? trigger
@@ -181,6 +186,8 @@ function bind(rig, key) {
       l.thigh.quaternion.copy(src.leg.quaternion);
       l.calf.quaternion.copy(src.shin.quaternion);
       l.foot.quaternion.copy(src.foot.quaternion);
+      const planted = (1 - smooth(src.y || 0, 0.095, 0.21)) * (1 - smooth(Math.abs(src.foot.rotation.x), 0.8, 1.8));
+      l.toe.rotation.x = -(src.roll > 0 ? Math.min(0.67, src.roll) : 0) * planted;
       const flex = Math.abs(src.fingers.rotation.z);
       const hold = kind !== 'none' && flex > 0.4;
       limbs[j](inverse, hold || fixed ? 0 : swing, phase, hold, kind, flex > 0.01 ? Math.round(flex * 10) / 10 : 0);
@@ -248,7 +255,7 @@ export function playerHuman(rig) {
     },
     select(id, firstPerson, casting, drawn) {
       first = firstPerson;
-      const key = ensureHumanAssets() && characters[id]?.figure ? id : null;
+      const key = ensureHumanAssets() && Number.isInteger(characters[id]?.figure) ? id : null;
       if (key && !suits.has(key)) {
         suits.set(key, bind(rig, key));
         if (key === 'thor') suits.get(key).glow(power);
@@ -271,9 +278,14 @@ export function playerHuman(rig) {
       const scale = constrained ? 0 : near ? 1 : 1 - 0.78 * smooth(speed, 0, 3.4);
       active.pose(clock, swing, phase, kind, fixed, scale);
       if (first) return;
-      const x = wind?.x ?? 0,
-        z = wind?.z ?? 0;
-      const strength = Math.min(9, Math.hypot(x, z) + Math.min(2, speed * 0.23));
+      // Sample relative air in world space before converting to the scalp
+      // frame. Turning in still air now sends the free ends behind the head.
+      const heading = rig.mesh.parent?.rotation.y ?? 0;
+      const advance = clamp(speed * 0.23, -2, 2);
+      const x = (wind?.x ?? 0) - Math.sin(heading) * advance,
+        z = (wind?.z ?? 0) - Math.cos(heading) * advance;
+      const strength = Math.min(9, Math.hypot(x, z));
+      actor.fabric?.(clock, pose, speed);
       if (actor.face.fur) actor.face.fur(clock, air.uMainLight.value, strength * 0.18, true, near ? 1 : 0.12);
       else {
         hair ??= strands();

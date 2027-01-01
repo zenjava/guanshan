@@ -6,6 +6,7 @@ import { characterAppearance } from '../../characters/rendering/character-appear
 import { sculptHead } from './walker-head.js';
 import { oceanCrawl } from './ocean-crawl.js';
 import { swordRider } from './sword-rider.js';
+import { runFoot, sideStep } from '../domain/body-motion.js';
 import { crawlStroke, runBlend, strideLength } from '../domain/ground-gait.js';
 
 const { sin, cos, PI, pow, abs, sqrt, atan2, acos } = Math;
@@ -889,6 +890,7 @@ export function createVisitor(world, weaponSocket = new T.Group(), detailed = tr
     target = new T.Vector3();
   const formFrame = new Float32Array(8);
   let thrust;
+  const recovery = new Float64Array(4), dodge = new Float64Array(13);
   const handOffset = new T.Vector3(), limit = new T.Vector3();
   // Project the centre of a staff into both reach spheres before solving
   // either arm. This keeps the off hand on the shaft through wide sweeps.
@@ -1172,6 +1174,15 @@ export function createVisitor(world, weaponSocket = new T.Group(), detailed = tr
     const sway = weight * 0.023 * sin(cyc) + 0.005 * sin(clock * 1.14) * (1 - weight);
     const stance = Math.min(0.52 - 0.171 * run + 0.062 * stair, (0.828 + 0.127 * effort) / stride);
     const roof = world.onRoof;
+    // Preserve the terrain solver on roofs, steps, strafes and the final
+    // acceleration into a sprint. The reference stride is 1.90 m per cycle.
+    const natural = roof ? 0 : weight * run * (1 - grade) * (1 - effort) *
+      (1 - low) * smoothstep(along, .67, .99) * (1 - smoothstep(abs(across), .08, .35));
+    const evade = pose.evade > 0 && pose.evade < 1 && !prone;
+    const leanOut = evade ? smoothstep(pose.evade,0,.18) * (1-smoothstep(pose.evade,.63,1)) : 0;
+    if (evade) sideStep(pose.evade, dodge);
+    const headingSign = pose.evadeSide < 0 ? -1 : 1;
+    hipsTarget = lerp(hipsTarget, .884 - .042 * cos(2 * cyc - 1.39), natural);
     // The tiled roof is a continuous slope. Sample the local tangent of
     // each sole instead of treating the whole plane as a staircase.
     const heightAt = (x, z) => world.floorAt(p.x + x * C + z * S, p.z - x * S + z * C, p.y, 0.88, 0.88);
@@ -1187,7 +1198,7 @@ export function createVisitor(world, weaponSocket = new T.Group(), detailed = tr
         - (1 - stance) / stance * swing * (1 - swing) * (1 - 2 * swing);
       let z = lead * stride * stance * weight * along + s * 0.036 * (1 - weight);
       limb.across = s * 0.114 * abs(across) + clamp(lead * stride * stance * weight * across, -0.166, 0.166);
-      const lift =
+      let lift =
         weight *
         swingAngle *
         (0.1 + 0.14 * run + 0.025 * jog + 0.105 * effort + 0.03 * grade - 0.04 * low) *
@@ -1195,10 +1206,26 @@ export function createVisitor(world, weaponSocket = new T.Group(), detailed = tr
         (0.96 + 0.29 * cos(PI * swing));
       const heel = 0.092 * smoothstep(f, stance - 0.22, stance) * (1 - smoothstep(swing, 0, 0.65)) * weight;
       let roll = heel * 5.73 + lift * 2.63 - 0.17 * weight * (1 - smoothstep(f, 0, 0.145));
+      if (natural > .001) {
+        runFoot(f, recovery);
+        // Scale the horizontal curve, not its duty cycle. The support-foot
+        // lock below still wins if the controller accelerates or stops.
+        z = lerp(z, recovery[1] * stride / 1.9, natural);
+        lift = lerp(lift, recovery[2], natural);
+        roll = lerp(roll, recovery[3] * PI / 180, natural);
+        limb.across += s * (-.026 + .021 * sin(PI * f)**2) * natural;
+      }
+      if (evade) {
+        const n = s * headingSign > 0 ? 4 : 7;
+        limb.across = lerp(limb.across, clamp((dodge[n] - dodge[1])*headingSign - s*.097, -.39, .39), leanOut);
+        z = lerp(z, dodge[n+2] - dodge[3], leanOut);
+        lift = lerp(lift, dodge[n+1], leanOut);
+        roll = lerp(roll, 1.7 * dodge[n+1], leanOut);
+      }
       if (!roof) roll *= 1 - stair * 0.69;
       // The stance foot keeps its world-space contact as speed and stride
       // change. Ease out of the lock while lifting the heel or pivoting.
-      if (reset || swing > 0.01 || weight < 0.58 || prone > 0) limb.planted = false;
+      if (reset || swing > 0.01 || weight < 0.58 || prone > 0 || evade) limb.planted = false;
       else if (swing === 0) {
         const toeShift = 0.081 * sin(roll);
         if (!limb.planted) {
@@ -1383,10 +1410,25 @@ export function createVisitor(world, weaponSocket = new T.Group(), detailed = tr
       -hips.rotation.y * 1.5,
       -hips.rotation.z * 1.39 + lean,
     );
+    const free = pose.kind == null || pose.kind === 'none';
+    if (free && natural > .001) {
+      torso.rotation.x = lerp(torso.rotation.x, (.1885 + .0223 * cos(2*cyc+.76)) * .76, natural);
+      torso.rotation.y += natural * .077 * cos(cyc+.26);
+      torso.rotation.z -= natural * .025 * sin(cyc-.64);
+    }
+    if (evade) {
+      torso.rotation.z += headingSign * dodge[12] * PI/180 * leanOut;
+      torso.rotation.y += headingSign * dodge[10] * PI/180 * leanOut;
+      torso.rotation.x = lerp(torso.rotation.x, dodge[11] * PI/180, leanOut);
+    }
     torso.rotation.x = lerp(torso.rotation.x, 1.6 + 0.019 * breathe, prone);
     fitShirt();
     chest.rotation.set(-0.01 + 0.007 * breathe, (0.087 + .044 * run) * weight * step,
       0.009 * breathe - windSide * 0.002 + .035 * prone * weight * step);
+    if (free && natural > .001) {
+      chest.rotation.x += natural * (.045 + .0054*cos(2*cyc+.76));
+      chest.rotation.y = lerp(chest.rotation.y, .182*cos(cyc+.26) - hips.rotation.y - torso.rotation.y, natural);
+    }
     chest.rotation.x -= 0.35 * prone;
     bag.rotation.set(
       0.026 * weight * sin(cyc * 2 - 0.43) + 0.005 * windAlong,
@@ -1418,6 +1460,7 @@ export function createVisitor(world, weaponSocket = new T.Group(), detailed = tr
     group.position.copy(p);
     group.rotation.set(0, heading, 0, 'YXZ');
     const tuck = smoothstep(time, 0, 0.18) * (1 - smoothstep(-vy, 0.5, 3.5));
+    const liftArms = (pose.kind || 'none') === 'none' ? tuck : 0;
     const descend = smoothstep(-vy, 0.2, 3.3),
       drive = smoothstep(speed, 0, 3.3);
     const phaseSide = cos(tau * phase) > 0 ? 1 : -1;
@@ -1431,16 +1474,16 @@ export function createVisitor(world, weaponSocket = new T.Group(), detailed = tr
     for (const { s, leg, shin, foot, arm, elbow, hand, shadow } of limbs) {
       shadow.visible = false;
       const lead = s * phaseSide;
-      const thigh = -0.17 - 0.56 * tuck - lead * (0.22 * drive + 0.18 * tuck);
+      const thigh = -0.17 - 0.65 * tuck - lead * (0.22 * drive + 0.24 * tuck);
       const knee = 0.39 + 1.05 * tuck - 0.24 * lead * tuck + 0.055 * descend;
       approach(leg, thigh, 0, s * 0.045);
       approach(shin, knee, 0, 0);
       approach(foot, -thigh - knee + 0.16 * (1 - descend), s * 0.08, -s * 0.045);
       approach(
         arm,
-        -0.15 + lead * (0.21 + 0.49 * tuck) + 0.3 * descend,
+        -0.15 + lead * (0.21 + 0.49 * tuck) + 0.3 * descend - 1.29 * liftArms,
         s * 0.06,
-        s * (0.21 + 0.38 * descend + 0.12 * tuck),
+        s * (0.21 + 0.38 * descend + 0.12 * tuck + .34 * liftArms),
       );
       approach(elbow, -0.49 - 0.54 * tuck, 0, 0);
       approach(hand, -0.08, -0.09 * s, -0.08 * s);

@@ -9,9 +9,8 @@ import { prepareContact } from './arena-contact.js';
 const { sin, cos, PI } = Math;
 const { smoothstep, clamp, lerp } = T.MathUtils;
 const uniform = [
-  [0x61594b, 0x343a34, 0xaf3826],
-  [0x425661, 0x25323a, 0x993025],
-  [0x845034, 0x443c39, 0xbe3c29],
+  [0x797655, 0x55553c, 0xa53a2a, 0x484935, 0x998e70],
+  [0x53636d, 0x373f4b, 0x9a3028, 0x30383e, 0x778587],
 ];
 let shared;
 
@@ -87,7 +86,11 @@ function tailor(mesh, far = false) {
     if (far && headPart) colour(material === 4 ? 0x34231d : 0xc38664, -1, 0.88 + 0.105 * sin(180 * y));
     else if (!headPart && bone !== head && b > r * 1.145 && green > r * 1.08) {
       const textile = y > 0.904 && b > 0.085;
-      colour(0, textile ? 0 : 1, clamp(b / (textile ? 0.475 : 0.061), 0.31, 1.29));
+      // Clustered dye variation remains visible beyond the detailed ripstop.
+      const cell = Math.floor(x * 29) + 31 * Math.floor(y * 22) + 137 * Math.floor(z * 21);
+      const speckle = sin(cell * 31.73 + 0.45);
+      const tone = speckle < -0.76 ? 0.56 : speckle > 0.84 ? 1.34 : 0.97;
+      colour(0, textile ? 0 : 1, tone * clamp(b / (textile ? 0.475 : 0.061), 0.31, 1.29));
     } else {
       for (const colors of colours) colors.push(r, green, b);
     }
@@ -131,23 +134,44 @@ function tailor(mesh, far = false) {
       }
     });
   }
-  band(
-    head,
-    [
-      [0, 1.635, -0.003, 0.078, 0.093, 0.51],
-      [0, 1.638, -0.003, 0.085, 0.101, 0.87],
-      [0, 1.647, -0.003, 0.088, 0.102, 1.04],
-      [0, 1.65, -0.003, 0.087, 0.101, 0.75],
-      [0, 1.663, -0.003, 0.088, 0.102, 0.95],
-      [0, 1.669, -0.003, 0.086, 0.101, 0.67],
-      [0, 1.671, -0.003, 0.078, 0.092, 0.47],
-    ],
-    40,
-    2,
-    0,
-    -0.004,
-  );
+  // Contoured helmet, visor rim, ear defenders, carrier and pack. Keep these
+  // on the corresponding skin joints so the distant gear has real contacts.
+  band(head, [
+    [0, 1.622, -0.008, 0.09, 0.101, 0.46],
+    [0, 1.63, -0.008, 0.106, 0.124, 0.57],
+    [0, 1.639, -0.008, 0.109, 0.125, 0.97],
+    [0, 1.676, -0.01, 0.102, 0.12, 1.15],
+    [0, 1.708, -0.014, 0.081, 0.102, 1.03],
+    [0, 1.728, -0.016, 0.055, 0.077, 0.94],
+    [0, 1.74, -0.016, 0, 0, 1.21],
+  ], 24, 0);
+  band(head, [
+    [0, 1.59, 0.005, 0.09, 0.109, 0.48],
+    [0, 1.617, 0.005, 0.094, 0.113, 1.05],
+    [0, 1.621, 0.005, 0.095, 0.115, 0.67],
+  ], 22, -1, 0x34444a);
+  const chest = bones.get('Chest');
+  band(chest, [
+    [0, 1.092, 0, 0.154, 0.122, 0.65],
+    [0, 1.112, 0, 0.169, 0.14, 0.9],
+    [0, 1.317, 0, 0.184, 0.139, 1],
+    [0, 1.383, 0, 0.136, 0.117, 1.13],
+    [0, 1.403, 0, 0.126, 0.086, 0.96],
+  ], 18, 3);
+  band(chest, [
+    [0, 1.119, -0.123, 0.081, 0.037, 0.53],
+    [0, 1.15, -0.151, 0.118, 0.081, 0.8],
+    [0, 1.359, -0.145, 0.12, 0.085, 1],
+    [0, 1.39, -0.119, 0.101, 0.039, 1.15],
+    [0, 1.398, -0.107, 0.078, 0, 0.94],
+  ], 14, 3);
   for (const s of [-1, 1]) {
+    band(head, [
+      [0.094 * s, 1.54, 0, 0.012, 0.021, 0.63],
+      [0.101 * s, 1.561, 0, 0.024, 0.041, 0.84],
+      [0.1 * s, 1.619, 0, 0.021, 0.04, 1.08],
+      [0.096 * s, 1.64, 0, 0.014, 0.023, 0.9],
+    ], 12, 3);
     const upper = bones.get('Upper arm ' + s);
     band(
       upper,
@@ -167,16 +191,15 @@ function tailor(mesh, far = false) {
     band(
       bones.get('Chest'),
       [
-        [0.085 * s, 1.188, 0.105, 0.034, 0.029, 0.65],
-        [0.085 * s, 1.198, 0.108, 0.04, 0.03, 0.89],
-        [0.085 * s, 1.272, 0.111, 0.039, 0.031, 1],
-        [0.085 * s, 1.278, 0.115, 0.041, 0.034, 0.62],
-        [0.085 * s, 1.3, 0.113, 0.041, 0.034, 1],
-        [0.085 * s, 1.31, 0.109, 0.034, 0.027, 0.78],
+        [0.085 * s, 1.188, 0.135, 0.034, 0.029, 0.65],
+        [0.085 * s, 1.198, 0.138, 0.04, 0.03, 0.89],
+        [0.085 * s, 1.272, 0.141, 0.039, 0.031, 1],
+        [0.085 * s, 1.278, 0.145, 0.041, 0.034, 0.62],
+        [0.085 * s, 1.3, 0.143, 0.041, 0.034, 1],
+        [0.085 * s, 1.31, 0.139, 0.034, 0.027, 0.78],
       ],
       16,
-      -1,
-      0x363c32,
+      0,
     );
     // Broad woven straps run over each shoulder and meet the chest pouches.
     for (const d of [-1, 1])
@@ -193,8 +216,7 @@ function tailor(mesh, far = false) {
           [0.121 * s, 1.443, 0, 0.024, 0.02, 0.86],
         ],
         12,
-        -1,
-        0x34382c,
+        4,
       );
   }
   const base = new T.BufferGeometry();
@@ -222,11 +244,13 @@ function resources() {
   // This hidden pose source is copied into the squad meshes. Keep it geometry-only.
   const sampler = createVisitor(floor, grip, false);
   const { mesh } = sampler;
-  const rifle = crowdRifle();
-  const gun = mergeGeometries(
-    rifle.children.map((m) => m.geometry),
-    false,
-  );
+  const guns = uniform.map((_, k) => {
+    const rifle = crowdRifle(k === 1);
+    return {
+      geometry: mergeGeometries(rifle.children.map(m => m.geometry), false),
+      barrel: new T.Vector3(...rifle.userData.fx),
+    };
+  });
   const steel = new T.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.53,
@@ -248,9 +272,8 @@ function resources() {
     suits,
     distant,
     materials,
-    gun,
+    guns,
     steel,
-    barrel: new T.Vector3(...rifle.userData.fx),
     flare: new T.IcosahedronGeometry(0.046, 0),
     glow: new T.MeshBasicMaterial({
       color: 0xffca62,
@@ -304,12 +327,13 @@ export function makeRival({ scene, index = 0 }) {
     mesh.visible = !far.visible;
   };
   group.add(detail, grip);
-  const rifle = new T.Mesh(shared.gun, shared.steel);
-  rifle.name = '训练步枪';
+  const { geometry, barrel } = shared.guns[k];
+  const rifle = new T.Mesh(geometry, shared.steel);
+  rifle.name = k === 1 ? '长镜训练枪' : '训练步枪';
   rifle.castShadow = rifle.receiveShadow = true;
   const flash = new T.Mesh(shared.flare, shared.glow);
   flash.visible = false;
-  flash.position.copy(shared.barrel);
+  flash.position.copy(barrel);
   flash.position.z += 0.036;
   grip.add(rifle, flash);
   group.name = '队员动作';
@@ -344,6 +368,8 @@ export function makeRival({ scene, index = 0 }) {
     side: 0,
     watch: 0,
   };
+  const gait = { posture };
+  let avatar;
   let wasDown = 0,
     elapsed = 0.49 * k,
     phase = (index * 0.381966) % 1;
@@ -425,6 +451,7 @@ export function makeRival({ scene, index = 0 }) {
     const sprint = pace > 2.12;
     const run = runBlend(pace, sprint) * (1 - posture.low);
     phase = (phase + dt * pace / strideLength(pace, run, posture.low, posture.prone)) % 1;
+    Object.assign(gait, { pace, phase, run, elapsed, flinch });
     shared.sampler.animate(
       elapsed,
       zero,
@@ -455,9 +482,21 @@ export function makeRival({ scene, index = 0 }) {
       flash.rotation.z = fire * 60 + index;
     }
   }
+  // Keep a single visible surface tree for rendering, exact gear ray tests
+  // and the emitter. Detaching the close-up rig restores the current gait
+  // and the original articulated fall, with no reset of the combat clock.
+  function show(next) {
+    avatar?.root.removeFromParent();
+    avatar = next;
+    group.visible = !avatar;
+    if (avatar) root.add(avatar.root);
+    (avatar?.weapon ?? grip).add(flash);
+    flash.position.copy(avatar?.muzzle ?? barrel);
+    flash.position.z += 0.036;
+  }
   function muzzle(out = new T.Vector3()) {
-    return grip.localToWorld(out.copy(shared.barrel));
+    return avatar ? avatar.weapon.localToWorld(out.copy(avatar.muzzle)) : grip.localToWorld(out.copy(barrel));
   }
   pose(0, { position: root.position });
-  return { root, pose, muzzle };
+  return { root, pose, muzzle, show, gait, uniform: k + 1 };
 }

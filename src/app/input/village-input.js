@@ -1,5 +1,6 @@
 import {bindKeyboard} from '../../engine/platform/browser/input.js';
 import {keyboardField, plainKey} from '../../engine/platform/browser/keyboard-bindings.js';
+import {shortcutScope} from './village-shortcuts.js';
 import {wheelScale} from '../../engine/runtime/gestures.js';
 
 export function bindVillageKeys(state, {$,dialog,keys,run,reset,flightToggle,toggleLock,openMap,
@@ -9,10 +10,22 @@ export function bindVillageKeys(state, {$,dialog,keys,run,reset,flightToggle,tog
   // Let the browser keep its own modified shortcuts and allow combat controls.
   function capture(e) {
     if (sceneMenu.key(e)) return;
+    if (!plainKey(e) || keyboardField(e)) return;
+    const current = shortcutScope(state);
+    if (shortcuts.redirect(e,current)) return;
+    const intent=shortcuts.action(e,current);
+    if (intent==='keys' && !state.battleSkills?.visible) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!e.repeat) sceneMenu.settings();
+      return;
+    }
     // A direct vehicle/sky URL may receive a key before any pointer event.
     // Unlock here, before the active mode takes exclusive ownership of input.
     if(!e.repeat&&!e.metaKey&&!e.ctrlKey&&!e.altKey)state.audioWorld?.unlock();
-    if(state.battleSkills?.key(e))return;
+    const local=intent?.startsWith('mode:') || intent==='turnRight';
+    if ((!local || state.battleSkills?.visible) && state.battleSkills?.key(e,intent)) return;
+    if(state.gallery?.active)return state.gallery.key(e);
     if(state.journeys?.active)return;
     if(!state.activities?.current?.capture&&state.duel?.lobby.key(e))return;
     if(state.activities?.active)return state.activities.key(e);
@@ -44,7 +57,7 @@ export function bindVillageKeys(state, {$,dialog,keys,run,reset,flightToggle,tog
     }
     if (e.repeat || state.picker?.active) return;
     if (e.key === 'Escape' && document.body.classList.contains('clean')) return hide();
-    const action = shortcuts.action(e,context);
+    const action = shortcuts.action(e,shortcutScope(state));
     if (!action || code || (e.code === 'Space' && e.target.closest?.('button,a'))) return;
     if (action.startsWith('scene:')) {
       if (state.world?.current && action !== 'scene:rides') return;
@@ -56,6 +69,9 @@ export function bindVillageKeys(state, {$,dialog,keys,run,reset,flightToggle,tog
       return setMode(Number(action.slice(5)));
     }
     const handlers = {
+      cycle:()=>setMode((state.mode+1)%6), previous:sceneMenu.previous,
+      zoomIn:()=>$('#plus').click(),zoomOut:()=>$('#minus').click(),
+      turnLeft:()=>$('#back').click(),turnRight:()=>$('#forward').click(),
       reset, flight:flightToggle, lock:toggleLock, hide, map:openMap,
       terrain:context === 'view' ? terrainTour : openMap,
       fullscreen:() => {if (!state.loot?.take()) fullscreen()},
@@ -67,8 +83,12 @@ export function bindVillageKeys(state, {$,dialog,keys,run,reset,flightToggle,tog
     handlers[action]();
   }
   return bindKeyboard({capture,down,release:e=>{
-    if (!sceneMenu.key(e) && !state.battleSkills?.release(e)) state.activities?.key(e);
+    if (sceneMenu.key(e) || shortcuts.redirect(e,shortcutScope(state))) return;
+    if (state.battleSkills?.release(e)) return;
+    if (state.gallery?.active) return state.gallery.key(e);
+    state.activities?.key(e);
   },up:e=>keys.delete(shortcuts.control(e,'view')),blur(){
+    shortcuts.clear();
     state.battleSkills?.cancelInput();
     resetInput();
   }});

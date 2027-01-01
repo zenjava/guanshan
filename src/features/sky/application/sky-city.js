@@ -1,4 +1,5 @@
 import { marineRange } from '../../characters/domain/marine-forms.js';
+import { stormDistanceSquared } from '../../characters/domain/storm-domain.js';
 import { clamp, lerp, smoothstep } from '../../../engine/core/scalars.js';
 import { vec3, unitRotation } from '../../../engine/spatial/coordinates.js';
 import { sceneLayer } from '../../../engine/rendering/scene-queries.js';
@@ -33,7 +34,7 @@ const ringFloor=(x,z)=>hypot(x,z-2)<12?.018:0;
 export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear,pick}){
   const palace=createSkyPalace({scene,renderer});
   const mobility=createGroundPosture();
-  const people=createMapPeople({scene,camera,id:'sky',perKind:2,
+  const people=createMapPeople({training:true,scene,camera,id:'sky',perKind:2,
     landingAt(x,z) {
       if (palace.walkable(x,z) && hypot(x,z-2)>12) return V(x,palace.floorAt(x,z),z);
     },
@@ -287,7 +288,9 @@ export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear,p
     pose.form=null;pose.phase=-1;
     pose.swing=swing;pose.kind=fight?'knife':'none';pose.locked=fight;
     pose.pitch=player.cast?-.25:-.04;
-    pose.low=max(mobility.pose.low,combat.status.dodging?.76:0);
+    pose.evade=fight ? combat.dodgeProgress : 0;
+    pose.evadeSide=combat.dodgeSide;
+    pose.low=max(mobility.pose.low,combat.status.dodging ? .76*sin(PI*pose.evade)**.67 : 0);
     pose.prone=mobility.pose.prone;
     pose.forward=fight?input.forward:1;
     pose.side=fight?-input.side:0;
@@ -417,7 +420,7 @@ export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear,p
   }
   function battleHud(){
     hud.battle(combat.status,weapons.staffEquipped?'普攻':weapons.ranged?gear.specs[gear.kind].action:gear.form?.action||'攻击',
-      weapons.usesGear?gear.cooldown:combat.status.attackCd,weapons.staffEquipped?weapons.staffCharge:null);
+      weapons.usesGear?gear.cooldown:combat.status.attackCd,weapons.staffEquipped?weapons.staffCharge:null,!!gear.form?.basic);
   }
   function clearSkillInput(){
     input.side=input.forward=0;
@@ -448,6 +451,10 @@ export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear,p
   }
   return {
     warm,stand,done,update,action,hotkey,drag,magnify,clearSkillInput,
+    formAction(id) {
+      if (!interactive() || (phase==='fight' && combat.status.phase!=='fight')) return false;
+      return weapons.formAction(id,yaw);
+    },
     staffTrigger(source,down,cancelled){return weapons.staffTrigger(source,down,cancelled||!interactive())},
     cancelStaffInput:weapons.cancelStaffInput,
     castPalm:hero.castPalm, people,
@@ -461,7 +468,7 @@ export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear,p
     },
     lightningTarget(from, damage, excluded, range = Infinity) {
       if (overlay || phase !== 'fight' || combat.status.phase !== 'fight') return null;
-      const distance = opponent.position.distanceToSquared(from);
+      const distance = stormDistanceSquared(opponent.position,from);
       if (distance > range ** 2 || excluded?.has(opponent)) return null;
       return {
         id: opponent, distance,

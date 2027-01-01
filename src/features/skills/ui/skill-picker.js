@@ -1,4 +1,5 @@
 import {ALL_SKILLS, PALM_ARTS, ownsSkill, getSkySkill, readSkySkills, learnSkySkill, equipSkySkill, skyRemaining} from '../storage/sky-skills.js';
+import {keyHint} from '../../../engine/platform/browser/keyboard-bindings.js';
 import {skillPickerStyle} from './skill-picker-style.js';
 
 // Small line drawings echo the silhouette of each spell in the arena.
@@ -21,12 +22,24 @@ const motifs={
   huang:'M13 35l16-16m-4 0 11-7-6 12ZM14 30l4 4M19 24q-1-8 4-10M24 28q7 0 10-4',
   deng:'M20 14l4-4 4 4-4 4ZM30 21l4-4 4 4-4 4ZM26 32l4-4 4 4-4 4ZM14 32l4-4 4 4-4 4ZM10 21l4-4 4 4-4 4ZM22 24h4m-2-2v4',
 };
+const commands={
+ basic:'M7 14 18 3l3-1-1 4-10 11M5 12l7 7M8.5 15.5l-5 5M2.3 19.2l2.5 2.5M12 15Q21 14 22 9',
+ weapon:'M12 2l2.7 6L12 12 9.3 8zM12 12v10 M4 5l2 6 5 4M20 5l-2 6-5 4M6 18h12M4 13l3 4M20 13l-3 4',
+ hero:'M4 15 2 7l6 4 4-8 4 8 6-4-2 8-8 5zM12 9l2 4-2 3-2-3zM4 18l8 4 8-4',
+ weather:'M6 13Q1 12 3 8q1-2 4-2 4-7 10 0 7 0 4 6l-3 1M11 9l-4 7 5-1-1 7 7-10h-5l2-3z',
+ transform:'M12 16Q3 16 2 4l9 4 1 4 1-4 9-4Q21 16 12 16M12 17l-4 4 4-1 4 1zM6 10l3 2M18 10l-3 2',
+ slash:'M2 16Q5 4 22 5 8 8 2 16ZM6 16l10-6 3 1-9 7M5 14l7 6M8 17l-4 4',
+ volley:'M12 2l2 4-2 10-2-10zM9 16h6M12 16v6M8 6 5 3l-1 5 4 6zM16 6l3-3 1 5-4 6zM6 17l-4-5m16 5 4-5',
+ heaven:'M12 22l3-9V8h-6v5zM12 8V2M6 6l6 2 6-2M3 8l4 9M21 8l-4 9M12 11v6',
+  ultimate:'M12 1 9 8l-7 2 6 5-1 7 5-4 5 4-1-7 6-5-7-2z',
+};
 export function sigil(id){
+  if(commands[id])return `<svg viewBox="0 0 24 24" aria-hidden="true" class="sp-art"><path d="${commands[id]}"/></svg>`;
   return `<svg viewBox="0 0 48 48" aria-hidden="true" class="sp-art"><circle cx="24" cy="24" r="19" opacity=".48"/>
     <circle cx="24" cy="24" r="21.5" stroke-dasharray="14 5 2 6" opacity=".72"/><path d="${motifs[id]||motifs.yun}"/></svg>`;
 }
 
-export function makeSkillPicker(onClose,onBlade,loadout){
+export function makeSkillPicker(onClose,onBlade,loadout,onCast,settings){
   const style=document.createElement('style');
   style.textContent=skillPickerStyle + `
     #spell-picker .sp-loadout{display:flex;flex-wrap:wrap;gap:6px 10px;margin:.55rem 0}
@@ -48,14 +61,35 @@ export function makeSkillPicker(onClose,onBlade,loadout){
     <button type="button" data-blade="3">天剑</button>
    </div>
    <div class="sp-loadout" role="group" aria-label="英雄与武器" hidden></div>
+   <div class="sp-tools">
+    <button type="button" data-filter="all" aria-pressed="true">全部</button>
+    <button type="button" data-filter="owned" aria-pressed="false">已掌握</button>
+    <button type="button" data-filter="book" aria-pressed="false">待学习</button>
+    <button type="button" data-filter="locked" aria-pressed="false">未获得</button>
+    <button type="button" class="sp-keys">按键 <kbd></kbd></button>
+   </div>
    <div class="sp-body">
     <div class="sp-options" role="group" aria-label="技能列表"></div>
     <section class="sp-focus" aria-live="polite"><div class="sp-sigil"></div><h3></h3>
-       <span class="sp-attribution"></span><p></p><div class="sp-state"></div><button type="button"></button></section>
+       <span class="sp-attribution"></span><p></p><div class="sp-state"></div><button type="button"></button><button class="sp-cast-now" type="button">立即施展</button></section>
    </div><footer><span><kbd>O</kbd> 选技能　 <kbd>Y</kbd> 施法</span><span class="sp-bound"></span></footer>`;
   document.body.append(root);
   const q=s=>root.querySelector(s),options=q('.sp-options'),card=q('.sp-focus'),apply=q('.sp-focus button');
-  let data,selected,before;
+  const immediate=q('.sp-cast-now');
+  let data,selected,before,blocked;
+  q('.sp-keys').onclick=()=>{close();settings?.()};
+  immediate.onclick=()=>{const id=selected;close();onCast?.(id)};
+  function filter(kind){
+    for(const button of root.querySelectorAll('[data-filter]'))button.setAttribute('aria-pressed',String(button.dataset.filter===kind));
+    let first;
+    for(const button of options.children){
+      const state=button.dataset.state;
+      button.hidden=kind!=='all' && state!==kind && !(kind==='owned'&&state==='using');
+      if(!button.hidden)first??=button;
+    }
+    if(first)show(first.dataset.id);
+  }
+  for(const button of root.querySelectorAll('[data-filter]'))button.onclick=()=>filter(button.dataset.filter);
   const known=id=>ownsSkill(data,id),unread=id=>data.books.includes(id);
   const state=id=>data.equipped===id?'using':known(id)?'owned':unread(id)?'book':'locked';
   const caption={using:'已装备',owned:'已学会',book:'可学习',locked:'未获得'};
@@ -72,6 +106,9 @@ export function makeSkillPicker(onClose,onBlade,loadout){
     q('p').textContent=skill.description;
     const locked=!known(id)&&!unread(id);
     q('.sp-state').textContent=locked?'在天宫擂台击败'+skill.master+'，获得技能书':unread(id)?'已获得'+skill.book:cd>0?'冷却剩余 '+cd.toFixed(1)+' 秒':(skill.innate?'默认解锁 · ':'')+'可在各地施展';
+    immediate.hidden=!onCast||!known(id);
+    immediate.disabled=cd>0||!!blocked;
+    immediate.textContent=blocked || (cd>0?'冷却 '+cd.toFixed(1)+' 秒':'立即施展'+(keyHint('spell:'+id)?' · '+keyHint('spell:'+id):''));
     apply.disabled=locked;
     apply.title=locked?'需要先在天宫获得这本技能书':'';
     apply.textContent=locked?'尚未获得':unread(id)?'学习并装备':data.equipped===id?'已装备 · 返回':'装备并返回';
@@ -104,7 +141,8 @@ export function makeSkillPicker(onClose,onBlade,loadout){
     if(state.shapes)choices('七十二变',state.shapes,state.animal,id=>{close();state.changeShape(id)});
     for(const entry of state.actions){
       const button=document.createElement('button'),key=document.createElement('kbd');
-      button.type='button';button.textContent=entry.name;key.textContent=entry.key;
+      const prefix=entry.action==='basic'?'普攻 · ':entry.binding==='weaponSkill'?'技能 · ':'';
+      button.type='button';button.textContent=prefix+entry.name;key.textContent=entry.key;
       button.setAttribute('aria-keyshortcuts',entry.key);button.append(key);
       button.onclick=()=>{close();state.invoke(entry.action)};
       kit.append(button);
@@ -134,6 +172,12 @@ export function makeSkillPicker(onClose,onBlade,loadout){
     }
     before=document.activeElement;
     data=readSkySkills();
+    blocked=blades?.blocked;
+    q('.sp-keys kbd').textContent=keyHint('keys','⇧ P');
+    q('footer kbd').textContent=keyHint('skills','O');
+    q('footer kbd:last-of-type').textContent=keyHint('cast','Y');
+    q('[data-filter=book]').disabled=!data.books.length;
+    q('[data-filter=locked]').disabled=data.learned.length+data.books.length+PALM_ARTS.length===ALL_SKILLS.length;
     q('header span').textContent='可用 '+(data.learned.length+PALM_ARTS.length)+' / '+ALL_SKILLS.length+(data.books.length?'　待学 '+data.books.length:'');
     q('.sp-bound').textContent='当前装备　';
     const b=document.createElement('b');b.textContent=getSkySkill(data.equipped)?.name||'无';q('.sp-bound').append(b);
@@ -144,6 +188,7 @@ export function makeSkillPicker(onClose,onBlade,loadout){
       return `<button type="button" class="sp-option" data-id="${id}" data-state="${flag}" style="--gem:${skill.color}" aria-label="${skill.name}，${caption[flag]}">
        ${sigil(id)}<b>${skill.name}<small>${label}</small></b></button>`;
     }).join('');
+    filter('all');
     show(data.equipped||data.books[0]||data.learned[0]||ALL_SKILLS[0].id);
     root.showModal();root.scrollTop=0;
     options.querySelector('[aria-pressed=true]').focus({preventScroll:true});
@@ -165,8 +210,9 @@ export function makeSkillPicker(onClose,onBlade,loadout){
     }
     const step=({ArrowUp:-3,ArrowDown:3,ArrowRight:1,ArrowLeft:-1})[key];
     if(!step)return false;
-    const index=[...options.children].findIndex(el=>el.dataset.id===selected);
-    select(options.children[Math.max(0,Math.min(index+step,options.childElementCount-1))]);
+    const shown=[...options.children].filter(el=>!el.hidden);
+    const index=shown.findIndex(el=>el.dataset.id===selected);
+    select(shown[Math.max(0,Math.min(index+step,shown.length-1))]);
     return true;
   }
   apply.onclick=()=>{

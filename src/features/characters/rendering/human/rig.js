@@ -1,9 +1,12 @@
 import { inhale } from './expressions.js';
+import { silverHarness } from './silver.js';
 import { court, guardKit } from './court.js';
 import * as T from 'three';
 import { group, loft, batch, V, Q, abs, sin, cos, smooth, clamp, min, max, D, up, down } from './sculpt.js';
 import { portrait } from './portrait.js';
 import { kit, dress } from './outfit.js';
+import { tactical } from './field/tactical.js';
+import { dollHead, villageDress } from './field/village-dress.js';
 import { hand } from './digits.js';
 import { yaw, angle, forward } from './motion.js';
 export const NECK = ['C7', 'C6', 'C5', 'C4', 'C3', 'C2', 'C1', '枕骨'];
@@ -26,8 +29,15 @@ function fitGrips(r, weap, local) {
   const gun = weap.type === 'gun',
     bow = weap.type === 'bow';
   const rp = r.weapon.position;
+  const one = weap.type === 'one';
+  const hands = one ? [r.sides[0]] : r.sides;
+  if (one) {
+    r.sides[1].clavicle.rotation.y = -0.04;
+    r.sides[1].clavicle.updateMatrixWorld(true);
+    r.sides[1].target = null;
+  }
   const turn = v => v.applyQuaternion(weap.q);
-  for (let l of r.sides) {
+  for (let l of hands) {
     let { s } = l,
       left = s > 0;
     l.clavicle.rotation.y = -s * (gun ? 0.14 : bow ? 0.105 : 0.18);
@@ -59,6 +69,21 @@ function fitGrips(r, weap, local) {
     } = l;
     let grip = rp.clone().add(contact),
       wrist = grip.clone();
+    if (weap.roll || one) {
+      const degrees = one ? -145 : weap.roll[left ? 1 : 0];
+      const right = up.clone().cross(shaft).normalize();
+      const y = right
+        .clone()
+        .multiplyScalar(sin(D * degrees))
+        .addScaledVector(shaft.clone().cross(right), -cos(D * degrees));
+      const q = Q()
+        .setFromRotationMatrix(new T.Matrix4().makeBasis(y.clone().cross(shaft), y, shaft))
+        .multiply(angle(0, -15));
+      const correction = V(s * 0.038, 0.066, 0);
+      const offset = correction.clone().applyQuaternion(q).add(contact);
+      l.target = { offset, q, pole: up.clone().applyQuaternion(q), contact, correction };
+      return wrist.copy(rp).add(offset).sub(shoulder);
+    }
     const support = gun && left;
     let correction = V(s * 0.029, 0.068, 0),
       q = Q(),
@@ -86,9 +111,27 @@ function fitGrips(r, weap, local) {
     l.target = { offset: wrist.clone().sub(rp), q, pole, contact, correction };
     return wrist.sub(shoulder);
   }
-  for (let step = 0; step < 9; step++) {
+  const clearance = weap.roll
+    ? [
+        [V(0, 0.114, 0.014).applyMatrix4(r.face.matrixWorld), 0.161],
+        [V(0, 0.419, 0).applyMatrix4(r.body.matrixWorld), 0.226],
+        [V(0, 0.226, 0).applyMatrix4(r.body.matrixWorld), 0.208],
+      ]
+    : [];
+  for (let step = 0; step < (weap.roll ? 16 : 9); step++) {
     let change = 0;
-    for (let l of r.sides) {
+    for (const [center, radius] of clearance) {
+      const x = rp.clone().sub(center),
+        axis = weap.dir;
+      x.addScaledVector(axis, clamp(-x.dot(axis), -0.69, 1.94));
+      if (x.lengthSq() >= radius * radius) continue;
+      const guide = V(-1, 0, 0).projectOnPlane(axis).normalize(),
+        side = x.dot(guide);
+      const shift = Math.sqrt(max(0, side * side + radius * radius - x.lengthSq())) - side;
+      rp.addScaledVector(guide, shift);
+      change += shift;
+    }
+    for (let l of hands) {
       let d = fit(l),
         reach = d.length();
       let offset = clamp(reach, 0.168, 0.594) - reach;
@@ -99,7 +142,7 @@ function fitGrips(r, weap, local) {
     }
     if (change < 0.0001) break;
   }
-  for (let l of r.sides) fit(l);
+  for (let l of hands) fit(l);
 }
 
 const loc = o => V().setFromMatrixPosition(o.matrixWorld);
@@ -112,7 +155,7 @@ export function makeActor(key) {
   return part.value;
 }
 export function* assembleActor(key, field = false) {
-  const rank = key >= 9 ? key - 8 : 0,
+  const rank = key >= 9 && key <= 11 ? key - 8 : 0,
     id = rank ? 0 : key;
   const k = rank ? guardKit(kit(0), rank) : kit(id),
     root = group(),
@@ -120,7 +163,7 @@ export function* assembleActor(key, field = false) {
     sides = [];
   root.name =
     '数字人 · ' +
-    ({ 3: '山行访客', 4: '孙悟空', 5: '雷神', 6: '三刀游侠', 9: '持枪天兵', 10: '持弓天兵', 11: '镇门天将' }[key] ??
+    ({ 0: '杨戬', 1: '林地突击手', 2: '灰蓝侦察员', 3: '山行访客', 4: '孙悟空', 5: '雷神', 6: '三刀游侠', 7: '蒙面黑衣人', 8: '竹篓山民', 12: '训练木偶', 9: '持枪天兵', 10: '持弓天兵', 11: '镇门天将' }[key] ??
       key);
   let side = '';
   function bone(parent, name, x = 0, y = 0, z = 0) {
@@ -141,7 +184,7 @@ export function* assembleActor(key, field = false) {
     neck = [];
   for (let j = 0; j < 7; j++) {
     let o = bone(prev, NECK[j], 0, j ? 0.014 : 0.036, j ? 0 : -0.012);
-    loft(
+    if (id !== 12) loft(
       o,
       k.id === 4 ? 0x95552e : 0xb67753,
       [
@@ -159,7 +202,8 @@ export function* assembleActor(key, field = false) {
   }
   const head = bone(prev, '枕骨', 0, 0.011, 0.012),
     face = group(head, 0, -0.044, 0.017);
-  portrait(face, rank ? [0, 1, 2, 7][rank] : id, rank, field);
+  if (id === 12) dollHead(face);
+  else portrait(face, rank ? [0, 1, 2, 7][rank] : id, rank, field);
   yield;
   for (let s of [-1, 1]) {
     side = s === 1 ? '左' : '右';
@@ -197,8 +241,11 @@ export function* assembleActor(key, field = false) {
     stats: {},
   };
   yield;
-  yield* dress(r);
+  if (k.cs) yield* tactical(r);
+  else if (id === 7 || id === 8 || id === 12) yield* villageDress(r);
+  else yield* dress(r);
   if (rank) yield* court(r);
+  else if (key === 0) silverHarness(r);
   function pose(p, frame, settings = {}) {
     const hturn = p.hipTurn ?? p.yaw * 0.41,
       bodyQ = angle(p.yaw, p.pitch, p.roll),
@@ -210,8 +257,9 @@ export function* assembleActor(key, field = false) {
     const ankles = p.foot.map((f, j) => {
       let s = sides[j].s,
         ang = p.toe[j] * D;
-      let ank = f.clone();
-      ank.y += 0.085 * cos(ang) + (ang >= 0 ? 0.186 : -0.063) * sin(ang);
+      // A terrain contact can supply its own heel pivot and ground orientation.
+      let ank = (p.ankles?.[j] ?? f).clone();
+      if (!p.ankles) ank.y += 0.085 * cos(ang) + (ang >= 0 ? 0.186 : -0.063) * sin(ang);
       let start = V(0.102 * s, 0, 0)
         .applyQuaternion(hipQ)
         .add(p0);
@@ -241,7 +289,7 @@ export function* assembleActor(key, field = false) {
     let u = (blinkSeconds + 1.98) % 2.93;
     let blink = smooth(u, 2.55, 2.625) * (1 - smooth(u, 2.661, 2.795));
     face.emote?.(settings.expression ?? { air: inhale(blinkSeconds) });
-    face.earLight(settings.sun);
+    face.earLight?.(settings.sun);
     face.gaze(
       settings.x ?? 0,
       settings.y ?? 0,
@@ -275,17 +323,23 @@ export function* assembleActor(key, field = false) {
       const l = sides[j],
         { s, thigh, calf, foot, toe, clavicle, upper, lower, twist, wrist, target } = l;
       let a = local(thigh),
-        footQ = angle(p.footYaw[j], p.toe[j]);
+        footQ = p.footQ?.[j] ?? angle(p.footYaw[j], p.toe[j]);
       let [knee, end] = solve(a, ankles[j], V(s * 0.16, 0, 1).applyQuaternion(yaw(p.footYaw[j])), 0.446, 0.436);
       let u = align(a, knee, yaw(p.footYaw[j])),
         v = align(knee, end, yaw(p.footYaw[j]));
       thigh.quaternion.copy(hipQ).invert().multiply(u);
       calf.quaternion.copy(u).invert().multiply(v);
       foot.quaternion.copy(v).invert().multiply(footQ);
-      toe.rotation.x = -D * max(0, p.toe[j]) * (1 - smooth(p.foot[j].y, 0, 0.09));
+      toe.rotation.x = p.flex?.[j] ?? -D * max(0, p.toe[j]) * (1 - smooth(p.foot[j].y, 0, 0.09));
       let b = local(upper),
         grip = target ? r.weapon.position.clone().add(target.offset) : p.hand[j].clone();
-      const pole = target ? target.pole.clone() : p.palms ? V(s * 0.58, -0.93, -0.19) : V(s * 0.41, -0.33, -0.97);
+      const pole = p.evade
+        ? V(0.89 * s, -1, 0.26)
+        : target
+          ? target.pole.clone()
+          : p.palms
+            ? V(s * 0.58, -0.93, -0.19)
+            : V(s * 0.41, -0.33, -0.97);
       const [elbow, handPos] = solve(b, grip, pole, 0.32, 0.289, 151);
       let t = elbow.clone().sub(b).normalize(),
         fore = handPos.clone().sub(elbow).normalize();
@@ -304,16 +358,20 @@ export function* assembleActor(key, field = false) {
       }
       upper.quaternion.copy(clavicle.quaternion).invert().multiply(bodyQ.clone().invert()).multiply(m);
       lower.quaternion.copy(m).invert().multiply(n);
-      let h =
-        p.running?.[j].hand ??
-        target?.q ??
-        (p.palms ? angle(s * 80, 155, s * 5) : n.clone().multiply(angle(-s * 7, 5, -s * 6)));
+      const h = p.running?.[j].hand ?? target?.q ?? n.clone().multiply(angle(-s * 7, 5, -s * 6));
+      if (p.palms || (p.palmStrike && s === 1)) {
+        const x = V(0, 0.793 * s, -0.608 * s).normalize(),
+          y = V(0, -0.608, -0.793).normalize();
+        const open = Q().setFromRotationMatrix(new T.Matrix4().makeBasis(x, y, x.clone().cross(y)));
+        h.slerp(open, p.palms ? 1 : p.palmStrike);
+      }
       const wq = n.clone().invert().multiply(h);
-      twist.quaternion.identity();
-      wrist.quaternion.copy(wq);
+      // Keep the bend at the wrist while pronation travels down the forearm.
+      twist.quaternion.set(0, wq.y, 0, wq.w).normalize();
+      wrist.quaternion.copy(twist.quaternion).invert().multiply(wq);
       const staff = target && (weap.type === 'pole' || weap.type === 'one');
       l.rodCenter = staff && weap.type === 'pole' && !rank && id === 0 && s === -1 ? -weap.span * 0.5 : 0;
-      l.curl(settings.curl ?? (target ? 0.98 : p.curl), staff ? 'staff' : !!target);
+      if (!settings.sample) l.curl(settings.curl ?? (target ? 0.98 : p.curl), staff ? 'staff' : !!target);
       if (target) {
         error = max(error, handPos.distanceTo(grip));
         if (target.correction)
@@ -332,7 +390,7 @@ export function* assembleActor(key, field = false) {
       };
     }
     root.updateMatrixWorld(true);
-    r.fabric?.(frame / 60, p);
+    if (!settings.sample) r.fabric?.(frame / 60, p);
     r.stats.handError = error;
     r.stats.footError = max(...sides.map((l, i) => local(l.foot).distanceTo(ankles[i])));
     r.frame = frame;

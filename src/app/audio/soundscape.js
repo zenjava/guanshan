@@ -13,6 +13,7 @@ import {falls,inlet,waterway,spring,springStart,springLip} from '../../world/wat
 import {upperJoin,lowerJoin} from '../../world/water/domain/creek-course.js';
 import {createCourtSound} from '../../features/basketball/audio/basketball-sound.js';
 import {fireworkSound} from '../../features/fireworks/audio/firework-sound.js';
+import {createStormSound} from '../../features/characters/audio/storm-sound.js';
 import {createSurfAudio} from '../../world/ocean/audio/surf-audio.js';
 import {createSkillSound} from './skill-sound.js';
 const clamp=(v,l=0,h=1)=>Math.max(l,Math.min(h,v));
@@ -25,20 +26,24 @@ export function soundWorld({camera,walker,flight,terrain,creek}){
  const panel=createAudioPanel(prefs);
  let ctx,environment,action,loading,mixer,play,setLoop,ready=false;
  let courtSound,pyro,surf,skills,skillGeneration=0;
- let surfOn=false;
+ let surfOn=false,stormSound,localStorm=false,stormPaused=false,stormGeneration=0;
  let lastStep=0,wasAir=false,wasFlying=false,airTime=0,birdTime=1.8,counter=0,stepIndex=0,lastThunder=-1;
  function open(){
    mixer=createMixer(()=>ready&&!panel.hidden()&&!session.muted);
    ({ctx,environment,action,play,setLoop}=mixer);
+   ctx.addEventListener('statechange',resumeStorm);
    loading=decode().catch(err=>{panel.describe('声音素材解码失败，画面可继续操作。');console.error('音效加载失败',err)});
    return mixer;
  }
  const session=createAudioSession({
-   open,hidden:panel.hidden,render:panel.render,persist:data=>saves.save(storeKey,data),
+   open,hidden:panel.hidden,
+   render(levels,off){panel.render(levels,off);if(!off&&localStorm)resumeStorm()},
+   persist:data=>saves.save(storeKey,data),
    clearEffects(pause){
      setSurf(null);clearCourt();
      skillGeneration++;skills?.clear();
      if(!pause)pyro?.clear();
+     if(pause||session.silent||panel.hidden()){stormGeneration++;stormSound?.clear()}
    },
    unavailable:()=>panel.describe('此浏览器未能启动音频，请允许播放声音。'),
  },panel.levels,!!prefs?.muted);
@@ -102,7 +107,7 @@ export function soundWorld({camera,walker,flight,terrain,creek}){
      const effect=id==='slip'||id==='cloth';
      mixer.repeat(id,key,effect?action:environment,effect,id==='slip'?2.87:0);
    }
-   ready=true;lastStep=walker.stepCount||0;
+   ready=true;lastStep=walker.stepCount||0;resumeStorm();
    panel.describe('雷声随距离延迟。风声和脚步随速度变化。按 U 静音。');
  }
  panel.bind(session);
@@ -127,7 +132,35 @@ export function soundWorld({camera,walker,flight,terrain,creek}){
    const mat=camera.matrixWorld.elements;
    return clamp((mat[0]*dx+mat[2]*dz)/Math.max(3,hypot(dx,dz)),-.93,.93);
  }
+ function resumeStorm(){
+   if(!localStorm||stormPaused||!ready||ctx?.state!=='running'||session.silent||panel.hidden())return;
+   stormSound??=createStormSound(mixer);
+   stormSound.rain(true);
+ }
+ async function thunder(detail) {
+   if(detail.thor==='end'||detail.thor==='suspend'){
+     stormPaused=detail.thor==='suspend';
+     if(!stormPaused)localStorm=false;
+     stormGeneration++;stormSound?.clear();
+     return;
+   }
+   if(detail.thor==='begin'){localStorm=detail.independent;stormPaused=false}
+   if(detail.thor==='resume'){stormPaused=false;resumeStorm();return}
+   if(stormPaused||session.silent||panel.hidden())return;
+   const token=stormGeneration,started=performance.now();
+   unlock();
+   if(!ctx)return;
+   if(!ready)await loading;
+   if(!ready||token!==stormGeneration||session.silent||panel.hidden()||ctx.state!=='running')return;
+   stormSound??=createStormSound(mixer);
+   stormSound.rain(localStorm);
+   const elapsed=(performance.now()-started)*.001;
+   if(detail.thor==='begin'||elapsed>detail.delay+.32)return;
+   const time=stormSound.strike(detail,elapsed);
+   if(time!==undefined){lastThunder=time;counter++}
+ }
  lightningCue.listen(async detail=>{
+   if(detail.thor)return thunder(detail);
    if(!ctx||session.muted||panel.hidden())return;
    const {x,z,distance,delay,intensity,hostile}=detail;
    const t=ctx.currentTime;
@@ -258,6 +291,6 @@ export function soundWorld({camera,walker,flight,terrain,creek}){
    setLoop('cloth',0);
  }
  return {step,pause,unlock,court,clearCourt,firework,getActionBus,mountain,water,toggle,get silent(){return session.silent},stopFireworks:()=>pyro?.clear(),get status(){
-   return {lastAction,actionCount,skillVoices:skills?.active??0,ready,surf:surfOn,muted:session.muted,context:ctx?.state,loops:mixer?.count??0,time:ctx?.currentTime,lastThunder,counter,steps:stepIndex,rms:mixer?.rms()??0};
+   return {lastAction,actionCount,skillVoices:skills?.active??0,ready,stormVoices:stormSound?.voices??0,stormRain:!!stormSound?.raining,surf:surfOn,muted:session.muted,context:ctx?.state,loops:mixer?.count??0,time:ctx?.currentTime,lastThunder,counter,steps:stepIndex,rms:mixer?.rms()??0};
  }};
 }

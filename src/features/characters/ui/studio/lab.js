@@ -1,5 +1,17 @@
 import { gazeTracker } from './gaze.js';
 import { featureStudio } from './features.js';
+import {
+  practice,
+  MOVEMENT,
+  COMBO,
+  practiceClip,
+  practiceStage,
+  practiceControls,
+  practiceViews,
+  seconds,
+  poseFrame,
+} from './practice.js';
+import { roles, sequence } from './clips.js';
 import { inspect } from './optics.js';
 import { stage } from './stage.js';
 import { V, D, cos, sin, smooth, max, clamp } from '../../rendering/human/sculpt.js';
@@ -12,6 +24,11 @@ import { precipitation } from './rain.js';
 import { panels, cast, slug, updateStat } from './panels.js';
 import { views, expression, posture, activeClip, camera } from './play.js';
 Object.assign(cams, {
+  实战: [-169, 10],
+  脚步: [-68, 8],
+  握刀: [-72, 15],
+  双手: [-27, 19],
+  颈部: [-56, 8],
   面部: [-13, 4],
   侧面: [-86, 5],
   上身: [-23, 5],
@@ -35,6 +52,17 @@ const app = stage($('gl')),
   rain = precipitation(app.scene);
 const examine = inspect(app);
 const s = {
+  runner: 3,
+  stage: -1,
+  link: -1,
+  part: -1,
+  fast: true,
+  trace: true,
+  steps: false,
+  zone: false,
+  focus: 'body',
+  neck: 5,
+  neckTurn: 0,
   separation: 94,
   tab: 0,
   id: 4,
@@ -55,6 +83,7 @@ const s = {
   fur: true,
   count: 100000,
   weather: 0,
+  breeze: 0,
   wind: 0,
   direction: 0,
   rain: 0,
@@ -67,6 +96,7 @@ const s = {
   palm: null,
   gaze: gazeTracker(),
 };
+let rehearsal;
 let actor,
   collection = new Map(),
   beats = [],
@@ -84,6 +114,8 @@ const ctl = controls(app, {
     active: s.gaze.active,
     onSeek: onPlay,
     silence: () => {},
+    seconds: frame => seconds(s, frame),
+    poseFrame: t => poseFrame(s, t),
   }),
   { S } = ctl;
 const features = featureStudio(app, ctl);
@@ -178,18 +210,20 @@ function choiceViews(label) {
     features.views();
     return;
   }
-  let options = views[s.tab];
+  let options = practice(s) ? practiceViews(s) : views[s.tab];
   if (!s.tab && s.id === 6) options = ['面部', '全身', '侧面', '佩刀', '背面'];
   ctl.views(options, label || options[0]);
   viewChanged(S.view);
 }
 function clip(go = true) {
-  const [end, segments] = s.features ? [480, features.beats] : activeClip(s);
+  const [start, end, segments] = s.features ? [0, 480, features.beats] : practice(s) ? practiceClip(s) : [0, ...activeClip(s)];
   beats = segments;
   lastPhase = -1;
   $('beats').innerHTML = segments.map(([f, name], i) => btn(pad(i + 1) + '　' + name, 'frame:' + f)).join('');
-  $('marks').innerHTML = segments.map(([f]) => '<i style="left:' + (100 * f) / end + '%"></i>').join('');
-  ctl.clip(0, end, 0, go);
+  $('marks').innerHTML = segments
+    .map(([f]) => '<i style="left:' + (100 * (f - start)) / (end - start) + '%"></i>')
+    .join('');
+  ctl.clip(start, end, start, go);
 }
 function page(i, target, detail = false) {
   s.gaze.clear();
@@ -197,25 +231,30 @@ function page(i, target, detail = false) {
   if (s.features) features.reset();
   s.tab = i;
   s.palm = i === 4 ? palmStudy(ctl, s, clip, menu) : null;
+  rehearsal?.reset();
+  s.part = s.stage = s.link = -1;
+  s.neckTurn = 0;
+  s.focus = 'body';
+  if (practice(s)) rehearsal ??= practiceStage(app);
   s.wire = false;
   s.manual = false;
   s.curl = null;
   s.closed = 0;
   s.preset = -1;
   blink = null;
-  s.move = i === 1 ? 'ready' : i === 5 ? 'run' : 'idle';
-  let id = target ?? [s.hero, s.guard, s.eye, 3, -1, 3][i];
+  s.move = i === 1 ? 'ready' : i === 5 || i === MOVEMENT ? 'run' : i === COMBO ? 'combo' : 'idle';
+  let id = target ?? [s.hero, s.guard, s.eye, 3, -1, 3, s.runner, 0][i];
   if (i === 2) s.eye = id;
   use(id);
   choiceViews(i === 2 && location.hash === '#gaze' ? '面部' : undefined);
-  S.speed = s.features || i === 5 ? 0.5 : i === 4 ? 0.25 : 1;
+  S.speed = s.features || practice(s) || i === 5 ? 0.5 : i === 4 ? 0.25 : 1;
   ctl.transport();
   clip();
   menu();
   $('side').scrollTop = 0;
   if (!first && innerWidth <= 880) $('work').scrollIntoView({ block: 'start', behavior: 'instant' });
   first = false;
-  const kind = s.features ? '五官' : ['造型', '守军', '视线', '发丝', '手部', '跑姿'][i];
+  const kind = s.features ? '五官' : ['造型', '守军', '视线', '发丝', '手部', '跑姿', '动作拆解', '四段突刺'][i];
   document.title = kind + ' · 观山村人物试演';
   const selected = document.querySelector('#nav .on');
   if (selected?.offsetLeft + selected?.offsetWidth > $('nav').clientWidth)
@@ -251,6 +290,7 @@ function onPlay() {
   }
 }
 function click(k, v) {
+  if (practice(s) && practiceControls(s, ctl, k, v, { clip, views: choiceViews, menu, use })) return;
   let n = Number(v),
     refresh = true;
   if (s.palm?.click(k, v)) {
@@ -286,6 +326,7 @@ function click(k, v) {
   if (k === 'tab') {
     if (n === s.tab) return;
     if (n === 2 && s.tab < 2) s.eye = s.id;
+    if (n === MOVEMENT && s.tab < 2) s.runner = s.id;
     if (n !== 2 && s.tab === 2) s.eye = 3;
     page(n);
     return;
@@ -356,6 +397,7 @@ function click(k, v) {
   else if (k === 'wire') s.wire = !s.wire;
   else if (k === 'legacy') s.legacy = !!n;
   else if (k === 'count') s.count = n * 10000;
+  else if (k === 'breeze') s.breeze = n;
   else if (k === 'weather') {
     s.weather = n;
     s.rain = [0, 0, 86][n];
@@ -396,6 +438,9 @@ function input(k, n) {
     s.closed = n;
   } else if (k === 'separation') {
     s.separation = n;
+  } else if (k === 'neckTurn') {
+    s.neckTurn = n;
+    ctl.play(false);
   } else if (k === 'glow') {
     s.glow = n;
     s.reflect = true;
@@ -456,6 +501,13 @@ function info(f) {
     lastPhase = idx;
     [...$('beats').children].forEach((b, i) => b.classList.toggle('current', i === idx));
   }
+  if (practice(s)) {
+    const step = sequence(s);
+    $('title').textContent = step.name;
+    $('above').textContent = roles[s.id] + '　/　' + (s.tab === COMBO ? '三尖两刃刀' : '动作拆解');
+    $('phase').textContent = beats[idx][1];
+    return;
+  }
   const name = s.features
     ? features.title
     : s.tab < 2
@@ -498,32 +550,39 @@ function draw(dt, staticPose) {
   app.fill.position.set(az > 0 ? -4 : 3.8, 1.1, 4);
   app.rim.position.set(az > 0 ? -3.4 : 3.4, 3, -3.8);
   hair.object.visible = false;
-  let wind = V();
+  const breeze = s.tab === 0 || practice(s) ? s.breeze : 0;
+  const rainfall = hairMode ? s.rain / 100 : breeze === 2 ? 0.86 : 0;
+  const running = s.tab === 5 || s.move === 'run';
+  const speed = hairMode ? s.wind : breeze === 2 ? 9.1 : breeze === 1 ? 5.4 : running ? 3.4 : 0;
+  const direction = hairMode ? s.direction : running ? 89 : 10;
+  const wind = V(cos(direction * D) * speed * 0.39, 0, -sin(direction * D) * speed * 0.39);
   if (hand) {
     s.palm.sample(actor, f);
     s.touch.forEach((w, i) => setMeter('d' + i, Math.round(w * 100)));
   } else {
-    const p = posture(s, f);
+    const p = practice(s) ? rehearsal.draw(s, actor, f) : posture(s, f);
     const e = s.features?.sample() ?? (eye ? s.gaze.sample(t, dt * S.speed, staticPose, s.manual, s.closed) : null);
     const [x, y, b] = e ? [e.x, e.y, e.blink] : expression(s, f);
     if (e) Object.assign(p, { look: e.yaw, nod: e.nod, tilt: e.tilt, pitch: 0, roll: 0, yaw: 0, hipTurn: 0 });
-    actor.pose(p, f, { x, y, blink: b, sun: light, reflect: s.reflect ? s.glow * 0.01 : 0, expression: e });
-    if (id === 4) actor.face.fur?.(t, light, 0.35, s.fur);
-    if ([3, 5, 6].includes(id)) {
-      let quick = staticPose || !S.playing || !hairMode;
+    const settings = { x, y, blink: b, sun: light, reflect: s.reflect ? s.glow * 0.01 : 0, expression: e };
+    if (s.tab === MOVEMENT && s.move === 'watch') Object.assign(settings, { neck: s.neck, bend: s.neckTurn });
+    actor.pose(p, f, settings);
+    if (id === 4) actor.face.fur?.(t, light, speed * 0.21, s.fur);
+    if ([0, 3, 5, 6, 8].includes(id)) {
+      const quick = staticPose || !S.playing;
+      const close = (['面部', '上身', '发梢', '斜侧', '侧面'].includes(S.view) && !practice(s)) || eye;
       hair.object.visible = true;
       let u = hair.update(actor, t, dt * S.speed, {
-        count: hairMode ? s.count : 100000,
-        speed: hairMode ? s.wind : s.tab === 5 ? 1.75 : 0.17,
-        dir: hairMode ? s.direction : s.tab === 5 ? 89 : 4,
-        rainfall: hairMode ? s.rain / 100 : 0,
-        wet: hairMode ? s.actualWet : 0,
+        count: hairMode ? s.count : close ? 100000 : 22000,
+        speed,
+        dir: direction,
+        rainfall,
+        wet: hairMode ? s.actualWet : rainfall,
         sun: light,
         staticPose: quick,
       });
       if (hairMode) {
         s.actualWet = u;
-        wind.set(cos(s.direction * D) * s.wind * 0.39, 0, -sin(s.direction * D) * s.wind * 0.39);
         updateStat('hairStats', {
           实际绘制: s.count.toLocaleString('en-US') + ' 根',
           湿润度: Math.round(u * 100) + ' %',
@@ -555,11 +614,18 @@ function draw(dt, staticPose) {
       });
     }
   }
-  if (!s.features && !hand) camera(ctl, s, actor);
+  const perspective = practice(s) && S.view === '实战' ? 62 : 30;
+  if (app.camera.fov !== perspective) {
+    app.camera.fov = perspective;
+    app.camera.updateProjectionMatrix();
+  }
+  if (practice(s)) updateStat('angles', rehearsal.after(s, actor, ctl, f));
+  else if (!s.features && !hand) camera(ctl, s, actor);
   examine(actor, eye && S.view === '眼球分层', s.separation, ctl);
-  const full =
-    ['全身', '侧面', '正面', '背面', '斜侧'].includes(S.view) &&
-    (temple || s.tab === 5 || (s.tab === 0 && S.view !== '侧面'));
+  const full = practice(s)
+    ? !['颈部', '双手', '握刀'].includes(S.view)
+    : ['全身', '侧面', '正面', '背面', '斜侧'].includes(S.view) &&
+      (temple || s.tab === 5 || (s.tab === 0 && S.view !== '侧面'));
   app.floor.visible = app.discs.visible = full;
   app.scene.fog.density = full ? 0.069 : 0.05;
   app.camera.getWorldDirection(center);
@@ -574,8 +640,8 @@ function draw(dt, staticPose) {
     app.key.shadow.normalBias = clamp(d * 0.0025, 0.00037, 0.004);
     app.key.shadow.bias = -0.000049;
   }
-  rain(t, center, wind, hairMode ? s.rain / 100 : 0);
-  bones(actor, s.wire && (hand || s.tab === 5), hand ? 'hand' : 'body');
+  rain(t, center, wind, rainfall);
+  bones(actor, s.wire && (hand || s.tab === 5 || practice(s)), hand ? 'hand' : practice(s) ? s.focus : 'body');
   info(f);
 }
 const query = new URLSearchParams(location.search);
@@ -624,17 +690,19 @@ function route() {
     else if (params.has('f')) ctl.seek(+params.get('f') || 0);
   } else if (location.hash === '#features') page(2, s.eye, true);
   else if (location.hash === '#gaze') page(2, s.eye);
+  else if (location.hash === '#cast') page(0);
   else page(max(0, slug.indexOf(location.hash.slice(1) || 'eyes')));
 }
 window.addEventListener('hashchange', route);
 function start() {
   if (loaded) return;
   loaded = true;
-  const initial = Number(query.get('figure'));
+  const initial = query.has('figure') ? Number(query.get('figure')) : -1;
+  if (Number.isInteger(initial) && roles[initial]) s.runner = initial;
   if (Object.hasOwn(cast, initial)) {
     s.eye = initial;
     if (initial >= 9) s.guard = initial;
-    else if (initial !== 3) s.hero = initial;
+    else s.hero = initial;
   }
   route();
   ctl.start();

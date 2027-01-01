@@ -16,6 +16,7 @@ import { createArenaDragon } from './arena-dragon.js';
 import { createMapPeople } from '../../people/application/village-people.js';
 import { formZoneContains } from '../../equipment/domain/form-skills.js';
 import { erlangSpear, staffUltimateMotion } from '../../equipment/domain/forms.js';
+import { stormDistanceSquared } from '../../characters/domain/storm-domain.js';
 import { characters } from '../../characters/domain/characters.js';
 import { arenaCharacters } from './arena-characters.js';
 import { erlangUltimate } from './erlang-ultimate.js';
@@ -30,10 +31,13 @@ const sound = (name, info) =>
 export function createArena({ scene, terrain, camera, walker, enterWalk, rememberView, flight, villagePeople, notice, canvas, pauseWorld,borrowMount }) {
   const { x: X, z: Z } = arenaSite;
   const people = createMapPeople({
+    training:true,
     scene, camera, id:'arena', perKind:2, playerPosition:()=>walker.position,
     landingAt(x,z) {
-      if (atField(x,z,-1) && !inCover(x,z,0.65) && (!arenaSite.whole || !terrain.isBlocked(x,z) && !isBrook(x,z)))
-        return V(x,terrain.ground(x,z),z);
+      if (!atField(x,z,-1) || inCover(x,z,0.65) || (arenaSite.whole && (terrain.isBlocked(x,z) || isBrook(x,z)))) return;
+      for (const enemy of red.people)
+        if (enemy.hp && (x-enemy.p.x)**2 + (z-enemy.p.z)**2 < .92**2) return;
+      return V(x,terrain.ground(x,z),z);
     },
     clear(from,to,ray) {
       const length=ray.subVectors(to,from).length();
@@ -87,11 +91,11 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     terrain,
     walker,
     camera,
-    onHit(a, loss) {
+    onHit(a, loss, cause) {
       if (!active || mode) return;
       if (staff?.landedFor !== 0 && !erlang.casting) {
         announce(a.name + (a.hp ? '  −' + loss : ' · 已淘汰'), 0.69);
-        sound('tag', { x: a.p.x, z: a.p.z });
+        if (cause !== 'lightning') sound('tag', { x: a.p.x, z: a.p.z });
       }
       if (red.remaining === 0) {
         intermission = 4;
@@ -118,7 +122,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
   });
   const erlang = erlangUltimate({ scene, terrain, walker, opponents:red, announce,
     impact:() => sound('weapon-impact', { form:erlangSpear.id, ultimate:true }) });
-  const hero = arenaCharacters({ scene, terrain, walker, opponents: red, announce, strikeForm, sound });
+  const hero = arenaCharacters({ scene, camera, terrain, walker, opponents: red, announce, strikeForm, sound });
   function characterEnabled() {
     return active && !mode && !mounted && !gear.open && walker.active && !walker.flying &&
       !walker.portrait && !arenaSurface.overlay() && walker.avatar !== 'default';
@@ -188,7 +192,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     hud.renderMagic(spell, !mounted && (gear.kind === 'sword' || !gear.aiming), intermission);
     return spell;
   }
-  function castSky() {
+  function castSky(id) {
     if (!sky || !active || mode || gear.open || !walker.active || (!mounted && walker.flying) || walker.portrait ||
         arenaSurface.overlay()) return false;
     if (intermission) {
@@ -197,7 +201,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     }
     // Spell input is independent of equipment. In particular it never lowers
     // a raised sight or cancels a burst held by the player's other hand.
-    const fired = sky.cast();
+    const fired = sky.cast(typeof id==='string'?id:undefined);
     refreshSkill();
     focusCanvas(canvas);
     return fired;
@@ -610,10 +614,10 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     const p = walker.position;
     const playing = walker.active && !flight.active && !walker.portrait;
     const ambient = active && !arenaSite.heaven;
-    people.update(t,ambient ? lastMap : null,ambient ? p : null,walker.viewYaw);
     if (!playing && !mounted && arts) arts.clear();
     const paused = suspend || gear.open || mode === 'pause' || (active && !playing);
     const delta = paused ? 0 : dt;
+    people.update(t,ambient ? lastMap : null,ambient ? p : null,walker.viewYaw,delta);
     timeout -= delta;
     bladeSkills.tick(delta);
     if (arts && delta > 0) arts.update(delta);
@@ -711,7 +715,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
   return {
     start,
     choose,lobby,
-    castSkill: castSky,
+    castSkill: castSky,castCharacter,transformCharacter,
     refreshSkill,
     bladeSkills,
     get mounted() { return !!mounted; },
@@ -758,12 +762,12 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
       }
     },
     lightningTarget(from, damage, excluded, range = Infinity) {
-      if (!active || mode || intermission) return null;
+      if (!active || mode || pre || intermission) return null;
       let nearest, distance = range ** 2;
       for (const enemy of red.people) {
         if (!enemy.hp || excluded?.has(enemy)) continue;
-        const d = enemy.p.distanceToSquared(from);
-        if (d < distance) { nearest = enemy; distance = d; }
+        const d = stormDistanceSquared(enemy.p,from);
+        if (d <= distance) { nearest = enemy; distance = d; }
       }
       if (!nearest) return null;
       return {
@@ -771,7 +775,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
         strike() {
           const point = nearest.p.clone();
           point.y += 1.3 - .36 * nearest.low;
-          return red.hurt(nearest, damage).hit ? point : null;
+          return red.hurt(nearest, damage, 'lightning').hit ? point : null;
         },
       };
     },
@@ -779,6 +783,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
     castStaff,
     castErlang,
     get characterCasting(){return hero.casting},
+    get characterCooldown(){return hero.cooldown},
     get erlangCasting(){return erlang.casting},
     get erlangCooldown(){return erlang.cooldown},
     get erlangRemaining(){return erlang.remaining},
@@ -811,6 +816,7 @@ export function createArena({ scene, terrain, camera, walker, enterWalk, remembe
         participants:active?total+1:0,cover:arenaSite.plan.blocks.length,
         navigation:active?red.navigation:null,
         ...(active && arenaSite.heaven && { guards:red.guards }),
+        ...(active && !arenaSite.heaven && { rivals:red.rivals }),
         view:(mounted?.first ?? walker.firstPerson)?'first':'third',
         ...(mounted ? {mounted:true,dragon:mounted.status} : {}),
         hp,

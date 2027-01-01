@@ -1,5 +1,5 @@
 // The stage and the live character load exactly the same surface maps and mesh.
-// Keep the six thumbnails out of the gameplay transfer.
+// Keep the studio thumbnails out of the gameplay transfer.
 const { readFileSync } = require('node:fs');
 const read = name => readFileSync('assets/human/' + name);
 module.exports = (
@@ -9,7 +9,7 @@ module.exports = (
   const layout = parts.map(([name, bytes]) => [name, bytes.length]);
   const body = [asset('bin', Buffer.concat(parts.map(([, bytes]) => bytes))), layout];
   const portraits = Object.fromEntries(
-    [4, 5, 6, 9, 10, 11].map(id => {
+    [0, 3, 4, 5, 6, 9, 10, 11].map(id => {
       const key = 'person' + id;
       return [key, asset('jpg', read(key + '.jpg'))];
     })

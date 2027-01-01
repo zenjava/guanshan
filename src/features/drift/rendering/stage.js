@@ -94,8 +94,8 @@ export function stage({track,renderer,environment,render}){
   shadow.geometry.name=shadow.name='黄旗尖·轮下接触阴影';
   const direction=new T.Vector3(),origin=new T.Vector3();
   const facing=new T.Vector3(), road={};
-  let driver;
-  const people=createMapPeople({scene,camera,id:'drift',perKind:1,
+  let driver, populationTime=0;
+  const people=createMapPeople({training:true,scene,camera,id:'drift',perKind:1,
     landingAt(x,z) {
       const p=driver.pose;
       const along=(x-p.x)*p.rz-(z-p.z)*p.rx;
@@ -211,7 +211,8 @@ export function stage({track,renderer,environment,render}){
     }
     driver=r;
     camera.getWorldDirection(facing);
-    people.update(r.elapsed,garage?'drift-garage':'drift',origin,Math.atan2(facing.x,facing.z));
+    populationTime+=dt;
+    people.update(populationTime,garage?'drift-garage':'drift',origin,Math.atan2(facing.x,facing.z));
     mirrors.draw(camera,car,r,!garage&&first,traffic);
     effects.tick(dt,r,root,first);
     skills();

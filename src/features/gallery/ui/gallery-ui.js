@@ -2,7 +2,6 @@
 // with the existing village canvas. Only the buttons and an open sheet catch it.
 export const galleryStyle = `
 body.botanical main, body.botanical #restore {visibility:hidden!important;pointer-events:none}
-body.botanical #spell-dock {display:none!important}
 #plant-gallery {
   --paper:#fff9e9;--ink:#1b342b;--soft:#e1eacf;--line:#f6f2d436;
   --edge:clamp(24px,3.65vw,76px);

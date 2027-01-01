@@ -188,6 +188,7 @@ export function createDrift({canvas,renderer,render,environment,audio,notice}){
     refresh=.06;
     ui.draw(run,phase,count,first,run.elapsed<hintUntil?hint:'',competition);
   }
+  let garageTime=0;
   function update(dt,skills){
     if(!exit)return;
     try{
@@ -195,10 +196,13 @@ export function createDrift({canvas,renderer,render,environment,audio,notice}){
       const moving=play();
       if(moving)step(dt);
       if(phase==='race')sound.update(run);
-      if(!dirty&&!moving){skills();return}
+      const garage=phase==='garage';
+      garageTime=garage?garageTime+dt:0;
+      if(!dirty&&!moving&&garageTime<1/18){skills();return}
       refresh-=dt;
       if(refresh<=0||dirty)paint();
-      world.draw(run,Math.min(dt,.12),phase==='garage',first,pan,skills);
+      world.draw(run,Math.min(garage?garageTime:moving?dt:0,.12),garage,first,pan,skills);
+      garageTime=0;
       dirty=false;
     }catch(e){fail(e)}
   }

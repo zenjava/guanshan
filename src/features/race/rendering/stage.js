@@ -21,7 +21,7 @@ export function createStage({environment,render,renderer},inspect,viewport){
   // Only dispose what was built here. Cross-world effects own their meshes.
   const owned=scene.children.slice();
   const facing=new T.Vector3();
-  const people=createMapPeople({scene,camera,id:'race',perKind:1,
+  const people=createMapPeople({training:true,scene,camera,id:'race',perKind:1,
     landingAt(x,z) {
       const radius=Math.hypot(x,Math.max(0,Math.abs(z)-STRAIGHT*.5));
       const lane=radius-R;
@@ -31,7 +31,9 @@ export function createStage({environment,render,renderer},inspect,viewport){
   });
   const bodyContact=createVehicleContact(people), hull={width:.39,length:1.06,nose:1.51,height:2.15};
   let viewKey='', previousHeat, previousHeading;
-  function paint(state){
+  let populationTime=0;
+  function paint(state,dt=0){
+    populationTime+=Math.min(.12,dt);
     const {heat,rider,distance,phase,count}=state;
     const preview=phase==='lobby',h=heat.player;
     const p=preview?show:h.p;
@@ -85,7 +87,7 @@ export function createStage({environment,render,renderer},inspect,viewport){
       runner.p=old;
     }
     camera.getWorldDirection(facing);
-    people.update(heat.elapsed,preview?'race-lobby':'race',pos,Math.atan2(facing.x,facing.z));
+    people.update(populationTime,preview?'race-lobby':'race',pos,Math.atan2(facing.x,facing.z));
     render(camera,scene);
   }
   function dispose(){

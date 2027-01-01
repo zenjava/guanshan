@@ -133,8 +133,11 @@ export function createSnowWorld({canvas,renderer,render,environment,audio,notice
    const {scene,camera,env}=createSnowStage(environment,initialWeather,innerWidth,innerHeight);
    const route=createSnowRoute(),context={scene,camera,renderer,route,env,tiles,massif};
    const snowView=vec3();
-   const people=own(createMapPeople({scene,camera,id:'snow',perKind:2,
-     landingAt:(x,z)=>vec3(x,route.height(x,z),z),
+   const people=own(createMapPeople({training:true,scene,camera,id:'snow',perKind:2,
+     landingAt(x,z){
+       const y=route.height(x,z);
+       if(!forest.sweep(x,z,x,z,.38,y))return vec3(x,y,z);
+     },
    }));
    const lights=own(lighting(context));
    const surface=context.surface=own(createSnowSurface(context));

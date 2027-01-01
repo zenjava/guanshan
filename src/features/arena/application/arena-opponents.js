@@ -3,6 +3,7 @@ import { vec3 } from '../../../engine/spatial/coordinates.js';
 import { surfaceProbe } from '../../../engine/rendering/scene-queries.js';
 import {makeShot} from '../rendering/training-shot.js';
 import { makeRival } from '../rendering/arena-actors.js';
+import { rivalDetail } from '../rendering/rival-detail.js';
 import { createHitQuery } from '../rendering/arena-contact.js';
 import { arenaSite, coverDepth, inCover, openPath, atField } from './arena-field.js';
 import { sweepSphere } from '../../hunting/domain/bird-flight.js';
@@ -126,7 +127,7 @@ export function opponents({ scene, terrain, walker, camera, onDamage, onHit, onF
   let seed = 4273;
   const networks=new Map(),nearby=neighbours();
   const worldTerrain = worldArenaTerrain(terrain);
-  let network=null, world=false, heaven=false, guards, gods=[];
+  let network=null, world=false, heaven=false, guards, rivals, gods=[];
   const deities=arenaDeities({scene,camera,terrain,onDamage,onCast});
   function clearance(from, direction, distance) {
     return world ? worldTerrain.clearance(from, direction, distance) : coverDepth(from, direction, distance);
@@ -161,6 +162,7 @@ export function opponents({ scene, terrain, walker, camera, onDamage, onHit, onF
     world=arenaSite.whole;
     heaven=arenaSite.heaven;
     if(heaven)guards??=createHeavenGuards(scene,HEAVEN_OPPONENTS);
+    else rivals ??= rivalDetail();
     if(arenaSite.custom&&!networks.has(map))networks.set(map,crowdRoutes());
     network=networks.get(map);
     if (!world&&!network&&!path) path = paths();
@@ -236,6 +238,7 @@ export function opponents({ scene, terrain, walker, camera, onDamage, onHit, onF
     people = [];
     shots.length = 0;
     guards?.hide();
+    rivals?.clear();
     if(gods.length)deities.clear();
     gods=[];
     enemyCount = 0;
@@ -464,7 +467,7 @@ export function opponents({ scene, terrain, walker, camera, onDamage, onHit, onF
     if(heaven){
       deities.update(gods,dt,clock,fight,walker.position,rider,sight);
       guards.update(people,camera,clock);
-    }
+    } else rivals?.update(people, camera, clock);
     if (!fight) {
       lastCentre.copy(aim);
       for (const b of shots) b.root.visible = false;
@@ -550,14 +553,14 @@ export function opponents({ scene, terrain, walker, camera, onDamage, onHit, onF
     if (kind === 'knife' && dist(point, walker.position) > reach) return null;
     return { id: chosen.id, name: chosen.name, distance: closest, point };
   }
-  function hurt(a, amount) {
+  function hurt(a, amount, cause) {
     if (!a || a.hp <= 0) return { hit: false };
     a.tracking = 0;
     a.hit = 0;
     a.hp = max(0, a.hp - amount);
     a.decide = min(a.decide, clock + 0.35);
     if (!a.hp) enemyCount--;
-    onHit(a, amount);
+    onHit(a, amount, cause);
     return { duel: true, id: a.id, name: a.name, hit: true, damage: amount, hp: a.hp };
   }
   function hit({ kind, id }) {
@@ -585,6 +588,7 @@ export function opponents({ scene, terrain, walker, camera, onDamage, onHit, onF
     get people() {
       return people;
     },
+    get rivals() { return rivals?.status; },
     get guards(){return heaven?guards?.status:undefined},
     get remaining() {
       return enemyCount;

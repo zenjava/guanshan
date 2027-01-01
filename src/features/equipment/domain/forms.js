@@ -1,3 +1,4 @@
+import { basicForm } from './basic-forms.js';
 import { formSkills, staffStrikes } from './form-skills.js';
 
 // Original village routines. Angles are authored in degrees in the visitor's
@@ -94,6 +95,8 @@ export const forms = [
     [.79,33,-10,-3,6,-16,33,18], [.90,-8,-14,0,-22,-26,30,3],
   ]),
 ];
+
+for (const move of forms) move.basic = basicForm(move, form);
 
 export const goldenStaff = form('jingubang', '如意金箍棒', '擎天镇山', .94, .61, 2.2, 1.35, .42, 0xffba49, [
   [28,-33,0,-7,-25,34,8], [.23,21,-97,-19,-8,17,30,-17],

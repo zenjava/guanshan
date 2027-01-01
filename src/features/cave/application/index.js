@@ -327,9 +327,14 @@ export function createGrotto({exit}){
       if(court)stage.animate(t);
       else{stage.halo.rotation.y=t*1.16;stage.halo.position.y=stage.goal.y-.56+.16*sin(t*1.39)}
       camera();update();
-      people??=createMapPeople({scene,camera:cam,id:'cave',perKind:2,
+      people??=createMapPeople({training:true,scene,camera:cam,id:'cave',perKind:2,
         landingAt(x,z) {
           const y=walking.floorAt(x,z);
+          if(!court){
+            const s=-z, edge=abs(x-trailX(level,s));
+            if(y+depth<waterY-.08 && hypot(x,z)>SHAFT+1.42)return null;
+            if(ledge(level,s)&&s>SHAFT&&s<halls[level].walk+.44&&edge>1.31&&edge<1.91)return null;
+          }
           if (!stage.blocked(x,y+depth+0.65,z) && !stage.blocked(x,y+depth+1.7,z)) return V(x,y,z);
         },
         clear(from,to,ray) {

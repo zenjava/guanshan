@@ -92,7 +92,7 @@ export function createStageCombat({walker, equipment, targets, notice, selectSha
       if (!enemy.hp || Math.abs(enemy.p.y - cast.origin.y) > (cast.form.range ? 5 : 1.85) ||
           !pulse.zones.some(zone=>formZoneContains(cast,zone,enemy.p)) || enemy.exposed && !enemy.exposed(from)) continue;
       const hit=targetsPort.hurt(enemy,pulse.damage,from);
-      if (hit.hit) hits.push({...hit,id:enemy.id});
+      if (hit.hit) hits.push({...hit,id:enemy.id,point:hit.point??enemy.p});
       if (cast.form.range && hits.length) break;
     }
     return hits;
@@ -129,7 +129,7 @@ export function createStageCombat({walker, equipment, targets, notice, selectSha
     skillActor().strike(move);
     if(move.id==='knife')cue('art',formCue(move));
     weapon={...startFormSkill(move,foot,yaw),age:0,hits:new Set()};
-    last={name:move.action,form:move.id,hits:0};
+    last={name:move.action,form:move.id,basic:!!move.isBasic,hits:0};
     notice(move.action);
     return true;
   }
@@ -188,7 +188,7 @@ export function createStageCombat({walker, equipment, targets, notice, selectSha
     if (!heroCooldowns[id] || castBusy() || !ready(id,skill.ability)) return false;
     yaw=authoredYaw;
     followsView=false;
-    heroes ??= arenaCharacters({scene:stage.scene,terrain:{ground:floor},walker:heroWalker,opponents:targetsPort,
+    heroes ??= arenaCharacters({scene:stage.scene,camera:stage.camera,terrain:{ground:floor},walker:heroWalker,opponents:targetsPort,
       announce:notice,strikeForm,sound:cue,travel:true});
     const gearPort={beginCharacterStrike:move=>skillActor().strike(move),get model(){return actor?.model(skill.weapon);}};
     if(!heroes.start(gearPort))return false;
@@ -200,6 +200,7 @@ export function createStageCombat({walker, equipment, targets, notice, selectSha
   }
   function supports(action,slot) {
     if(!slot)return false;
+    if(action==='basic')return !slot.nativeWeapon && !!gear.form?.basic;
     if(action==='transform')return walker.avatar==='wukong' && !slot.nativeArena;
     if(action==='hero')return walker.avatar!=='default' && !slot.nativeArena;
     if(action==='ultimate')return !slot.nativeArena && (gear.form===goldenStaff || gear.form===erlangSpear);
@@ -217,6 +218,7 @@ export function createStageCombat({walker, equipment, targets, notice, selectSha
       notice(id?'七十二变 · '+animalForms[id]:'七十二变 · 恢复本体');
       return true;
     }
+    if(action==='basic')return beginWeapon(gear.form.basic);
     if(action==='hero')return hero();
     if(action==='ultimate')return ultimate(gear.form.id);
     if(gear.kind==='sword')return false;
@@ -247,13 +249,18 @@ export function createStageCombat({walker, equipment, targets, notice, selectSha
     if (followsView) yaw=authoredYaw;
     if (stage.projection && walker.animal) skillActor();
     charge.update(dt,beginWeapon);
+    if (weapon && weapon.form.id!=='knife' && gear.form?.id!==weapon.form.id) {
+      weapon=null;
+      actor?.resetStrike();
+      fx?.clear();
+    }
     if (weapon) {
       const cast=weapon;
       cast.age+=dt;
       const phase=Math.min(1,cast.age/cast.form.seconds);
       advanceFormSkill(cast,phase,pulse=>{
-        effect().show(cast,pulse,actor?.model(cast.form.id));
         const strikes=strikeForm(cast,pulse);
+        effect().show(cast,pulse,actor?.model(cast.form.id),strikes);
         for (const hit of strikes) cast.hits.add(hit.id);
         last.hits=cast.hits.size;
         duelCue.emit(contactCue(cast,strikes.length>0));
@@ -319,5 +326,5 @@ export function createStageCombat({walker, equipment, targets, notice, selectSha
       putCameraBack?.();
     };
   }
-  return {use,supports,frame,clear,prepareRender,staffKey,cancelCharge:()=>charge.cancel(),get charging(){return charge.holding},get status(){return last;}};
+  return {use,supports,frame,clear,prepareRender,staffKey,cooldown:id=>Math.max(0,(remaining.get(id)??0)-elapsed),cancelCharge:()=>charge.cancel(),get charging(){return charge.holding},get status(){return last;}};
 }

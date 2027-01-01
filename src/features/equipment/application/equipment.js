@@ -43,6 +43,7 @@ export function createEquipment({
   enterWalk,
   goHunt,
   goBirds,
+  gearChanged,
   duel,
   blocked,
 }) {
@@ -52,7 +53,7 @@ export function createEquipment({
   const {blade,grip,disposeGeometry}=mountGear(gear,walker.weaponSocket);
   const rack = racks();
   const areas = formSkillEffects(scene, (x,z)=>terrain.ground(x,z));
-  const modelFor = id => formById.has(id) ? rack.get(id) : gear[id];
+  const modelFor = id => formById.has(id) ? rack.get(id, walker.avatar) : gear[id];
   const cabinet = openCabinet(ui,renderer,modelFor,equip);
   let form = null, melee = null, streak = null, held = null;
   const staffInput = staffAttack();
@@ -177,24 +178,33 @@ export function createEquipment({
     if (!isBusy()) focus();
     return true;
   }
+  function mountForm(model) {
+    held?.removeFromParent();
+    held = model;
+    if (!held) return;
+    grip.add(held);
+    held.visible = true;
+    held.userData.swing?.(-1);
+  }
+  function syncScabbard() {
+    // Switching character while the jian is drawn must swap only the mesh.
+    if (form?.id !== 'jian') return;
+    const model = modelFor(form.id);
+    if (held !== model) mountForm(model);
+  }
   function selectGear(next) {
     if (!keys.includes(next) && !formById.has(next)) return false;
     const choice = formById.get(next) || null;
     const slot = choice ? 'knife' : next;
     if (walker.equip(slot === 'sword' ? 'knife' : slot, choice) === false) return false;
     cancelContact();
-    held?.removeFromParent();
-    held = choice && modelFor(next);
     form = choice;
     kind = slot;
-    if (held) {
-      grip.add(held);
-      held.visible = true;
-      held.userData.swing?.(-1);
-    }
+    mountForm(choice && modelFor(next));
     for (const [k, g] of Object.entries(gear)) g.visible = k === kind && !form;
     grip.visible = (grip.parent !== walker.weaponSocket || !isBusy()) && kind !== 'none';
     sync();
+    gearChanged?.();
     return true;
   }
   function replenish(silent = false) {
@@ -225,7 +235,7 @@ export function createEquipment({
       notice?.('猎场暂时无法到达');
       return;
     }
-    aim(true);
+    if (!form?.basic) aim(true);
   }
 
   function settle(shot, result) {
@@ -271,7 +281,7 @@ export function createEquipment({
       travelled: shot.distance,
       point: position?.toArray() || null,
       ...(shot.form ? { form:shot.form, targets:result.targets } : {}),
-      ...(shot.move ? { move:shot.move.action, stage:shot.move.stage ?? null, charged:!!shot.move.heavy } : {}),
+      ...(shot.move ? { move:shot.move.action, basic:!!shot.move.isBasic, stage:shot.move.stage ?? null, charged:!!shot.move.heavy } : {}),
     };
     window.dispatchEvent(new CustomEvent('guanshan-impact', { detail: { ...last } }));
     sync();
@@ -282,7 +292,7 @@ export function createEquipment({
     if (melee) resolved++;
     melee = null;
     staffInput.cancel();
-    if (form === goldenStaff || walker.attackForm === erlangSpear) walker.clearStrike();
+    if (form === goldenStaff || form?.basic || walker.attackForm === erlangSpear) walker.clearStrike();
     streak?.clear();
     areas.clear();
   }
@@ -326,7 +336,7 @@ export function createEquipment({
     const first = strikes.at(-1);
     settle({ kind:'knife', id:cast.id, form:cast.form.id, origin:cast.origin,
       position:first?.point ?? null, distance:0, elapsed,
-      move:cast.form.stage || cast.form.heavy ? cast.form : null },
+      move:cast.form.stage || cast.form.heavy || cast.form.basic || cast.form.isBasic ? cast.form : null },
     { ...first, hit:!!first, score:wildlife?.score, targets:strikes.map(hit => hit.id) });
   }
   function advanceForm(dt) {
@@ -339,8 +349,8 @@ export function createEquipment({
       if (melee) {
         const cast = melee, phase = t < 0 ? 1 : t;
         const done = advanceFormSkill(cast, phase, pulse => {
-          areas.show(cast, pulse, held);
           const strikes = duel?.active ? duel.strikeForm(cast, pulse) : huntArea(cast, pulse);
+          areas.show(cast, pulse, held, strikes);
           duelCue.emit(contactCue(cast, strikes.length>0));
           for (const result of strikes) cast.hits.set(result.id, result);
         });
@@ -398,19 +408,21 @@ export function createEquipment({
     if (form !== erlangSpear && !equip(erlangSpear.id)) return false;
     return weaponUltimate();
   }
-  function fire() {
+  function fire(move = form) {
     if (isBusy() || duel?.characterCasting || kind === 'none' || open || !aiming || !walker.aiming || cooldown > 0) return;
     const spec = arsenal[kind];
     if (spec.capacity && !ammo[kind]) return;
     const draw = walker.draw;
-    if (walker.strike() === false) return;
+    if (walker.strike(move) === false) return false;
     const id = ++fired;
     if (spec.capacity && !duel?.infiniteAmmo) ammo[kind]--;
-    cooldown = form?.seconds ?? spec.delay;
+    cooldown = move?.seconds ?? spec.delay;
     cursor(true);
-    attackCue.emit({ kind, id, ...(form ? formCue(form) : {}) });
-    if (form) {
-      beginForm(form);
+    attackCue.emit({ kind, id, ...(move ? formCue(move) : {}) });
+    if (move) {
+      beginForm(move);
+      if (move.isBasic || move.basic) note(move.action, move.seconds);
+      return true;
     } else if (kind === 'knife') {
       contact(id,0);
     } else {
@@ -421,7 +433,8 @@ export function createEquipment({
       sync();
     }
   }
-  function attack() {
+  function attack(action = 'weapon') {
+    if (action === 'basic' && !form?.basic) return false;
     if (form === goldenStaff) {
       if (canUseStaff()) staffInput.tap();
       return;
@@ -437,10 +450,10 @@ export function createEquipment({
       kind === 'none' ||
       walker.airborne ||
       (walker.running && !duel?.active) ||
-      cooldown > 0.045 ||
+      cooldown > (form?.basic ? 0 : .045) ||
       pending
     )
-      return;
+      return false;
     if (arsenal[kind].capacity && !ammo[kind]) {
       note('已用完 · 打开装备补给');
       return;
@@ -450,6 +463,13 @@ export function createEquipment({
       // In a match the raised weapon stays up between presses. Otherwise a
       // second press can outlast the previous shot's temporary sight timer.
       if (!duel?.active || kind === 'knife') autoLower = kind === 'bow' ? 1.02 : 0.76;
+    }
+    if (form?.basic) {
+      // Use the same facing as the sight, but keep the wide camera so the
+      // feet, tip and lateral waves remain visible. Respect manual aiming.
+      const started = fire(action === 'basic' ? form.basic : form);
+      if (autoLower) aim(false);
+      return started;
     }
     pending = true;
   }
@@ -555,6 +575,7 @@ export function createEquipment({
   ui.fire.onclick = (e) => {
     if (!e.detail || (form !== goldenStaff && (!duel?.active || kind !== 'rifle'))) attack();
   };
+  ui.basic.onclick = () => attack('basic');
   ui.ultimate.onclick = weaponUltimate;
   for (const type of ['keydown', 'keyup']) watch(ui.fire, type, e => {
     if (form !== goldenStaff || !['Space', 'Enter'].includes(e.code)) return;
@@ -703,7 +724,7 @@ export function createEquipment({
         aiming &&
         !ui.root.contains(e.target) &&
         e.target !== canvas &&
-        !e.target.closest?.('#walker-controls,#stance-keys,#arena-controls,#arena-result,#hunt-nav')
+        !e.target.closest?.('#walker-controls,#stance-keys,#arena-controls,#arena-result,#hunt-nav,#spell-dock')
       ) {
         aim(false);
       }
@@ -792,6 +813,7 @@ export function createEquipment({
     staffInput.cancel('mouse');
   });
   function update(dt) {
+    syncScabbard();
     look.update();
     const suspend = isBusy();
     if (suspend !== suspended) {
@@ -859,6 +881,7 @@ export function createEquipment({
   // Transfer the actual equipped meshes to the island visitor's hand. The
   // inventory is never copied, so a round spent upstairs stays spent.
   function tickWeapon(dt) {
+    syncScabbard();
     if(cooldown<=0)return;
     cooldown=Math.max(0,cooldown-dt);
     if(!cooldown)cursor(false);
@@ -890,7 +913,7 @@ export function createEquipment({
       return true;
     },
     spendForm(move = form, scene = 'sky'){
-      if (!form || cooldown > 0) return false;
+      if (!form || move?.id !== form.id || cooldown > 0) return false;
       cooldown = move.seconds;
       attackCue.emit({kind, ...formCue(move), scene});
       return true;
@@ -898,6 +921,7 @@ export function createEquipment({
   };
   return {
     travellingGear,
+    refreshKeys:sync,
     equip,
     pauseInput,
     resumeInput,
@@ -921,7 +945,7 @@ export function createEquipment({
     },
     prepareRound,
     beginCharacterStrike,
-    characterErlang,
+    characterErlang,weaponUltimate,
     replenish,
     get selection() {return selectedId()},
     get kind() {
@@ -945,7 +969,9 @@ export function createEquipment({
     get status() {
       return {
         kind,
-        selection:selectedId(), form:form?.id || null, phase:walker.attackPhase, contact:!!melee,
+        move:melee?.form.action || null,
+        selection:selectedId(), form:form?.id || null, modelName:held?.name || null,
+        phase:walker.attackPhase, contact:!!melee,
         open,
         aiming,
         pending,

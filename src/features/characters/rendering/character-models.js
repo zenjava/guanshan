@@ -37,6 +37,7 @@ export function attachCharacter(id, rig) {
     const joint = accessories[part] ?? joints[part];
     mesh.castShadow = mesh.receiveShadow = true;
     joint.add(mesh);
+    if (part === 'hammer') mesh.name = '雷神 · 背锤';
     if (accessory) {
       mesh.position.set(-.13, -.22, -.196);
       mesh.rotation.z = part === 'staff' ? -.48 : .75;

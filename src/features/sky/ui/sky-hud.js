@@ -1,3 +1,4 @@
+import { formKey } from '../../equipment/ui/form-keys.js';
 import {createSkyArmory,armoryList} from './sky-armory.js';
 import {getSkySkill,readSkySkills,SKY_SKILLS} from '../../skills/storage/sky-skills.js';
 
@@ -421,13 +422,13 @@ export function skyHud(action,stick,press){
     show('随身行囊 · 村庄与天宫共用','装备',armoryList(state),
       btn('reload','补给弹药',true)+btn('slot-0','收起装备')+btn('close','返回'));
   }
-  function battle(s,verb='攻击',attackTime=s.attackCd,staffCharge=null){
+  function battle(s,verb='攻击',attackTime=s.attackCd,staffCharge=null,pair=false){
     if(skillButton&&skillButton.hidden!==(s.phase!=='fight'))skillButton.hidden=s.phase!=='fight';
     for(const [b,name,hp,max] of [[bars.firstChild,'我'+(s.shield?' · 护盾 '+Math.ceil(s.shield):''),s.hp,s.maxHp],[bars.lastChild,s.enemyName,s.enemyHp,s.enemyMaxHp]]){
       text(b.querySelector('b'),name);text(b.querySelector('span'),Math.ceil(hp)+' / '+max);
       b.querySelector('i').style.transform='scaleX('+Math.max(0,hp/max)+')';
     }
-    for(const [i,caption,key,d] of [[0,'闪避','K',s.dodgeCd],[1,s.skill.name,'Y / L',s.castCd],[2,verb,'J',attackTime]]){
+    for(const [i,caption,key,d] of [[0,'闪避',pair?'空格':'K',s.dodgeCd],[1,s.skill.name,'Y / L',s.castCd],[2,verb,pair?'技能 '+formKey('weapon'):'J',attackTime]]){
       const n=row.children[i],remaining=d>0?(i===1?Math.max(.1,d):d).toFixed(1):'';
       const charging=i===2&&staffCharge>0;
       text(n.firstChild,charging?'蓄力':caption);

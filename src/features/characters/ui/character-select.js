@@ -61,7 +61,7 @@ export function walkerCharacterControls(panel) {
     avatar.hidden = flying;
     animal.hidden = avatar.value !== 'wukong';
     const figure = characters[avatar.value]?.figure;
-    studio.href = figure ? '?human=1&figure=' + figure + '#eyes' : '?human=1#eyes';
+    studio.href = Number.isInteger(figure) ? '?human=1&figure=' + figure + '#eyes' : '?human=1#eyes';
   }
   return {
     onSelect(handler) { avatar.onchange = () => { handler(avatar.value); avatar.blur(); }; },

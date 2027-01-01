@@ -1,3 +1,4 @@
+import { ivoryBlade } from '../../../characters/rendering/human/attire.js';
 import { sculpt } from '../equipment-models.js';
 import dao from './dao.js';
 import qiang from './qiang.js';
@@ -27,10 +28,14 @@ const makers = { dao, qiang, jian, ji, fu, yue, gou, cha, bian, mace, chui, zhua
 export function racks() {
   const mounted = new Map();
   return {
-    get(id) {
+    get(id, avatar) {
       if (!Object.hasOwn(makers, id)) return null;
-      if (!mounted.has(id)) mounted.set(id, makers[id](sculpt()));
-      return mounted.get(id);
+      // White-scabbard variant has the same socket, +Z axis and reach.
+      // This is still the jian slot, with the original stats and cooldown.
+      const curved = id === 'jian' && avatar === 'zoro';
+      const key = curved ? 'ivory' : id;
+      if (!mounted.has(key)) mounted.set(key, curved ? ivoryBlade() : makers[id](sculpt()));
+      return mounted.get(key);
     },
     dispose() {
       for (const model of mounted.values()) {

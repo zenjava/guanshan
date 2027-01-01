@@ -8,6 +8,7 @@ const {gunzipSync}=require('node:zlib');
 const root=path.resolve(__dirname,'../checks/web');
 const bundle=require('esbuild').buildSync({
   entryPoints:[path.resolve(__dirname,'../tests/architecture.browser.js')],
+  loader:{'.html':'text','.css':'text'},
   bundle:true,platform:'browser',write:false,target:'es2020',
 }).outputFiles[0].text;
 const html='<!doctype html><meta charset="utf-8"><title>村庄架构检查</title><pre>检查中</pre><script>'+
