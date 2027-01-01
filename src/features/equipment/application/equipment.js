@@ -278,7 +278,7 @@ export function createEquipment({
     if (melee) resolved++;
     melee = null;
     staffInput.cancel();
-    if (form === goldenStaff) walker.clearStrike();
+    if (form === goldenStaff || walker.attackForm === erlangSpear) walker.clearStrike();
     streak?.clear();
     areas.clear();
   }
