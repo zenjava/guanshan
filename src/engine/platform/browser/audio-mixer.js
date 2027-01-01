@@ -3,7 +3,7 @@ import {openAudio} from './audio-context.js';
 const clamp=(v,l,h)=>Math.max(l,Math.min(h,v));
 export function createMixer(canPlay){
  const ctx=openAudio({latencyHint:'interactive'});
- const loops={},samples={},voices=new Set(),scheduled=new Set(),levels=new Float32Array(256);
+ const loops={},samples={},trim={},voices=new Set(),scheduled=new Set(),levels=new Float32Array(256);
  const master=ctx.createGain(),environment=ctx.createGain(),action=ctx.createGain();
  const analyser=ctx.createAnalyser();analyser.fftSize=256;const limiter=ctx.createDynamicsCompressor();
  limiter.threshold.value=-12;limiter.knee.value=9;limiter.ratio.value=8;limiter.attack.value=.004;limiter.release.value=.22;
@@ -64,6 +64,12 @@ export function createMixer(canPlay){
  async function decode(name,bytes,loopable){
    const buffer=await ctx.decodeAudioData(bytes.buffer);
    samples[name]=loopable?seam(buffer):buffer;
+   trim[name]=buffer.duration-samples[name].duration;
+ }
+ // Read a decoded recording at its original time, accounting for the loop seam.
+ function sample(name,offset=0){
+   const buffer=samples[name];
+   if(buffer)return {buffer,offset:Math.max(0,offset-trim[name])};
  }
  function repeat(id,key,bus,bandpass=false,offset=0){
    const n=loops[id]=graph(key,bus,true);
@@ -76,7 +82,7 @@ export function createMixer(canPlay){
      else if(!keep){node.source.stop();scheduled.delete(node)}
    }
  }
- return {ctx,action,environment,mix,decode,repeat,play,setLoop,updateScheduled,
+ return {ctx,action,environment,mix,decode,sample,repeat,play,setLoop,updateScheduled,
    has:name=>!!samples[name], silenceLoops(){for(const id in loops)setLoop(id,0,0,450,1,.055)},
    stopVoices(){for(const node of voices)node.source.stop()},
    resume(){if(ctx.state!=='running')ctx.resume().catch(()=>{})},

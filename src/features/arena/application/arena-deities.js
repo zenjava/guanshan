@@ -60,7 +60,8 @@ export function arenaDeities({scene,camera,terrain,onDamage,onCast}) {
       const remaining=max(0,action.windup-action.age);
       if(!action.melee&&!action.shown&&remaining<=.27){
         action.shown=true;
-        duelCue.emit({name:'art',index:soundIndex(action.id),skill:action.id});
+        duelCue.emit({name:'art',index:soundIndex(action.id),skill:action.id,delay:remaining,
+          hostile:true,x:caster.p.x,z:caster.p.z});
         renderSkyRivalSpell(effects,action,remaining);
       }
       if(action.landing&&t>.51){
@@ -70,6 +71,8 @@ export function arenaDeities({scene,camera,terrain,onDamage,onCast}) {
       if(!action.released&&!remaining){
         action.released=true;
         if(action.melee)effects.slash(action.from,caster.yaw,caster.style.reach,caster.deity.color,-1);
+        else duelCue.emit({name:'land',index:soundIndex(action.id),skill:action.id,
+          hostile:true,x:action.at.x,z:action.at.z});
         const target=rider||player;
         const floor=terrain.ground(target.x,target.z);
         const height=target.y-floor;

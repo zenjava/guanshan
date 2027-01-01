@@ -7,10 +7,10 @@ import { createSwordArts } from '../rendering/immortal-sword.js';
 
 const hunting = mode => mode === 'hunt' || mode === 'dragon-hunt' || mode === 'fly';
 const valid = p => p?.isVector3 && Number.isFinite(p.x + p.y + p.z);
-function sound(skill, name) {
+function sound(skill, name, pulse=0) {
   const index = skill.id === 'lei' || skill.id === 'ziya' || skill.id === 'rulai' ? 3 :
     skill.id === 'nezha' || skill.id === 'xianglong' ? 2 : 1;
-  duelCue.emit({ name, index, skill:skill.id });
+  duelCue.emit({ name, index, skill:skill.id, delay:skill.delay, pulse });
 }
 
 // Animals have one authoritative alive/down transition, not a second copy of
@@ -264,7 +264,7 @@ export function createOutdoorSkills({ scene, camera, walker, wildlife, birds, pe
   }
   function impact(shot, pulse) {
     const { target, centre, origin, links } = shot;
-    if (!pulse.index || shot.skill.innate) sound(shot.skill, 'land');
+    sound(shot.skill, 'land', pulse.index);
     if (target.practice) art.impact(shot, centre, 1.36);
     if (mode === 'range' && target.hit) {
       // A training prop is a single life. The provider validates its original

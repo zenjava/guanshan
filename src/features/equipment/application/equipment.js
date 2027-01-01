@@ -1,5 +1,6 @@
 import { vec3 } from '../../../engine/spatial/coordinates.js';
 import {attackCue,duelCue} from '../../../engine/resources/audio-events.js';
+import {contactCue, formCue} from './form-cues.js';
 import {inputScope} from '../../../engine/platform/browser/input.js';
 import { erlangSpear, formById, goldenStaff } from '../domain/forms.js';
 import { advanceFormSkill, formZoneContains, startFormSkill } from '../domain/form-skills.js';
@@ -230,6 +231,9 @@ export function createEquipment({
   function settle(shot, result) {
     const { id, kind: weapon, position, elapsed } = shot;
     resolved++;
+    if (result.hit && !shot.form && (weapon==='knife'||weapon==='bow')) {
+      duelCue.emit({name:'weapon-impact', form:weapon, basic:true, hit:true, x:position?.x, z:position?.z});
+    }
     if (shot.form && result.targets.length > 1) {
       if (!result.duel) score = result.score ?? score + result.targets.length;
       note('命中 ' + result.targets.length + ' 个目标', 1.32);
@@ -336,8 +340,8 @@ export function createEquipment({
         const cast = melee, phase = t < 0 ? 1 : t;
         const done = advanceFormSkill(cast, phase, pulse => {
           areas.show(cast, pulse, held);
-          duelCue.emit({ name:'weapon-impact', form:move.id, formSound:move.skill.sound });
           const strikes = duel?.active ? duel.strikeForm(cast, pulse) : huntArea(cast, pulse);
+          duelCue.emit(contactCue(cast, strikes.length>0));
           for (const result of strikes) cast.hits.set(result.id, result);
         });
         if (done) {
@@ -366,7 +370,7 @@ export function createEquipment({
     if (!walker.strike(move)) return false;
     cooldown = move.seconds;
     fired++;
-    attackCue.emit({ kind, id:fired, form:move.id, formSound:move.skill.sound });
+    attackCue.emit({ kind, id:fired, ...formCue(move) });
     beginForm(move);
     note(move.stage ? `${move.stage} / 5 · ${move.action}` : move.action, move.seconds);
     return true;
@@ -404,7 +408,7 @@ export function createEquipment({
     if (spec.capacity && !duel?.infiniteAmmo) ammo[kind]--;
     cooldown = form?.seconds ?? spec.delay;
     cursor(true);
-    attackCue.emit({ kind, id, form:form?.id });
+    attackCue.emit({ kind, id, ...(form ? formCue(form) : {}) });
     if (form) {
       beginForm(form);
     } else if (kind === 'knife') {
@@ -888,7 +892,7 @@ export function createEquipment({
     spendForm(move = form, scene = 'sky'){
       if (!form || cooldown > 0) return false;
       cooldown = move.seconds;
-      attackCue.emit({kind, form:form.id, formSound:move.skill.sound, scene});
+      attackCue.emit({kind, ...formCue(move), scene});
       return true;
     },
   };
