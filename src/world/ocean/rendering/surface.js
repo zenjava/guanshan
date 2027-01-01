@@ -1,5 +1,6 @@
 import * as T from 'three';
-import {radial,shore,TAU,extension,outer,seaSector,islands,islandPoint,islandHeight} from '../domain/geography.js';
+import {radial,shore,TAU,extension,outer,seaSector,islands} from '../domain/geography.js';
+import {islandGroundMaterial,buildIslandGround} from './island-terrain.js';
 import {spectralMaterial} from './spectral-material.js';
 import {villageRadius} from '../../terrain/domain/terrain-grid.js';
 
@@ -60,10 +61,8 @@ export function oceanSurface(root,geo,waves,air){
     const a=v*TAU/4,r=villageRadius+u*(shore+80-villageRadius);
     return {...radial(r,a),y:geo.coast(r,a)};
   });
-  for(const o of islands)shoreMesh(root,geo,o.scale>300?256:144,o.scale>300?88:48,(v,w)=>{
-    const a=(w-.5)*TAU,u=v*1.12;
-    return {...islandPoint(o,a,u),y:geo.seaLevel+islandHeight(o,u,a)};
-  });
+  const islandMaterial=islandGroundMaterial(air,geo.line);
+  for(const island of islands)buildIslandGround(root,geo,island,geo.islandTerrain(island),islandMaterial);
   const n=168,m=126,g=grid(n,m),floor=new T.BufferAttribute(new Float32Array(g.attributes.position.count),1);
   g.setAttribute('floorY',floor);
   const surface=spectralMaterial(waves,air,geo.line);

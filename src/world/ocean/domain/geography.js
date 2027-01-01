@@ -1,3 +1,4 @@
+import {createIslandTerrain} from './island-terrain.js';
 import {eastX,eastZ,northX,northZ} from '../../village/domain/site.js';
 import {villageRadius} from '../../terrain/domain/terrain-grid.js';
 
@@ -63,7 +64,9 @@ export function abyss(r,a){
   const trench=exp(-(((h-30-1.6*sin(8*a))/.92)**2)-((a-PI/4)/.36)**4);
   return min(8000,d+(8000-d)*trench);
 }
-export function geography(terrain){
+export function geography(terrain,{relief=()=>120}={}){
+  const profiles=new Map(islands.map(o=>[o,createIslandTerrain(o,a=>islandRadius(o,a),relief)]));
+  const islandTerrain=o=>profiles.get(o);
   const original=terrain.ground,blocked=terrain.isBlocked;
   // Sample the actual triangle edge. Taper the last mountain ring beneath the new apron.
   const N=1024;
@@ -85,7 +88,7 @@ export function geography(terrain){
       const u=(e-o.e)/1.15,v=(s-o.s)/.83;
       if(Math.abs(u)>4800||Math.abs(v)>4800)continue;
       const b=atan2(v,u),radius=islandRadius(o,b),d=hypot(u,v)-radius;
-      if(d<=0)return seaLevel+islandHeight(o,1+d/radius,b);
+      if(d<=0)return seaLevel+islandTerrain(o).ground(e-o.e,s-o.s);
       depth=min(depth,d<340?shelf(d):shelf(340)+2.42*(d-340));
     }
     return seaLevel-depth;
@@ -95,5 +98,5 @@ export function geography(terrain){
   terrain.outside=(x,z)=>hypot(x,z)>reach(x,z);
   terrain.isBlocked=(x,z)=>extension(x,z)?terrain.outside(x,z):blocked(x,z);
   terrain.ground=(x,z)=>extension(x,z)?max(seaLevel,bed(x,z)):original(x,z);
-  return {bed,coast,seaLevel};
+  return {bed,coast,seaLevel,islandTerrain};
 }

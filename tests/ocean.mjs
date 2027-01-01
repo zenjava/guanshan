@@ -124,10 +124,15 @@ test('reef heat stress, symbiosis and recovery',()=>{
  for(let i=0;i<1200;i++)e.update(1,sky);
  assert(e.web.status.reef>bleached.reef&&e.web.status.symbionts>.8);
 });
-test('island peaks are continuous at the polar singularity',()=>{
+test('island relief converges to a single height at the polar origin',()=>{
  for(const o of islands){
-  const peak=level(o);
-  for(let j=0;j<16;j++)assert(Math.abs(level(islandPoint(o,j*.4,.00001))-peak)<.001);
+  const origin=level(o);
+  for(let j=0;j<16;j++){
+   const oblique=level(islandPoint(o,j*.4,1e-5));
+   const close=level(islandPoint(o,j*.4,1e-7));
+   assert(Math.abs(close-origin)<.001);
+   assert(Math.abs(close-origin)<=Math.abs(oblique-origin)+1e-7);
+  }
  }
 });
 

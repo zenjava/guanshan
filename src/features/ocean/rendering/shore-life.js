@@ -1,6 +1,5 @@
-import {InstancedMesh,Object3D,BufferGeometry,Float32BufferAttribute,Mesh,MeshStandardMaterial,DoubleSide} from 'three';
 import {group,ball,rod,bake} from './models.js';
-import {radial,shore,random,bearing,islands,islandPoint,islandHeight,TAU} from '../../../world/ocean/domain/geography.js';
+import {radial,shore,random,bearing,TAU} from '../../../world/ocean/domain/geography.js';
 const {sin,cos,PI}=Math;
 export function shell(color){
   const g=group();
@@ -35,7 +34,7 @@ function palm(g,x,y,z,h){
     ball(g,i%2?leaf:0x689c45,x+.15*h+sin(a)*h*.24,y+h+sin(i*4)*h*.08,z+cos(a)*h*.24,.14*h,.045*h,.66*h,sin(i*4)*.25,a);
   }
 }
-export function shoreline(root,geo,waves,eco){
+export function shoreline(root,geo,waves){
   const beach=group(root),rng=random(544),base=PI/4;
   const shells=[],visitors=[],prints=[],trees=group(beach);
   const colors=[0xf47157,0xd58def,0x5edcc9,0xffb83a,0x578deb];
@@ -49,53 +48,11 @@ export function shoreline(root,geo,waves,eco){
     beach.add(item);shells.push(item);
   }
   for(let j=0;j<15;j++){let m=guest(j);beach.add(m);visitors.push(m)}
-  const trunk=group();palm(trunk,0,0,0,1);bake(trunk);
-  const template=trunk.children[0],tree=new Object3D();
-  const grove=islands.map(o=>{
-    // Reuse one crown and trunk mesh, including on the larger islands.
-    const count=Math.min(2600,Math.ceil(o.area/420));
-    const g=new InstancedMesh(template.geometry,template.material,count);
-    root.add(g);
-    for(let j=0;j<count;j++){
-      const u=.2+rng()*.73,stream=.18*sin(11*u);
-      const a=j%4===0?stream+(rng()>.5?1:-1)*(.045+rng()*.064):(rng()-.5)*TAU;
-      const angle=Math.abs(a-stream)<.034?stream+.05:a,p=islandPoint(o,angle,u);
-      tree.position.set(p.x,geo.seaLevel+islandHeight(o,u,angle)-.25,p.z);
-      tree.rotation.y=TAU*rng();tree.scale.setScalar(4+rng()*7);tree.updateMatrix();g.setMatrixAt(j,tree.matrix);
-    }
-    g.computeBoundingSphere();
-    const riverGeometry=new BufferGeometry(),vertices=[],indices=[];
-    // Trace a narrow stream down the valley, following both banks of the actual terrain.
-    for(let j=0;j<=260;j++){
-      const u=.18+.82*j/260,a=.18*sin(11*u);
-      for(const side of [-1,1]){
-        const b=a+side*.028,p=islandPoint(o,b,u);
-        vertices.push(p.x,geo.bed(p.x,p.z)+.08+o.scale*.0005,p.z);
-      }
-      const n=j*2;
-      if(j)indices.push(n-2,n-1,n,n,n-1,n+1);
-    }
-    riverGeometry.setAttribute('position',new Float32BufferAttribute(vertices,3));
-    riverGeometry.setIndex(indices);riverGeometry.computeVertexNormals();
-    const river=new Mesh(riverGeometry,new MeshStandardMaterial({color:0x398f92,roughness:.23,side:DoubleSide}));
-    root.add(river);
-    const flock=group(root);
-    for(let j=0;j<8;j++)for(const s of [-1,1])ball(flock,0xfff8ee,j*2+s*.37,j%3,j*3,.87,.09,.35,0,.2,s*.28);
-    bake(flock);return {g,flock,river,o,count};
-  });
   let last=null,foot=1,index=0;
   function update(t,p,walking){
     beach.visible=Math.abs(Math.hypot(p.x,p.z)-shore)<900;
-    for(const [i,{g,flock,river,o,count}] of grove.entries()){
-      const h=eco.habitats[i];
-      const nearby=Math.hypot(o.x-p.x,o.z-p.z)<o.scale*1.6+1150;
-      river.visible=nearby&&h.water>.08;
-      g.visible=nearby&&h.plants>.08;g.count=Math.floor(count*h.plants);
-      flock.visible=g.visible&&h.animals>1;flock.position.set(o.x+cos(t*.18)*70,geo.seaLevel+o.scale*.32+12+sin(t),o.z+sin(t*.18)*70);
-      flock.rotation.y=-t*.18;
-    }
     if(beach.visible)visitors.forEach((g,i)=>{
-      const swim=i%2===1&&waves.state.grade<7;
+      const swim=i%2===1&&waves.state.wmo<7;
       const a=base+((i-7)*6+sin(t*.22+i)*5)/shore;
       const p=radial(shore+(swim?17+i:-20-i),a);
       g.position.set(p.x,swim?waves.sample(p.x,p.z).y-.13:geo.bed(p.x,p.z),p.z);

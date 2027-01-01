@@ -50,6 +50,7 @@ import {createWildlife} from './features/hunting/application/wildlife.js';
 import {inRange,outposts} from './features/hunting/domain/wildlife-range.js';
 import {cameraHandoff} from './features/player/rendering/camera-handoff.js';
 import {swordFlight} from './features/player/application/sword.js';
+import {reliefHeight} from './world/terrain/application/relief.js';
 import {mooring} from './world/ocean/domain/berths.js';
 import {dropMap} from './features/tour/ui/cartography.js';
 import {inspector} from './features/player/rendering/focus.js';
@@ -995,7 +996,7 @@ async function startVillage(loading,boot,jobs){
   const vehicleShadows=rideShadow(scene,renderer,sun,camera);
   drawRide=(group,t,local,radius)=>vehicleShadows(drawField,group,t,local,radius);
   drawArena=()=>ridge(camera,drawField);
-  const marineGeo=geography(terrain);
+  const marineGeo=geography(terrain,{relief:reliefHeight});
   mooring(terrain);
   await beforeActors(loading,renderer,boot.guard);
   walker=createWalker({scene,camera,canvas,ground:terrain.ground,roofAt:terrain.roofAt,isBlocked:terrain.isBlocked,stairPoint,walkLane,walkingPose,stages,walkKey});

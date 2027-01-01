@@ -89,9 +89,12 @@ export function oceanUI({s,waves,eco,fleet,climate,go,action,status}){
       body.querySelector('.values').textContent='有效波高 '+q.hs.toFixed(2)+' m · WMO '+q.wmo+' 级 · 潮位 '+q.tide.toFixed(2)+' m · 水压 '+(st.pressure/1e6).toFixed(2)+' MPa';
     }
     if(tab==='life'){
-      const a=st.eco,sig=[a.alive,a.births,a.deaths,a.arrivals,Math.floor(climate.state.time/5),s.shells.length,s.catch.length,Math.round(a.reef*100)].join();
+      const a=st.eco,f=st.forest,sig=[f?.name,a.alive,a.births,a.deaths,a.arrivals,Math.floor(climate.state.time/5),s.shells.length,s.catch.length,Math.round(a.reef*100)].join();
       if(last!==sig){
-        last=sig;body.innerHTML='<h3>珊瑚礁 · 健康度 '+Math.round(a.reef*100)+'%</h3>共生藻活性 '+Math.round(a.symbionts*100)+'%，海葵保护小丑鱼。高温会导致白化。<h3>生命与食物网</h3>存活 '+a.alive+' · 新生 '+a.births+' · 迁入 '+a.arrivals+' · 死亡 '+a.deaths+' · 捕食 '+a.consumed+'<h3>收藏</h3>彩贝 '+(s.shells.join('、')||'暂无')+'<br>渔获 '+(s.catch.join('、')||'暂无')+'<h3>种群 / 食物</h3>'+species.map(v=>v.name+' × '+eco.web.live(v.name).length+'　←　'+(v.prey.join('、')||'藻类与有机物')).join('<br>')+'<h3>岛屿水量、植被与鸟群</h3>'+eco.habitats.map(v=>v.name+'　'+Math.round(v.water*100)+'% / '+Math.round(v.plants*100)+'% / '+v.animals+' 只').join('<br>');
+        last=sig;
+        const canopy=f?'<h3>'+f.name+' · 岛上植被</h3>'+f.species+' 种 · '+f.stems.toLocaleString('zh-CN')+' 株或丛'
+          +(f.trees?' · 林区树冠 '+(100*f.forestCover).toFixed(1)+'% · 全岛 '+(100*f.landCover).toFixed(1)+'%<br>林区乔木 '+Math.round(f.density)+' 株/公顷':' · 迎风岩岸灌草'):'';
+        body.innerHTML=canopy+'<h3>珊瑚礁 · 健康度 '+Math.round(a.reef*100)+'%</h3>共生藻活性 '+Math.round(a.symbionts*100)+'%，海葵保护小丑鱼。高温会导致白化。<h3>生命与食物网</h3>存活 '+a.alive+' · 新生 '+a.births+' · 迁入 '+a.arrivals+' · 死亡 '+a.deaths+' · 捕食 '+a.consumed+'<h3>收藏</h3>彩贝 '+(s.shells.join('、')||'暂无')+'<br>渔获 '+(s.catch.join('、')||'暂无')+'<h3>种群 / 食物</h3>'+species.map(v=>v.name+' × '+eco.web.live(v.name).length+'　←　'+(v.prey.join('、')||'藻类与有机物')).join('<br>')+'<h3>岛屿水量、植被与鸟群</h3>'+eco.habitats.map(v=>v.name+'　'+Math.round(v.water*100)+'% / '+Math.round(v.plants*100)+'% / '+v.animals+' 只').join('<br>');
       }
     }
   }

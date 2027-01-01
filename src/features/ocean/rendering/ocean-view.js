@@ -2,6 +2,7 @@ import * as T from 'three';
 import {vessel} from './shipyard.js';
 import {group,ball,box,rod,bake} from './models.js';
 import {oceanSurface} from '../../../world/ocean/rendering/surface.js';
+import {islandEcology} from './island-ecology.js';
 import {shoreline} from './shore-life.js';
 import {fleetView} from './fleet-view.js';
 import {marineLife} from './marine.js';
@@ -9,7 +10,8 @@ import {extension,clamp} from '../../../world/ocean/domain/geography.js';
 export function oceanView(scene,geo,waves,eco,fleet,air){
   const root=group(scene);
   root.name='观山 · 东南外海';root.visible=false;
-  const surface=oceanSurface(root,geo,waves,air),beach=shoreline(root,geo,waves,eco);
+  const surface=oceanSurface(root,geo,waves,air),beach=shoreline(root,geo,waves);
+  const islands=islandEcology(root,geo,eco);
   const fleetTick=fleetView(root,fleet,waves),fauna=marineLife(root,eco,geo,waves);
   const boat=group(root),berth=new T.Vector3(),board=group(root),tackle=group(root);
   ball(board,0xffb23f,0,0,0,.8,.18,3.25);box(board,0xf6fffd,0,.078,0,.15,.026,2.1);
@@ -26,6 +28,7 @@ export function oceanView(scene,geo,waves,eco,fleet,air){
     root.visible=true;surface(camera);fleetTick(t,camera);beach.update(t,p,s.mode==='walk'&&!walker.airborne&&!walker.flying);
     const depth=extension(p.x,p.z)?Math.max(0,waves.state.mean-camera.position.y):0;
     fauna(p,camera,t,depth);
+    islands.activate(t,camera);
     mist.visible=depth>.45;lamp.visible=depth>20;
     if(mist.visible){
       mist.position.copy(camera.position);
@@ -52,5 +55,5 @@ export function oceanView(scene,geo,waves,eco,fleet,air){
     tackle.visible=!!s.cast;
     if(tackle.visible){tackle.position.copy(p);tackle.rotation.y=s.angle+(boat.visible?2.38:0)}
   }
-  return {root,beach,update};
+  return {root,beach,update,forest:islands.stats};
 }
