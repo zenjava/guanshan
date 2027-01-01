@@ -4,6 +4,8 @@ import { vec3 } from '../../../engine/spatial/coordinates.js';
 import {createVehicleContact} from '../../people/application/vehicle-contact.js';
 import {flightInput} from '../input/flight-input.js';
 import {flightPanel} from '../ui/flight-panel.js';
+import {sceneLayer} from '../../../engine/rendering/scene-queries.js';
+import {createNimbus} from '../rendering/nimbus.js';
 import {forge} from '../rendering/jian.js';
 import {climate} from '../../../world/weather/application/weather.js';
 import {propulsion,flightSpec} from '../domain/flight-dynamics.js';
@@ -44,7 +46,7 @@ function heightMap(terrain){
   return top;
  };
 }
-export function swordFlight({scene,walker,camera,terrain,people,notice,canvas,flightKey,movementTip,keyHint,onAscend,onLand}){
+export function swordFlight({scene,walker,camera,terrain,people,notice,canvas,flightKey,movementTip,keyHint,silent,onAscend,onLand}){
  const pos=V(),vel=V(),camAnchor=V(),camDir=V(),localWind={};
  const contact=people && createVehicleContact(people);
  const motor=propulsion(),forceInput={},reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -54,22 +56,48 @@ export function swordFlight({scene,walker,camera,terrain,people,notice,canvas,fl
    if(roof&&roof.y>=terrain.ground(x,z)-.02)return {roof:true,y:roof.y,id:roof.id};
    return {roof:false,y:walker.supportAt(x,z)};
  };
- const deck=forge(),height=heightMap(terrain);
+ const deck=sceneLayer('飞行载具'), sword=forge(),height=heightMap(terrain);
+ deck.add(sword);
+ let nimbus, requestedCloud=false;
+ const ridingCloud=()=>!walker.animal && (requestedCloud || walker.avatar==='wukong');
  scene.add(deck);deck.visible=false;
  let active=false,heading=0,yaw=0,pitch=.28,zoom=5.53,range=5.53,bank=0,attitude=0,baseHeight=0,age=0;
  let rising=0,manualLift=false,automatic=null;
  function checkLift(){
    if(pressed('ShiftLeft','ShiftRight')&&pressed('Space','KeyE')&&!pressed('KeyQ'))onAscend?.();
  }
- const panel=flightPanel(toggle,movementTip,keyHint);
+ const panel=flightPanel(toggle,movementTip,keyHint,silent);
  const {pressed,clear,hold}=flightInput({panel,flightKey,isActive:()=>active,checkLift,reset:()=>{rising=0}});
- function ui(){if(!active)deck.visible=false;panel.show(active)}
- function animateSword(time,speed,crosswind){
-   deck.visible=!walker.unaidedFlight;
-   if(deck.visible)deck.userData.flutter(time,speed,crosswind);
+ function ui(){
+   if(!active){
+     deck.visible=false;
+     nimbus?.hide();
+     panel.music(false);
+   }
+   panel.show(active);
  }
- function start(){
+ function animateMount(dt,time,speed,crosswind,groundSpeed){
+   const cloud=ridingCloud();
+   sword.visible=!cloud&&!walker.unaidedFlight;
+   deck.visible=cloud||sword.visible;
+   if(sword.visible)sword.userData.flutter(time,speed,crosswind);
+   if(cloud){
+     if(!nimbus){
+       nimbus=createNimbus();
+       deck.add(nimbus.mesh);
+     }
+     const intensity=.64*smoothstep(groundSpeed,0,flightSpec.cruise)+.36*smoothstep(groundSpeed,flightSpec.cruise,36);
+     nimbus.mesh.visible=true;
+     nimbus.update(dt,time,intensity);
+     if(active)panel.music(true,intensity);
+   }else{
+     nimbus?.hide();
+     panel.music(false);
+   }
+ }
+ function start(mount){
    if(active||!walker.active)return;
+   requestedCloud=mount==='nimbus';
    automatic=null;
    if(walker.portrait)walker.togglePortrait(false);
    pos.copy(walker.position);
@@ -265,8 +293,8 @@ export function swordFlight({scene,walker,camera,terrain,people,notice,canvas,fl
    deck.position.copy(pos);deck.position.y+=hover;
    deck.rotation.set(-attitude,heading,bank,'YXZ');
    climate.windAt(pos.x,pos.y+1,pos.z,localWind);
-   animateSword(time,motor.result.airspeed,localWind.x*cos(heading)-localWind.z*sin(heading));
-   walker.flyPose(dt,deck.position,heading,bank,attitude,horizontal);
+   animateMount(dt,time,motor.result.airspeed,localWind.x*cos(heading)-localWind.z*sin(heading),horizontal);
+   walker.flyPose(dt,deck.position,heading,bank,attitude,horizontal,ridingCloud());
    camAnchor.x=pos.x;camAnchor.z=pos.z;
    const form=marineForms[walker.animal], lift=form ? form.lift+walker.marineLift : 1.07;
    camAnchor.y=clamp(damp(camAnchor.y,pos.y+lift,11.23,dt),pos.y+lift-.48,pos.y+lift+.51);
@@ -359,5 +387,5 @@ export function swordFlight({scene,walker,camera,terrain,people,notice,canvas,fl
      camera.fov=rejoin?.fov??fov;visual(0,time);camera.updateProjectionMatrix();
    };
  }
- return {flyTo,interrupt,suspendForArena,clear,animateSword,get model(){return deck},align(){if(active&&walker.viewLocked){yaw=heading;lookYaw=yaw}},get active(){return active},get speed(){return active?vel.length():0},get state(){return {x:pos.x,y:pos.y,z:pos.z,vy:vel.y,speed:vel.length(),heading,yaw,bank,dash,landing:false,direct:!!automatic,age}},start,stop,toggle,update,turn(dx,dy){yaw-=dx*.0056;pitch=clamp(pitch+dy*.004,-.48,1.36)},zoom(k){zoom=clamp(zoom*k,2.57,16)}};
+ return {flyTo,interrupt,suspendForArena,clear,animateMount,get ridingCloud(){return ridingCloud()},get model(){return deck},align(){if(active&&walker.viewLocked){yaw=heading;lookYaw=yaw}},get active(){return active},get speed(){return active?vel.length():0},get state(){return {cloudVisible:deck.visible&&!!nimbus?.mesh.visible,swordVisible:deck.visible&&sword.visible,x:pos.x,y:pos.y,z:pos.z,vy:vel.y,speed:vel.length(),heading,yaw,bank,dash,landing:false,direct:!!automatic,age}},start,stop,toggle,update,turn(dx,dy){yaw-=dx*.0056;pitch=clamp(pitch+dy*.004,-.48,1.36)},zoom(k){zoom=clamp(zoom*k,2.57,16)}};
 }

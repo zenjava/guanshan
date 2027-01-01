@@ -21,7 +21,7 @@ import {jetEgressLanding} from './ride-jet-egress.js';
 export {rideIds};
 const clamp=x=>Math.max(-1,Math.min(1,x));
 
-export function createRides({scene,camera,walker,terrain,canvas,air,notice,boost,onExit,audioWorld,wildlife,birds,people,arena,water}){
+export function createRides({scene,camera,walker,flight,terrain,canvas,air,notice,boost,onExit,audioWorld,wildlife,birds,people,arena,water}){
   const plants=vegetationDamage(scene);
   const bodyContact=people && createVehicleContact(people);
   const ground=rideGround(terrain,walker,plants,scene),cache=new Map();
@@ -218,6 +218,12 @@ export function createRides({scene,camera,walker,terrain,canvas,air,notice,boost
     onExit?.();
   }
   function action(id){
+    if(id==='nimbus'&&picking){
+      stop();
+      walker.transform('');
+      flight.start('nimbus');
+      return;
+    }
     if(id==='submarine'&&picking){stop();water('submarine');return}
     if(!active()||picking||waiting||current.state.crash)return;
     if(id!=='look')focus();

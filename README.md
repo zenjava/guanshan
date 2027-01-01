@@ -82,6 +82,7 @@
 | 近看植物和鸟 | 点选茶园、松针、檐下家燕或林下白鹇 | [茶树](./index.html#tea) · [松树](./index.html#pine) · [家燕](./index.html#swallow) |
 | 人物试演 | 在人物行走中点「近看人物 → 人物试演」。拖动环视，滚轮或双指缩放，空格暂停，左右方向键逐帧，支持 0.25 倍速 | [眼球和眼睑](./index.html?human=1#eyes) · [造型](./index.html?human=1#heroes) · [守军](./index.html?human=1#guards) · [斜刘海](./index.html?human=1#hair) · [手部](./index.html?human=1#hands) · [跑姿](./index.html?human=1#run) |
 | 人物漫游 | WASD 移动，按住空格跑，K 跳，C 蹲，Z 趴，L 切换视角锁定，J 选择落点 | [人物](./index.html#person) · [屋顶](./index.html#roof) |
+| 筋斗云 | 孙悟空本体按 V 默认腾云，其他角色按 I 选择「筋斗云 · 起飞」。巡航留下宽尾迹，疾飞出现金色喷流。飞行高度栏可选择本机配乐，随速度变速，落地暂停 | [村庄](./index.html#person) |
 | 御剑 | V 起降，WASD 飞行，空格或 E 上升，Q 下降，Shift 加速。持续上升会逐渐提速，Shift + 空格启动约 20 秒的万米登云 | [御剑](./index.html#fly) · [空岛](./index.html#sky) |
 | 载具 | 按 I，数字 1–6 选择，回车出发。WASD 操纵，Shift 加速，X 制动，R 换乘，E 离开。御剑、骑龙和战机都能按住 Z 快升、B 快降 | [选车](./index.html#rides) · [摩托车](./index.html#motorcycle) · [马](./index.html#horse) · [神龙](./index.html#dragon) · [99B 坦克](./index.html#tank) · [跑车](./index.html#car) · [六代概念机](./index.html#jet) |
 | 载具演练 | J 或左键开火，T 换靶。战机按 K 切换空对空和空对地导弹，从左右机翼交替发射。骑龙时 H 进入狩猎，F 拾取，C 进入对战，N 下潜或出水 | [战机](./index.html#jet) · [骑龙狩猎](./index.html#dragon-hunt) · [骑龙对战](./index.html#dragon-arena) |

@@ -19,7 +19,7 @@ export function createWorldSystems({scene, camera, canvas, renderer, render, ter
   const equipment = createEquipment({...shared, renderer, render, flight, wildlife, birds, duel, people,
     enterWalk:walk, goHunt:village.goHunt, goBirds:village.goBirds,
     blocked:() => village.gearBlocked() || journey.active || rides.active || duel.mounted});
-  const rides = createRides({...shared, people, air, audioWorld:audio, wildlife, birds,
+  const rides = createRides({...shared, flight, people, air, audioWorld:audio, wildlife, birds,
     boost:() => world.enter('sky', {dragon:true}),
     water:village.water,
     arena() {

@@ -942,6 +942,8 @@
       #houseMarks button:after{content:'';position:absolute;top:100%;width:5px;height:5px;transform:translateY(-1px);background:#fff3cf;border-radius:50%;box-shadow:0 1px 5px #111}
       #houseMarks button.selected,#houseMarks button:hover,#houseMarks button:focus{background:#9e3524;z-index:1}
       @media(max-width:620px){#photoTools{font-size:12px;gap:6px}#photoTools button{padding:0 10px;font-size:12px}}
+      #flight-height button{pointer-events:auto;font:inherit;color:inherit;background:transparent;border:0;text-decoration:underline;cursor:pointer;padding:2px}
+      @media(max-width:600px){#flight-height span:not([hidden]){display:block;text-align:center}}
       #flight-height{overflow:hidden;transition:background-color .25s}
       #flight-height[data-dash=true]{background:#233c39df}
       #flight-height:after{content:'';position:absolute;left:0;bottom:0;height:2px;width:var(--speed,0%);background:#ffe2a5}

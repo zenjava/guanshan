@@ -426,9 +426,9 @@ export function createSkyJourney({canvas,camera,renderer,scene,render,flight,rid
       mount.visible=true;
       dragon.pose(dt,t,speed,velocity);
     }else{
-      flight.animateSword(t,free?speed:fast*65,3);
-      if(high)cloudHero.fly(dt,local,angle,bank,slope,speed,wind,walker.unaidedFlight);
-      else walker.flyPose(dt,world,angle,bank,slope,speed);
+      flight.animateMount(dt,t,free?speed:fast*65,3,speed);
+      if(high)cloudHero.fly(dt,local,angle,bank,slope,speed,wind,!flight.ridingCloud&&walker.unaidedFlight);
+      else walker.flyPose(dt,world,angle,bank,slope,speed,flight.ridingCloud);
     }
     const range=(dragon?13.4:5.05)+(dragon?2.6:1.05)*fast;
     const form=dragon?null:marineForms[walker.animal];

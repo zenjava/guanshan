@@ -13,7 +13,10 @@ export function rideUI({choose,go,exit,swap,cloud,press,stick,action}){
       <button type="button" class="glass r-pill r-exit"><span>返回</span><kbd>Esc</kbd></button>
     </div>
     <div class="r-preview">
-      <button class="glass r-pill r-submarine" data-goto="submarine">潜水艇 · 前往青潭</button>
+      <div>
+        <button class="glass r-pill" data-goto="nimbus">筋斗云 · 起飞</button>
+        <button class="glass r-pill r-submarine" data-goto="submarine">潜水艇 · 前往青潭</button>
+      </div>
       <p>左右切换 · 拖动环视 · 滚轮缩放</p>
       <div class="glass r-board">
         <div class="r-list" role="group" aria-label="选择载具">

@@ -635,6 +635,7 @@ checkWalk();
         const airborne = await state();
         assert(airborne.character.y > airborne.ground);
         assert.equal(airborne.flying.swordVisible, sword, avatar);
+        assert.equal(airborne.flying.cloudVisible, avatar === 'wukong');
         if (avatar === 'wukong') {
           await page.keyboard.down('Shift');
           await page.keyboard.press('Space');
@@ -651,7 +652,7 @@ checkWalk();
         }
         await click('#fly');
         const landed = await state();
-        assert(!landed.active && !landed.flying.swordVisible, avatar);
+        assert(!landed.active && !landed.flying.swordVisible && !landed.flying.cloudVisible, avatar);
         if (avatar === 'yang') {
           await click('#scene-open');
           await click('#atlas-open');
@@ -660,7 +661,17 @@ checkWalk();
           assert(direct.active && direct.flying.direct && !direct.flying.swordVisible);
           await page.waitForFunction(()=>!villageStatus().active);
         }
-        console.log(avatar, sword ? '御剑' : '直接飞行', '起降通过');
+        if (avatar === 'default') {
+          await page.keyboard.press('i');
+          await click('[data-goto="nimbus"]');
+          await page.waitForFunction(()=>villageStatus().flying.cloudVisible);
+          assert.equal((await state()).flying.swordVisible, false);
+          await click('#fly');
+          await page.keyboard.press('v');
+          await page.waitForFunction(()=>villageStatus().flying.swordVisible);
+          await click('#fly');
+        }
+        console.log(avatar, avatar === 'wukong' ? '筋斗云' : sword ? '御剑' : '直接飞行', '起降通过');
       }
       assert.deepEqual(errors,[]);
       return;

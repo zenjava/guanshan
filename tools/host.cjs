@@ -6,7 +6,7 @@ const types={
   html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',
   bin:'application/octet-stream',jpg:'image/jpeg',mp3:'audio/mpeg',woff2:'font/woff2'
 };
-const policy="default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const policy="default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src blob:; connect-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 function serve(req,res,root=__dirname){
   const finish=status=>{res.writeHead(status,{'Cache-Control':'no-store'});res.end()};
   if(!['GET','HEAD'].includes(req.method))return finish(405);

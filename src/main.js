@@ -1007,7 +1007,7 @@ async function startVillage(loading,boot,jobs){
     notice(marineMessage||(walker.onRoof?'已降落在屋顶 · '+keyHint('jump')+' 跳跃 · '+keyHint('flight')+' 起飞':delta<.6?'已落地 · 按住 '+keyHint('sprint')+' 跑步':'已落在附近可站立的地面 · 偏移 '+delta.toFixed(1)+' 米'));
   }});
   people=createVillagePeople({scene,camera,walker,terrain});
-  flight=swordFlight({scene,walker,camera,terrain,people,notice,canvas,flightKey,movementTip,keyHint,onAscend:()=>world.enter('sky'),onLand:()=>handoff.cancel()});
+  flight=swordFlight({scene,walker,camera,terrain,people,notice,canvas,flightKey,movementTip,keyHint,silent:()=>audioWorld.silent,onAscend:()=>world.enter('sky'),onLand:()=>handoff.cancel()});
   audioWorld=soundWorld({camera,walker,flight,terrain,creek});
   performance.mark('guanshan:flight');
   basketball=createBasketball({scene,camera,audio:audioWorld,enter:enterCourt,night:()=>air.uNight.value});
@@ -1149,7 +1149,7 @@ async function startVillage(loading,boot,jobs){
         display:fireworks?.mode,drones:fireworks?.droneCount},strike:danger.status,
       basketball:basketball?.status,ride:rides?.status,realm:journey?.status,people:people.status,
       comparison:registration.id,hosts:hosts.status,gates:gateState(),facing:point(camera.getWorldDirection(V())),mode,time:timeline.elapsed,match,active:flight.active,site:guide.id,stance:walker.stance,gear:equipment.status,duel:duel.status,wildlife:wildlife.status,birds:birds.inspect(),pitch:walker.viewPitch,scopeFov:walker.scopeFov,
-      flying:{...flight.state,swordVisible:flight.model.visible},
+      flying:flight.state,
       locked:!!walker.viewLocked,viewYaw:walker.viewYaw,avatar:walker.avatar,animal:walker.animal,character:point(walker.position),speed:point(walker.velocity),heading:walker.heading,running:walker.running,human:walker.humanStatus,
       roof:walker.onRoof,jumping:walker.airborne,under:terrain.roofAt(walker.position.x,walker.position.z),
       eye:point(camera.position),ground:walker.supportAt(walker.position.x,walker.position.z),fov:camera.fov,

@@ -514,7 +514,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
       advance = createStepper(60, 12);
     }
   }
-  function flyPose(dt, pos, angle, roll = 0, climb = 0, metres = 0) {
+  function flyPose(dt, pos, angle, roll = 0, climb = 0, metres = 0, mounted = false) {
     if (!flying) setFlight(true);
     position.copy(pos);
     visual.copy(pos);
@@ -524,7 +524,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     speed = metres;
     velocity.set(sin(angle) * cos(climb), sin(climb), cos(angle) * cos(climb)).multiplyScalar(metres);
     climate.windAt(pos.x, pos.y + 1.4, pos.z, wind);
-    visitor.fly(dt, position, angle, roll, climb, metres, wind, characters[avatar].unaidedFlight);
+    visitor.fly(dt, position, angle, roll, climb, metres, wind, !mounted && characters[avatar].unaidedFlight);
     clearTerrain(position,angle,dt);
   }
   function turn(dx, dy) {
