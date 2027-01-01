@@ -1,3 +1,4 @@
+import {schoolRoster} from './school.js';
 import * as T from 'three';
 import {group,bake,rod} from './models.js';
 import {random} from '../../../world/ocean/domain/geography.js';
@@ -6,6 +7,7 @@ const {sin,cos,PI}=Math;
 const bottomForms=new Set(['crab','oyster','shell','anemone','urchin','lobster','octopus']);
 export function marineLife(root,eco,geo,waves){
   const school=group(root),pool=new Map(),rng=random(44);
+  const select=schoolRoster(eco.web.all);
   const reef=group(root);
   for(let i=0;i<44;i++){
     const x=(rng()-.5)*26,z=(rng()-.5)*26,c=[0xf57951,0xbd5287,0xfabd55,0x736adc][i%4];
@@ -35,7 +37,7 @@ export function marineLife(root,eco,geo,waves){
   start(0);
   function update(p,camera,t,depth){
     school.visible=depth>.4;reef.visible=false;
-    if(!school.visible)return;
+    if(!school.visible){anchor=null;return}
     light.position.copy(camera.position);camera.getWorldDirection(direction);
     if(!anchor||anchor.distanceTo(p)>32){
       anchor=p.clone().addScaledVector(direction,5);
@@ -66,30 +68,34 @@ export function marineLife(root,eco,geo,waves){
     frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     for(const m of pool.values())m.count=0;
     const hosts=eco.web.live('海葵');
-    for(const a of eco.web.all){
-      const {s,body}=a;
-      if(body.decay>=1||s.reef&&!shallows)continue;
+    for(const actor of select(t,anchor)){
+      if(!actor.selected&&!actor.sinking)continue;
+      const a=actor.animal,{s,body}=a;
+      if(s.reef&&!shallows)continue;
       if(depth>1500?s.name!=='深海端足虫':depth>200?!['sperm','squid','shrimp'].includes(s.form):s.form==='squid'||s.name==='深海端足虫')continue;
       const item=book[s.name],bottom=bottomForms.has(s.form);
-      const factor=(body.phase==='幼体'?.58:1)*(1-body.decay),size=item.L*factor;
-      // Sample the local patch without changing food-web population counts.
+      const factor=actor.sinking?actor.scale:body.phase==='幼体'?.58:1,size=item.L*factor;
       if(!shallows&&['manatee','seal','lion'].includes(s.form))continue;
       if(item.L>4 && waves.state.mean-bed<14)continue;
-      const stride=item.L>4?s.count:item.L>=1.5?3:s.form==='shrimp'?3:1;
-      if(a.id%stride)continue;
-      const host=s.form==='clown'&&hosts[a.id%hosts.length];
-      const seed=host?host.id:a.id;
-      // Start a crossing ahead of the diver, then keep its orbit independent of the camera.
-      const whale=s.form==='whale',crossing=whale||s.form==='dolphin'&&seed%6===0;
-      const r=whale?16:crossing?4:item.L>4?12+size*.7:item.L>=1.5?5+size+(seed%7)*1.65:2+(seed%9)*.89;
-      const angle=crossing?bearing-.32+(t-arrival)*(whale?.085:.26):seed*2.39996+(host ? .2*cos(t+a.id)/r:bottom?0:t*Math.min(.28,(.23+size*.55)/r));
-      const x=anchor.x+sin(angle)*r,z=anchor.z+cos(angle)*r;
-      const floor=geo.bed(x,z);
-      const clearance=item.base*factor;
-      if(floor+clearance+size*.24>waves.state.mean-.22)continue;
-      const swimY=whale?anchor.y-3:anchor.y+sin(angle*4)*Math.min(1.7,.35+size*.45)+a.id%5*.45-.9-body.decay*12;
-      const y=host?floor+.28+.075*sin(t*2+a.id):bottom?floor+clearance:
-        Math.max(floor+clearance+.07,Math.min(waves.state.mean-.25-size*.21,swimY));
+      if(actor.selected){
+        const host=s.form==='clown'&&hosts[a.id%hosts.length];
+        const seed=host?host.id:a.id;
+        // Start a crossing ahead of the diver, then keep its orbit independent of the camera.
+        const whale=s.form==='whale',crossing=whale||s.form==='dolphin'&&seed%6===0;
+        const r=whale?16:crossing?4:item.L>4?12+size*.7:item.L>=1.5?5+size+(seed%7)*1.65:2+(seed%9)*.89;
+        const angle=crossing?bearing-.32+(t-arrival)*(whale?.085:.26):seed*2.39996+(host ? .2*cos(t+a.id)/r:bottom?0:t*Math.min(.28,(.23+size*.55)/r));
+        const x=anchor.x+sin(angle)*r,z=anchor.z+cos(angle)*r;
+        const floor=geo.bed(x,z);
+        const clearance=item.base*factor;
+        if(floor+clearance+size*.24>waves.state.mean-.22)continue;
+        const swimY=whale?anchor.y-3:anchor.y+sin(angle*4)*Math.min(1.7,.35+size*.45)+a.id%5*.45-.9;
+        const y=host?floor+.28+.075*sin(t*2+a.id):bottom?floor+clearance:
+          Math.max(floor+clearance+.07,Math.min(waves.state.mean-.25-size*.21,swimY));
+        actor.x=x;actor.z=z;actor.surfaceY=actor.y=y;
+        actor.bed=floor+clearance;actor.scale=factor;
+        actor.yaw=bottom?angle:angle+PI+.07*sin(t*2+a.id);
+      }
+      const {x,y,z}=actor;
       bounds.center.set(x,y,z);bounds.radius=size*(s.form==='crab'||s.form==='lobster'?1.65:.85);
       if(!frustum.intersectsSphere(bounds))continue;
       const distance=camera.position.distanceTo(bounds.center);
@@ -103,9 +109,10 @@ export function marineLife(root,eco,geo,waves){
       }
       obj.position.copy(bounds.center);
       // The baked meshes face -X. Maintain tangency to the circular lane.
-      obj.rotation.set(0,bottom?angle:angle+PI+.07*sin(t*2+a.id),body.dead?PI:0);
+      obj.rotation.set(0,actor.yaw,0);
+      actor.seen=true;
       obj.scale.setScalar(factor);obj.updateMatrix();
-      m.geometry.attributes.motion.setXY(m.count,a.id*.731,body.dead?0:1);
+      m.geometry.attributes.motion.setXY(m.count,a.id*.731,actor.sinking?-actor.opacity:1);
       m.setMatrixAt(m.count++,obj.matrix);
     }
     for(const m of pool.values()){

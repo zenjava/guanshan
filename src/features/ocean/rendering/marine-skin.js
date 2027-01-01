@@ -9,20 +9,23 @@ export function wildSkin(mat,id,size,clock){
  mat.customProgramCacheKey=()=>'refined-'+id
  mat.onBeforeCompile=s=>{
   Object.assign(s.uniforms,{tm:clock,bodySize:{value:size},grain:{value:tex},beat:{value:[.18,.21,.36,.38,.56,.54,.31,.68,.49,.44,1.54,1.78,2.22,2.2][id]||.3}})
-  s.vertexShader='varying vec3 local; uniform float tm,bodySize,beat; attribute vec2 motion;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+  s.vertexShader='varying float visibilityMask; varying vec3 local; uniform float tm,bodySize,beat; attribute vec2 motion;\n'+s.vertexShader.replace('#include <begin_vertex>',`
   vec3 transformed=position; local=position/bodySize;
   float u=clamp(local.x+.5,0.,1.);
-  float pulse=motion.y; float age=tm+motion.x; float p=age*beat*6.28318-6.2*u;
+  // Signed motion marks a sinking instance. Fade without sorting the whole school.
+  visibilityMask=abs(motion.y);
+  float pulse=max(0.,motion.y); float age=tm+motion.x; float p=age*beat*6.28318-6.2*u;
   float amp=pow(u,2.65)*${id===6?'.053':id===8||id===9?'.044':'.085'};
   float w=amp*sin(p)*pulse;
   ${id===15?`float lead=smoothstep(-.21,.08,local.x);transformed.yz*=1.+.045*cos(age*4.)*(1.-lead)*pulse;transformed.y+=bodySize*.014*lead*pulse*sin(2.4*age-9.*u+12.*local.z);transformed.z+=bodySize*.014*lead*pulse*cos(2.2*age-8.*u+10.*local.y);`:id>=19&&id<=22?`transformed.y+=bodySize*pulse*(.032*sin(age*2.8+4.*u)*smoothstep(.12,.49,local.x)+.025*sin(age*3.2+7.*local.z)*(1.-smoothstep(-.95,-.49,local.x))); `:id===14?`transformed.z+=bodySize*.009*pulse*sin(3.*age+local.y*9.)*(1.-smoothstep(-.27,.13,local.y));`:id<=13?`transformed.${[2,4,5,10,11,12,13,15].includes(id)?'z':'y'}+=w*bodySize;
   transformed.x-=bodySize*pulse*.019*pow(u,4.)*pow(abs(cos(p)),2.);`:id===16||id===27?'transformed.y+=pulse*bodySize*.024*sin(p+local.z*8.)*smoothstep(.15,.44,length(local.xz));':''}
   `)
-  s.fragmentShader=`varying vec3 local; uniform float tm; uniform sampler2D grain;
+  s.fragmentShader=`varying float visibilityMask; varying vec3 local; uniform float tm; uniform sampler2D grain;
   float n(vec2 q){return texture2D(grain,q/256.).r;}
   float vn(vec3 p){vec3 i=floor(p),t=fract(p);t=t*t*(3.-2.*t);
   vec2 st=i.xy+t.xy+vec2(17.,53.)*i.z+.5;
   return mix(n(st),n(st+vec2(17.,53.)),t.z); }\n`+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+  if(visibilityMask<1. && fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))>visibilityMask)discard;
   vec2 q=vec2(local.x,local.y+local.z*.71);
   vec2 q2=vec2(local.x+local.z*.08,local.z-local.y*.72);
   float a=(n(q*69.)+n(q2*74.))*.24+(n(q*154.)+n(q2*167.))*.175+n(q*426.)*.17;

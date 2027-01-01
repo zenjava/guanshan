@@ -12,8 +12,12 @@ export function foodWeb(species,rng=Math.random){
     populations.set(s.name,group);
   }
   let nutrients=1,algae=1,reef=1,symbionts=1,arrivals=0,births=0,deaths=0,consumed=0;
+  // Shoals disperse after an attack. Other predators must wait or switch prey.
+  const refugeUntil=new Map();
+  let elapsed=0;
   const live=name=>populations.get(name)?.filter(a=>!a.body.dead);
   function tick(dt,temp,light){
+    elapsed+=dt;
     nutrients=Math.min(3,nutrients+dt*.006);
     const growth=Math.min(nutrients,dt*.012*(.18+light));
     nutrients-=growth;algae=Math.min(3,algae+growth);
@@ -26,6 +30,8 @@ export function foodWeb(species,rng=Math.random){
       const group=populations.get(s.partner);
       partners.set(s.name,live(s.partner).length/group.length);
     }
+    // Grazers share the same availability instead of exhausting algae in slot order.
+    const ration=dt*.00008*Math.min(1,algae);
     for(const a of all){
       const {s,body:b}=a;
       if(b.dead){
@@ -36,15 +42,17 @@ export function foodWeb(species,rng=Math.random){
       const stress=s.reef?1-reef*(.65+.35*shelter):0;
       let food=0;
       if(!s.prey.length){
-        const take=Math.min(algae,dt*.00008);
+        const take=Math.min(algae,ration);
         algae-=take;food=take*150/dt;
       }else{
-        if(b.energy<1&&rng()<dt*.055){
+        if(b.energy<.92&&rng()<dt*.012){
           for(const name of s.prey){
+            if(elapsed<(refugeUntil.get(name)??0))continue;
             const group=live(name);
             // Fewer encounters below refuge density. Preserve a breeding group.
             if(!group||group.length<=Math.max(1,Math.ceil(populations.get(name).length*.36)))continue;
             const prey=group[Math.floor(group.length*rng())];
+            refugeUntil.set(name,elapsed+12);
             perish(prey.body);consumed++;deaths++;b.energy+=.56;break;
           }
         }
