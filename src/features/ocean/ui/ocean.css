@@ -41,3 +41,8 @@ main:has(#blue-hud.driving:not([hidden])) :is(#scene-skills,#lower,#walker-jump,
  #blue-panel{right:2vw;padding:12px;top:3dvh;max-height:calc(97dvh - 135px);font-size:13px}
  #blue-panel .head button{padding:8px 4px}
 }
+
+#attack-monitor:not([hidden]){position:fixed;z-index:48;bottom:max(5vh,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:16px;white-space:nowrap;background:#082730df;color:#fff4d5;border:1px solid #a6deda66;padding:6px 6px 6px 15px;border-radius:16px;font:14px system-ui;pointer-events:auto}
+#attack-monitor button{background:#23515c;color:white;padding:10px;border-radius:10px;pointer-events:auto}
+body:has(#attack-monitor:not([hidden])) :is(#blue-panel,#blue-hud,#spell-dock,#walker-controls,#lower,#tour-ui,#side,#gear,#auto,#pins,main>header){visibility:hidden}
+@media(max-width:500px){#attack-monitor:not([hidden]){font-size:12px;gap:6px}}

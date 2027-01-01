@@ -3,16 +3,16 @@ import {berths} from '../../../world/ocean/domain/berths.js';
 
 import {vessel,jetModel} from './shipyard.js';
 import {ball,box,group,bake} from './models.js';
-import {clamp} from '../../../world/ocean/domain/geography.js';
+import {attackCamera} from './attack-camera.js';
 // Aircraft positions match the numbered devices in the command panel.
 const stands=[[-14,78,0],[8,38,0],[-23,-63,-.26],[24,-77,-.26],[21,16,-.26]];
 export function fleetView(parent,fleet,waves){
   let draw;
   return (t,camera)=>{
-    const near=Math.hypot(camera.position.x-berths[0].x,camera.position.z-berths[0].z)<5500;
+    const near=fleet.mission?.follow||Math.hypot(camera.position.x-berths[0].x,camera.position.z-berths[0].z)<5500;
     if(!near&&!draw)return;
     if(!draw)draw=createFleet(parent,fleet,waves);
-    draw(t,near);
+    draw(t,near,camera);
   };
 }
 function createFleet(parent,fleet,waves){
@@ -30,8 +30,7 @@ function createFleet(parent,fleet,waves){
     const m=jetModel(i);m.name=fleet.systems[0][i].name;return m;
   });
   root.add(...enemies,...planes);
-  const shot=ball(root,0xffcc72,0,0,0,3,3,7),burst=ball(root,0xff7a35,0,0,0,1,1,1);
-  burst.material=new T.MeshBasicMaterial({color:0xff992c,transparent:true});
+  const chase=attackCamera(root);
   const origin=new T.Vector3(),end=new T.Vector3();
   const route=new T.CubicBezierCurve3(),tangent=new T.Vector3(),pass=new T.Vector3();
   function sortie(jet,deck,u){
@@ -49,8 +48,9 @@ function createFleet(parent,fleet,waves){
     route.getPoint(k,jet.position);
     route.getTangent(k,tangent);
     jet.lookAt(tangent.add(jet.position));
+    jet.rotateZ((returning?-1:1)*.32*Math.sin(k*Math.PI));
   }
-  return (t,near)=>{
+  return (t,near,camera)=>{
     root.visible=near;
     if(!root.visible)return;
     const mission=fleet.mission;
@@ -69,32 +69,18 @@ function createFleet(parent,fleet,waves){
       m.position.set(x,19.87,z).applyQuaternion(deck.quaternion).add(deck.position);
       m.quaternion.copy(deck.quaternion);m.rotateY(heading);
     });
-    burst.visible=shot.visible=false;
+    if(!mission?.enemy)chase.hide();
     if(!mission)return;
     const {unit,enemy,device,time,duration}=mission,u=time/duration;
     const jet=unit===0?planes[device]:null;
     origin.copy((jet||ships[unit]).position);
-    if(!jet)origin.y+=unit===3?-3:14;
-    if(enemy)end.copy(enemies[fleet.contacts.indexOf(enemy)].position);
-    else end.copy(origin).add(new T.Vector3(140,80,460));
-    const obj=jet||shot,returning=u>.56;
-    if(jet||enemy){
-      obj.visible=true;
-      const k=returning?(1-u)/.44:u/.56;
-      if(jet)sortie(jet,deck,u);
-      else{
-        obj.position.lerpVectors(origin,end,k);
-        obj.position.y+=Math.sin(Math.PI*k)*(unit===3?-5:60);
-        obj.lookAt(returning?origin:end);
-        if(returning){
-          if(!fleet.shield)obj.position.y+=Math.sin(Math.PI*k)*44;
-          else obj.visible=false;
-        }
-      }
-      if(enemy&&Math.abs(u-.6)<.1){
-        burst.visible=true;burst.position.copy(end);burst.position.y+=9;
-        burst.scale.setScalar(12+220*(u-.5));burst.material.opacity=clamp((.7-u)*5);
-      }
+    if(!jet){
+      origin.add(tangent.set(0,unit===3?-3:14,unit===3?60:40).applyQuaternion(ships[unit].quaternion));
     }
+    const target=enemy&&enemies[fleet.contacts.indexOf(enemy)];
+    if(target)end.copy(target.position);
+    else end.copy(origin).add(new T.Vector3(140,80,460));
+    if(jet)sortie(jet,deck,u);
+    if(enemy)chase.update(mission,origin,target,jet,route,camera);
   };
 }

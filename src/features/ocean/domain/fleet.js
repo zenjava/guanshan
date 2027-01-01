@@ -26,9 +26,10 @@ export function fleetGame(rng=Math.random){
     for(const group of f.systems)for(const d of group)d.left=3;
     f.message='可先选设备和目标，进入战斗后手动确认。';
   }
-  function command(key,i){
+  function command(key,i,options){
     if(key==='stop')return stop();
     if(key==='reset')return reset();
+    if(key==='unfollow'&&f.mission){f.mission.follow=false;return}
     if(f.mission)return;
     if(key==='start'){
       if(!f.hp||!f.contacts.some(v=>v.life))reset();
@@ -42,12 +43,14 @@ export function fleetGame(rng=Math.random){
     if(key!=='send'||!f.active||!d?.left||(d.kinds&&!allowed(f.target)))return;
     d.left--;
     const enemy=f.contacts[f.target];
-    f.mission={unit:f.ship,device:f.device,d,enemy,time:0,duration:f.ship===0?6:2.2,hit:false};
+    const follow=!!enemy&&options?.follow===true;
+    f.mission={unit:f.ship,device:f.device,d,enemy,time:0,duration:f.ship===0?6:2.2,hit:false,follow};
     f.message=d.name+' → '+(enemy?.name||d.action)+' · 执行中';cancel();
   }
   function step(dt){
     const m=f.mission;if(!f.active||!m)return;
-    m.time+=dt;const u=m.time/m.duration;
+    // Re-time presentation only while watching. Exiting resumes normal timing.
+    m.time+=dt*(m.follow?m.duration/10:1);const u=m.time/m.duration;
     if(!m.hit&&u>=.56){
       m.hit=true;
       const {enemy,d,unit}=m;

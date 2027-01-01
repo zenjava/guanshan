@@ -164,3 +164,34 @@ test('fleet builds on approach, only the assigned jet launches and recovers on d
  }
  eye.position.set(0,0,0);draw(7,eye);assert.equal(scene.children[0].visible,false);
 });
+
+test('attack follow uses the real scene camera, settles once, releases camera and ignores support',t=>{
+ const previous=globalThis.document;
+ globalThis.document={createElement:()=>({getContext:()=>({fillText(){}})})};
+ t.after(()=>{globalThis.document=previous});
+ const scene=new T.Group(),game=fleetGame(random(4)),waves=waveEngine(geo);
+ waves.step(0,sky);
+ const draw=fleetView(scene,game,waves),camera=new T.PerspectiveCamera();
+ const cmd=game.command;
+ cmd('start');
+ for(const [unit,target,power] of [[0,1,42],[1,2,30],[3,5,38]]){
+   cmd('ship',unit);cmd('device',0);cmd('target',target);cmd('send',undefined,{follow:true});
+   assert(game.mission.follow);
+   for(let i=0;i<100;i++){
+     camera.position.set(0,30,0);game.step(.1);draw(i*.1,camera);
+     assert(camera.matrixWorld.elements.every(Number.isFinite));
+     if(i<50)assert(camera.position.length()>5000);
+     if(i===39&&unit===3)assert(camera.position.y<waves.state.mean);
+     if(i===49)assert.equal(game.contacts[target].life,100);
+     if(i===64)assert.equal(game.contacts[target].life,100-power);
+   }
+   game.step(.1);assert.equal(game.mission,null);
+   assert.equal(game.contacts[target].life,100-power);
+   assert.equal(game.systems[unit][0].left,2);
+ }
+ cmd('ship',0);cmd('device',2);cmd('send',undefined,{follow:true});
+ assert.equal(game.mission.follow,false);game.step(7);
+ cmd('device',0);cmd('target',1);cmd('send',undefined,{follow:true});
+ game.step(.5);cmd('unfollow');camera.position.set(0,20,0);draw(1,camera);
+ assert.equal(camera.position.y,20);game.step(6);assert.equal(game.contacts[1].life,16);
+});

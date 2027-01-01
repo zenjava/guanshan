@@ -49,8 +49,8 @@ export function oceanView(scene,geo,waves,eco,fleet,air){
     const p=walker.position,target=s.navigation?.target;
     destination.visible=!!target;
     if(target)destination.position.set(target.x,waves.state.mean+2,target.z);
-    root.visible=true;surface(camera);fleetTick(t,camera);beach.update(t,p,s.mode==='walk'&&!walker.airborne&&!walker.flying);
-    const depth=extension(p.x,p.z)?Math.max(0,waves.state.mean-camera.position.y):0;
+    root.visible=true;fleetTick(t,camera);surface(camera);beach.update(t,p,s.mode==='walk'&&!walker.airborne&&!walker.flying);
+    const depth=(fleet.mission?.follow||extension(p.x,p.z))?Math.max(0,waves.state.mean-camera.position.y):0;
     fauna(p,camera,t,depth);
     dust.visible=depth>.45&&depth<65;dust.material.uniforms.time.value=t;
     pass.camera=camera;pass.depth=depth;pass.time=t;pass.day=1-air.uNight.value;

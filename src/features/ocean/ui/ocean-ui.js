@@ -46,14 +46,28 @@ export function oceanUI({s,waves,eco,fleet,climate,go,action,status}){
   const hud=document.createElement('div'),panel=document.createElement('div');
   hud.id='blue-hud';panel.id='blue-panel';panel.hidden=hud.hidden=true;
   const main=document.querySelector('main'),toolsRow=main.querySelector('.tour-row')||main;
+  const monitor=document.createElement('div');
+  monitor.id='attack-monitor';monitor.hidden=true;
+  monitor.innerHTML='<output></output>'+button('退出跟拍　Esc','unfollow');
+  main.append(monitor);
+  function leave(){
+    fleet.command('unfollow');monitor.hidden=true;
+    window.removeEventListener('keydown',escape,true);
+  }
+  function escape(e){
+    if(e.key==='Escape'){e.stopImmediatePropagation();e.preventDefault();leave()}
+  }
+  monitor.querySelector('button').onclick=leave;
   main.append(panel);toolsRow.append(hud);
   const course=courseChart(fleet,action,button);
   let tab='',last='',old='',visible=false;
   function close(){
+    if(!monitor.hidden)leave();
     if(tab==='helm')action('rudder',0);
     tab='';panel.hidden=true;hud.hidden=!visible;
   }
   function open(key){
+    if(fleet.mission?.follow)leave();
     if(tab==='helm')action('rudder',0);
     const driving=s.mode==='helm';
     if(driving&&key==='map')key='course';
@@ -75,7 +89,12 @@ export function oceanUI({s,waves,eco,fleet,climate,go,action,status}){
     tick();panel.scrollTop=0;
   }
   function tick(){
-    const st=status(),q=waves.state;
+    const st=status(),q=waves.state,m=fleet.mission;
+    if(m?.follow){
+      const stage=m.hit?'命中 · 剩余 '+m.enemy.life+'%':m.unit===0?(m.time/m.duration<.38?'跟随舰载机':'跟随投弹'):m.unit===3?'跟随鱼雷':'跟随导弹';
+      monitor.firstChild.textContent=stage+'　/　'+m.enemy.name;
+      if(monitor.hidden){monitor.hidden=false;window.addEventListener('keydown',escape,true)}
+    }else if(!monitor.hidden)leave();
     if(visible){
       const driving=s.mode==='helm',n=st.navigation;
       const sig=[s.mode,st.canTake,!!s.cast,!!n.target].join();
@@ -159,6 +178,9 @@ export function oceanUI({s,waves,eco,fleet,climate,go,action,status}){
     else if(k.startsWith('go-'))go(k.slice(3));
     else if(k==='flotilla'){go(k);open('fleet')}
     else if(k==='village')go(k);
+    else if(tab==='fleet'&&k==='send'){
+      fleet.command('send',undefined,{follow:true});
+    }
     else if(tab==='fleet')fleet.command(k,n);
     else {action(k,n);if(k==='depth'){const input=panel.querySelector('[data-range="depth"]');input.value=n;input.previousElementSibling.textContent=n}}
     tick();
