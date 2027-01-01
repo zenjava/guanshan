@@ -1,5 +1,7 @@
 import { monkey } from './monkey.js';
-import { auricle } from './auricle.js';
+import { auricles } from './auricle.js';
+import { expressions } from './expressions.js';
+import { complexion, feather } from './complexion.js';
 import { sockets, closeGrid, fieldGrid } from './eyes.js';
 import { skullSection, skullSurface } from '../../../player/rendering/walker-head.js';
 import {
@@ -77,8 +79,9 @@ function makeFace(p, id, rank, grid) {
   geo.setAttribute('color', new vertices.constructor(tint, 3));
   sockets(geo, p, id, point, grid);
   p.headPoint = head;
+  if (grid === closeGrid) expressions(geo, p, point, grid.nx, grid.ny);
   const hair = [0x1d181a, 0x241f1e, 0x27211c, 0x2e241e, 0x9a5528, 0x833d21, 0x211d1b, 0x1e1a19, 0x564d45][id];
-  for (let s of [-1, 1]) auricle(p, s, w, id);
+  auricles(p, id, point, grid === fieldGrid);
   let hairPt = (p.hairPt = (a, t, r = 0) => {
     let c = cos(a),
       height =
@@ -99,6 +102,10 @@ function makeFace(p, id, rank, grid) {
         478 * smooth(-c, 0, 0.87) +
         17 * sin(5 * a) +
         7 * sin(13 * a);
+    if (id !== 4) {
+      // Raise the swept temple edge just above the helix.
+      height -= 132 * Math.exp(-(((c + 0.021) / 0.21) ** 2)) + 14 * cos(38 * a) * Math.exp(-((c / 0.34) ** 2));
+    }
     let v = lerp(height, -185, sin(t * PI * 0.5)),
       x = head(a, v, true);
     let size = (id === 4 ? 0.004 : 0.001) + r;
@@ -107,12 +114,14 @@ function makeFace(p, id, rank, grid) {
     x.y += size * sin(t * 1.57);
     return x.toArray();
   });
-  mesh(
+  const cap = mesh(
     p,
     surface(130, 32, (u, t) => hairPt(u * TAU, t)),
     id === 3 ? 0x161316 : id === 4 ? 0x794221 : id === 5 ? 0x62301d : hair,
     'hair'
   );
+  if (id !== 4) feather(p, cap);
+  if (grid === closeGrid) complexion(p);
   if (rank) return;
   if ([0, 2, 6].includes(id)) {
     const high = id !== 2;

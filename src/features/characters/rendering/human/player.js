@@ -1,3 +1,4 @@
+import { inhale } from './expressions.js';
 // The locomotion solver owns the contacts, weapon socket and hit volumes. Its
 // bind axes differ from the display skeleton. Correct those axes once so that
 // wrists, elbows, ankles and knees track the solver even on slopes or in flight.
@@ -133,6 +134,7 @@ function bind(rig, key) {
     }
     for (const handle of handles) handle.visible = !cast && (!drawn || handle.name !== '主刀柄');
   }
+  const breath = { air: 0, open: 0 };
   function pose(t, swing, phase, kind, fixed) {
     hips.position.copy(rig.hips.position);
     hips.quaternion.copy(rig.hips.quaternion);
@@ -154,6 +156,10 @@ function bind(rig, key) {
       limbs[j](inverse, hold || fixed ? 0 : swing, phase, hold, kind, flex > 0.01 ? Math.round(flex * 10) / 10 : 0);
     }
     if (firstPerson) return;
+    breath.air = inhale(t);
+    breath.open = 0.0016 * breath.air;
+    face.emote(breath);
+    face.earLight(air.uMainLight.value);
     const u = t % 3.94;
     const blink = smooth(u, 2.66, 2.74) * (1 - smooth(u, 2.76, 2.89));
     const turn = clamp(-rig.head.rotation.y * 25 + sin(t * 0.82) * 3.7, -14, 14);
@@ -187,6 +193,9 @@ export function playerHuman(rig) {
         first,
         near,
         swing,
+        mouth: actor.face.expression.open,
+        breath: actor.face.expression.air,
+        earTriangles: actor.face.outerEars[0].children[0].geometry.index.count / 3,
         blink: eyes[0].userData.state.eyelids.value.x,
         gaze: eyes.map(o => [o.rotation.y / D, -o.rotation.x / D]),
         strands: hair?.object.visible ? hair.geo.instanceCount : 0,
@@ -196,6 +205,7 @@ export function playerHuman(rig) {
     },
     inspect(on) {
       near = on;
+      active?.actor.face.setDetail(near);
       if (on) ensureHumanAssets();
     },
     glow(value) {
@@ -209,7 +219,9 @@ export function playerHuman(rig) {
         suits.set(key, bind(rig, key));
         if (key === 'thor') suits.get(key).glow(power);
       }
-      active = suits.get(key);
+      const next = suits.get(key);
+      if (next && active !== next) next.actor.face.setDetail(near);
+      active = next;
       for (const unit of suits.values()) unit.show(unit === active, firstPerson, casting, drawn);
       if (hair) hair.object.visible = !!active && !first && active.actor.id !== 4;
       return !!active;

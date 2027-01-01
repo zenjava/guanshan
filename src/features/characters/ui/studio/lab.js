@@ -1,3 +1,4 @@
+import { featureStudio } from './features.js';
 import { inspect } from './optics.js';
 import { stage } from './stage.js';
 import { V, D, cos, sin, smooth, max, clamp } from '../../rendering/human/sculpt.js';
@@ -65,6 +66,7 @@ const s = {
   hero: 4,
   guard: 11,
   eye: 3,
+  features: null,
 };
 let actor,
   collection = new Map(),
@@ -75,10 +77,14 @@ let actor,
   first = true;
 const ctl = controls(app, { draw, click, input, key, onPlay, viewChanged, onSeek: onPlay, silence: () => {} }),
   { S } = ctl;
+const features = featureStudio(app, ctl);
 S.speed = 0.75;
 ctl.transport();
 function use(id) {
-  if (actor) actor.root.visible = false;
+  if (actor) {
+    features.release(actor);
+    actor.root.visible = false;
+  }
   if (!collection.has(id)) {
     let r = id === -1 ? macro(app.scene) : makeActor(id);
     if (id !== -1) app.scene.add(r.root);
@@ -115,6 +121,11 @@ function menu() {
   $('side').scrollTop = top;
 }
 function viewChanged(label) {
+  if (s.features) {
+    s.view = label;
+    features.stop();
+    return;
+  }
   if (s.tab === 2) {
     if ($('sections')) $('sections').hidden = label !== '眼球分层';
     if ($('onface')) $('onface').hidden = label === '眼球分层';
@@ -137,20 +148,26 @@ function viewChanged(label) {
     .forEach(b => b.classList.toggle('on', b.dataset.act === 'view:' + S.view));
 }
 function choiceViews(label) {
+  if (s.features) {
+    features.views();
+    return;
+  }
   let options = views[s.tab];
   if (!s.tab && s.id === 6) options = ['面部', '全身', '侧面', '佩刀', '背面'];
   ctl.views(options, label || options[0]);
   viewChanged(S.view);
 }
 function clip(go = true) {
-  const [end, segments] = activeClip(s);
+  const [end, segments] = s.features ? [480, features.beats] : activeClip(s);
   beats = segments;
   lastPhase = -1;
   $('beats').innerHTML = segments.map(([f, name], i) => btn(pad(i + 1) + '　' + name, 'frame:' + f)).join('');
   $('marks').innerHTML = segments.map(([f]) => '<i style="left:' + (100 * f) / end + '%"></i>').join('');
   ctl.clip(0, end, 0, go);
 }
-function page(i, target) {
+function page(i, target, detail = false) {
+  s.features = i === 2 && detail ? features : null;
+  if (s.features) features.reset();
   s.tab = i;
   s.wire = false;
   s.manual = false;
@@ -163,14 +180,14 @@ function page(i, target) {
   if (i === 2) s.eye = id;
   use(id);
   choiceViews();
-  S.speed = i === 5 ? 0.5 : i === 4 ? 0.75 : 1;
+  S.speed = s.features || i === 5 ? 0.5 : i === 4 ? 0.75 : 1;
   ctl.transport();
   clip();
   menu();
   $('side').scrollTop = 0;
   if (!first && innerWidth <= 880) $('work').scrollIntoView({ block: 'start', behavior: 'instant' });
   first = false;
-  const kind = ['造型', '守军', '视线', '发丝', '手部', '跑姿'][i];
+  const kind = s.features ? '五官' : ['造型', '守军', '视线', '发丝', '手部', '跑姿'][i];
   document.title = kind + ' · 观山村人物试演';
   const selected = document.querySelector('#nav .on');
   if (selected?.offsetLeft + selected?.offsetWidth > $('nav').clientWidth)
@@ -191,6 +208,7 @@ function userEye() {
   activate('auto', false);
 }
 function onPlay() {
+  s.features?.play();
   if (s.tab === 2 && s.manual) {
     s.manual = false;
     s.closed = 0;
@@ -206,6 +224,19 @@ function onPlay() {
 function click(k, v) {
   let n = Number(v),
     refresh = true;
+  if (k === 'features') {
+    page(2, s.id, !!n);
+    return;
+  }
+  if (s.features && features.click(k, v)) {
+    if (k === 'part') {
+      const current = S.frame;
+      clip(S.playing);
+      ctl.seek(current, false);
+    }
+    menu();
+    return;
+  }
   if (k === 'tab') {
     if (n === s.tab) return;
     if (n === 2 && s.tab < 2) s.eye = s.id;
@@ -226,6 +257,7 @@ function click(k, v) {
     clip();
     if (v === 'walk') choiceViews('全身');
   } else if (k === 'frame') {
+    s.features?.jump();
     s.manual = false;
     s.curl = null;
     s.preset = -1;
@@ -290,6 +322,7 @@ function click(k, v) {
   if (refresh) menu();
 }
 function input(k, n) {
+  if (s.features) return features.input(k, n);
   if (k === 'closed') {
     if (!s.manual) [s.x, s.y] = expression(s, S.frame);
     userEye();
@@ -331,7 +364,7 @@ function key(e) {
     viewChanged(S.view);
     return true;
   }
-  if (e.code === 'KeyB' && s.tab === 2) {
+  if (e.code === 'KeyB' && s.tab === 2 && !s.features) {
     ctl.go('blink');
     return true;
   }
@@ -351,15 +384,26 @@ function info(f) {
     lastPhase = idx;
     [...$('beats').children].forEach((b, i) => b.classList.toggle('current', i === idx));
   }
-  const name = s.tab < 2 ? cast[s.id] : ['', '', '眼神与眨眼', '斜刘海', '手部肌理', '奔跑摆臂'][s.tab];
+  const name = s.features
+    ? features.title
+    : s.tab < 2
+      ? cast[s.id]
+      : ['', '', '眼神与眨眼', '斜刘海', '手部肌理', '奔跑摆臂'][s.tab];
   $('title').textContent = name;
-  $('above').textContent =
-    pad(s.tab + 1) + '　/　' + ['角色近看', '南天门', '眼部近看', '风雨试演', '屈伸试演', '步态拆解'][s.tab];
+  $('above').textContent = s.features
+    ? '03　/　五官试演'
+    : pad(s.tab + 1) + '　/　' + ['角色近看', '南天门', '眼部近看', '风雨试演', '屈伸试演', '步态拆解'][s.tab];
   let act = beats[idx][1];
   if (s.tab === 4 && s.curl) act = ['展开', '松握', '握拳'][s.preset] || '单指调节';
   if (s.tab === 2 && s.manual) act = blink ? '眨眼' : '手动控制';
   $('phase').textContent =
-    s.tab === 5 ? (s.legacy ? '初版' : '本轮') + ' · ' + act : s.tab === 2 ? cast[s.id] + ' · ' + act : act;
+    features.section && s.features
+      ? features.section
+      : s.tab === 5
+        ? (s.legacy ? '初版' : '本轮') + ' · ' + act
+        : s.tab === 2
+          ? cast[s.id] + ' · ' + act
+          : act;
 }
 const center = V(),
   light = V();
@@ -370,9 +414,9 @@ function draw(dt, staticPose) {
   actor.root.visible = true;
   const hand = s.tab === 4,
     temple = s.tab === 1,
-    eye = s.tab === 2,
+    eye = s.tab === 2 && !s.features,
     hairMode = s.tab === 3;
-  let az = s.light === 1 ? 44 : s.light === -1 ? -58 : 0;
+  let az = s.features ? features.angle : s.light === 1 ? 44 : s.light === -1 ? -58 : 0;
   light.set(sin(az * D) * 5.5, 3.9, cos(az * D) * 5.5);
   app.key.intensity = s.light === 0 ? 1.95 : 2.29;
   app.rim.intensity = hand ? 2.16 : 3.26;
@@ -388,9 +432,11 @@ function draw(dt, staticPose) {
     actor.root.updateMatrixWorld(true);
     s.touch.forEach((w, i) => setMeter('d' + i, Math.round(w * 100)));
   } else {
-    let p = posture(s, f),
-      [x, y, b] = expression(s, f);
-    actor.pose(p, f, { x, y, blink: b, sun: light, reflect: s.reflect ? s.glow * 0.01 : 0 });
+    const p = posture(s, f);
+    const e = s.features?.sample();
+    const [x, y, b] = e ? [e.x, e.y, e.blink] : expression(s, f);
+    if (e) Object.assign(p, { look: 0, nod: 0, tilt: 0, pitch: 0, roll: 0, yaw: 0, hipTurn: 0 });
+    actor.pose(p, f, { x, y, blink: b, sun: light, reflect: s.reflect ? s.glow * 0.01 : 0, expression: e });
     if (id === 4) actor.face.fur?.(t, light, 0.35, s.fur);
     if ([3, 5, 6].includes(id)) {
       let quick = staticPose || !S.playing || !hairMode;
@@ -413,6 +459,7 @@ function draw(dt, staticPose) {
         });
       }
     }
+    if (s.features) features.focus(actor, hair, e);
     if (eye && $('pupil')) {
       $('pupil').style.left = clamp(50 + (x / 49) * 100, 5, 95) + '%';
       $('pupil').style.top = clamp(50 - (y / 34) * 100, 8, 92) + '%';
@@ -429,7 +476,7 @@ function draw(dt, staticPose) {
       });
     }
   }
-  camera(ctl, s, actor);
+  if (!s.features) camera(ctl, s, actor);
   examine(actor, eye && S.view === '眼球分层', s.separation, ctl);
   const full =
     ['全身', '侧面', '正面', '背面', '斜侧'].includes(S.view) &&
@@ -474,8 +521,11 @@ if (inspectMode)
       ctl.paint(true);
     },
   };
-const hash = () => max(0, slug.indexOf(location.hash.slice(1) || 'eyes'));
-window.addEventListener('hashchange', () => page(hash()));
+function route() {
+  if (location.hash === '#features') page(2, s.eye, true);
+  else page(max(0, slug.indexOf(location.hash.slice(1) || 'eyes')));
+}
+window.addEventListener('hashchange', route);
 function start() {
   if (loaded) return;
   loaded = true;
@@ -485,7 +535,7 @@ function start() {
     if (initial >= 9) s.guard = initial;
     else if (initial !== 3) s.hero = initial;
   }
-  page(hash());
+  route();
   ctl.start();
   if (inspectMode) window.ready = true;
 }

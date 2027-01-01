@@ -232,6 +232,14 @@ export function strands() {
    p+=shift;
    p.y+=length(shift)*.18*free-.016*wet*free;
    p.z+=.0018*wet*free;
+   // Deflect hair past the pinna. Keep the longer locks in front of,
+   // or behind, the outer rim without cutting a hole in the silhouette.
+   float nearEar=smoothstep(.056,.078,abs(p.x))*(1.-smoothstep(.016,.042,abs(p.z+.004)))*(1.-smoothstep(.110,.153,p.y));
+   float behind=smoothstep(-.018,.001,p.z);
+   float swept=1.-smoothstep(-.014,.023,p.z);
+   float raise=max(0.,.132-p.y)*nearEar*behind*smoothstep(.079,.110,p.y);
+   p.y+=raise*.89;
+   p.z-=swept*nearEar*.019*(1.-smoothstep(.098,.140,p.y));
    vec3 normal=normalize(p-vec3(0.,.126,0.));
    vec4 world=modelMatrix*vec4(p,1.);
    vec3 T=normalize(mat3(modelMatrix)*tangent);

@@ -1,3 +1,4 @@
+import { inhale } from './expressions.js';
 import { court, guardKit } from './court.js';
 import * as T from 'three';
 import { group, loft, batch, V, Q, abs, sin, cos, smooth, clamp, min, max, D, up, down } from './sculpt.js';
@@ -239,6 +240,8 @@ export function* assembleActor(key, field = false) {
     const blinkSeconds = frame / 60;
     let u = (blinkSeconds + 1.98) % 2.93;
     let blink = smooth(u, 2.55, 2.625) * (1 - smooth(u, 2.661, 2.795));
+    face.emote?.(settings.expression ?? { air: inhale(blinkSeconds) });
+    face.earLight(settings.sun);
     face.gaze(settings.x ?? 0, settings.y ?? 0, settings.blink ?? blink, settings.sun, settings.reflect ?? 1);
     r.blink = settings.blink ?? blink;
     root.updateMatrixWorld(true);

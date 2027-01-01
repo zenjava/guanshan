@@ -59,11 +59,23 @@ const light = s =>
     ],
     s.light
   );
+const chooseFace = id =>
+  '<select id="cast" aria-label="选择人物">' +
+  [3, 4, 5, 6, 9, 10, 11]
+    .map(n => '<option value="' + n + '" ' + (id === n ? 'selected' : '') + '>' + cast[n] + '</option>')
+    .join('') +
+  '</select>';
 export function panels(s) {
   const { tab, id } = s;
   $('nav').innerHTML = topics.map((t, i) => btn(t, 'tab:' + i, tab === i)).join('');
   const extra =
-    tab === 4 || tab === 5 ? btn('骨架', 'wire', s.wire) : tab === 2 ? btn('反光', 'reflections', s.reflect) : '';
+    tab === 4 || tab === 5
+      ? btn('骨架', 'wire', s.wire)
+      : s.features
+        ? btn('眼神', 'features:0')
+        : tab === 2
+          ? btn('反光', 'reflections', s.reflect)
+          : '';
   $('tools').innerHTML =
     extra +
     btn('−', 'zoom:1.17', false, '缩小') +
@@ -114,14 +126,17 @@ export function panels(s) {
       row(btn('查看眼神', 'tab:2') + (id === 4 ? btn(s.fur ? '隐藏毛发' : '恢复毛发', 'fur', !s.fur) : '')) +
       light(s) +
       (id === 4 ? references : '');
+  } else if (s.features) {
+    html =
+      title('耳鼻与口腔') +
+      row(btn('五官', 'features:1', true) + btn('眼神', 'features:0')) +
+      chooseFace(id) +
+      s.features.panel();
   } else if (tab === 2) {
     html =
       title('眼球与眼睑', '拖动下方光点，让双眼看向目标。移动主光检查角膜反光。') +
-      '<select id="cast" aria-label="选择人物">' +
-      [3, 4, 5, 6, 9, 10, 11]
-        .map(n => '<option value="' + n + '" ' + (id === n ? 'selected' : '') + '>' + cast[n] + '</option>')
-        .join('') +
-      '</select>' +
+      row(btn('五官', 'features:1') + btn('眼神', 'features:0', true)) +
+      chooseFace(id) +
       '<div id="gaze" tabindex="0" aria-label="视线控制，可拖动或按方向键"><i></i><b id="pupil"></b><span id="xy"></span></div>' +
       row(btn('自动环视', 'auto', !s.manual) + btn('正视', 'center') + btn('眨一次', 'blink')) +
       '<div id="onface" ' +
