@@ -12,6 +12,7 @@ export function bindShortcutEditor({shortcuts,refresh}) {
   const status=document.getElementById('shortcut-status');
   const editor=document.getElementById('shortcut-editor');
   const swap=document.getElementById('shortcut-swap');
+  const confirm=document.getElementById('shortcut-confirm');
   const shift=document.getElementById('shortcut-shift');
   const message=document.getElementById('shortcut-note');
   const grid=document.getElementById('shortcut-keyboard');
@@ -37,6 +38,8 @@ export function bindShortcutEditor({shortcuts,refresh}) {
   function cancel() {
     const focus=recording?.button;
     recording=null;
+    pending=modifier=undefined;
+    status.textContent='';
     editor.hidden=true;
     isolate(false);
     focus?.focus({preventScroll:true});
@@ -45,12 +48,27 @@ export function bindShortcutEditor({shortcuts,refresh}) {
     status.textContent=text;
     if (recording) message.textContent=text;
   }
-  function assign(code,exchange=false) {
+  function select(code) {
+    const {action,slot,current}=recording;
+    pending=code;
+    const {error,swap:canSwap}=shortcuts.preview(action.id,code,slot);
+    swap.hidden=!canSwap;
+    confirm.hidden=!!canSwap;
+    confirm.disabled=!!error || code===current;
+    shift.setAttribute('aria-pressed',String(!!code?.startsWith('Shift+')));
+    for (const key of grid.querySelectorAll('button'))
+      key.setAttribute('aria-pressed',String(key.dataset.code===code?.replace(/^Shift\+/,'')));
+    const change=code?'新按键 '+keyLabel(code):'待清除';
+    notice('当前 '+(keyLabel(current)||'未设置')+' → '+change+(error?'。'+error:''));
+  }
+  function assign(exchange=false) {
+    const code=pending;
     if (!recording) return;
     const {action,slot}=recording;
     const {error,saved,swap:canSwap}=shortcuts.set(action.id,code,slot,exchange);
     if (error) {
-      pending=code;
+      confirm.hidden=!!canSwap;
+      confirm.disabled=true;
       swap.hidden=!canSwap;
       notice(error);
       return;
@@ -61,7 +79,10 @@ export function bindShortcutEditor({shortcuts,refresh}) {
   }
   function edit(action,slot,button) {
     modifier=null;
-    recording={action,slot,button};
+    recording={action,slot,button,current:shortcuts.slots(action.id)[slot]??null};
+    confirm.hidden=false;
+    confirm.disabled=true;
+    for (const key of grid.querySelectorAll('button')) key.setAttribute('aria-pressed','false');
     document.getElementById('shortcut-label').textContent=action.label+' · '+(slot?'副键':'主键');
     shift.setAttribute('aria-pressed','false');
     swap.hidden=true;
@@ -113,13 +134,14 @@ export function bindShortcutEditor({shortcuts,refresh}) {
       button.type='button';
       button.dataset.code=key;
       button.textContent=keyLabel(key);
-      button.onclick=()=>assign(keyChord({code:key,shiftKey:shift.getAttribute('aria-pressed')==='true'}));
+      button.onclick=()=>select(keyChord({code:key,shiftKey:shift.getAttribute('aria-pressed')==='true'}));
       row.append(button);
     }
   }
   shift.onclick=()=>shift.setAttribute('aria-pressed',String(shift.getAttribute('aria-pressed')!=='true'));
-  swap.onclick=()=>assign(pending,true);
-  document.getElementById('shortcut-clear').onclick=()=>assign(null);
+  confirm.onclick=()=>assign();
+  swap.onclick=()=>assign(true);
+  document.getElementById('shortcut-clear').onclick=()=>select(null);
   document.getElementById('shortcut-cancel').onclick=()=>{cancel();notice('')};
   document.getElementById('shortcut-reset').onclick=()=>{
     notice(shortcuts.reset()?'已恢复默认快捷键。':'已恢复默认，浏览器无法保存设置。');
@@ -149,7 +171,7 @@ export function bindShortcutEditor({shortcuts,refresh}) {
       e.preventDefault();
       if (e.repeat || !plainKey(e)) return;
       if (e.type==='keyup') {
-        if (modifier && modifier===e.code) assign(modifier);
+        if (modifier && modifier===e.code) select(modifier);
         return;
       }
       if (e.code==='Escape') {cancel();notice('');return}
@@ -159,7 +181,7 @@ export function bindShortcutEditor({shortcuts,refresh}) {
         return;
       }
       modifier=null;
-      assign(keyChord(e));
+      select(keyChord(e));
     },
   };
 }

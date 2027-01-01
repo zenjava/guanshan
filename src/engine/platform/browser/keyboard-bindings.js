@@ -96,7 +96,7 @@ export function createKeyboardBindings(storageKey, groups, reserved, controlRese
     try {browserStorage.set(storageKey, JSON.stringify(Object.fromEntries(overrides)));return {saved:true}}
     catch {return {saved:false}}
   }
-  function set(id, code, slot=0, exchange=false) {
+  function plan(id, code, slot=0, exchange=false) {
     const action = actions.get(id);
     if (!action || ![0,1].includes(slot) || (code!==null&&!validKey(code)))
       return {error:'请选择字母、数字、方向键、空格、Shift 或标点键。'};
@@ -117,7 +117,16 @@ export function createKeyboardBindings(storageKey, groups, reserved, controlRese
       changes.set(other.id,target);
       if (!exchange) return {error,swap:!compile(changes).error};
     }
-    return save(changes);
+    return {changes};
+  }
+  function set(...args) {
+    const result=plan(...args);
+    return result.error ? result : save(result.changes);
+  }
+  function preview(id,code,slot) {
+    const result=plan(id,code,slot);
+    if (result.error) return result;
+    return {error:compile(result.changes).error};
   }
 
   // Most controllers use physical browser codes. Only changed bindings are
@@ -155,7 +164,7 @@ export function createKeyboardBindings(storageKey, groups, reserved, controlRese
   }
   const resolve = (e,scope) => forwarded.get(e) ?? matches(index,e,scope);
   return {
-    groups, set, keys, redirect,
+    groups, set, preview, keys, redirect,
     clear:()=>held.clear(),
     reset:()=>save(new Map()).saved,
     slots:id=>[...slots(actions.get(id))],

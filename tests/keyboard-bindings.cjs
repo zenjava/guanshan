@@ -13,6 +13,11 @@ const {createVillageShortcuts,shortcutScope,allDestinations,directMatch}=library
 let saved='{"map":"Comma","scene:atlas":"Digit7"}';
 global.localStorage={getItem:()=>saved,setItem:(_,value)=>{saved=value}};
 const keys=createVillageShortcuts();
+const beforePreview=saved;
+assert.equal(keys.preview('map','Shift+KeyV',1).error,undefined);
+assert.equal(keys.preview('map','KeyW').swap,true);
+assert.match(keys.preview('map',null).error,/至少保留/);
+assert.equal(saved,beforePreview);
 assert.equal(keys.label('map'),',');
 assert.equal(keys.label('scene:atlas'),'7');
 assert.equal(keys.label('forward'),'W / ↑');

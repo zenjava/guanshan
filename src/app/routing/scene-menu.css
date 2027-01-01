@@ -85,8 +85,11 @@
 #shortcut-note{min-height:48px;padding:9px 0;color:#f2e9ce}
 #shortcut-keyboard>div,#shortcut-editor footer{display:flex;gap:4px;margin:5px 0}
 #scene-menu #shortcut-keyboard button{flex:1 1 0;padding:4px 0;border-radius:7px}
-#shortcut-editor footer{justify-content:flex-end;margin:15px 0 0}
-#scene-menu #shortcut-editor button[aria-pressed=true],#scene-menu #shortcut-editor #shortcut-swap{background:var(--gold);color:#18332c}
+#shortcut-editor footer{flex-wrap:wrap;justify-content:flex-end;margin:15px 0 0}
+#scene-menu #shortcut-editor button[aria-pressed=true],#scene-menu #shortcut-editor :is(#shortcut-swap,#shortcut-confirm){background:var(--gold);color:#18332c}
+#shortcut-cancel{margin-left:auto}
+#shortcut-confirm{min-width:64px}
+#shortcut-confirm:disabled{opacity:.45;cursor:default}
 #scene-menu:has(#shortcut-editor:not([hidden]))>:not(#shortcut-editor){pointer-events:none}
 @media(max-width:680px),(max-height:540px){
   #scene-nav kbd{display:none}
