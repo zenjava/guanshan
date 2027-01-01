@@ -1,5 +1,7 @@
 # 观山村番仔楼
 
+[贡献指南](./CONTRIBUTING.md) · [仓库规则与专项规范](./AGENTS.md) · [质量验收](./docs/quality-standards.md)
+
 [源码目录导航](./src/README.md) · [玩法系统](./src/features/) · [世界场景](./src/world/) · [技术引擎](./src/engine/) · [应用装配](./src/app/)
 
 项目原创代码和随附文档使用 [MIT 许可证](./LICENSE)，版权所有 © 2026 zenjava。
