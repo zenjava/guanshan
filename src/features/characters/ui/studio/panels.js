@@ -57,7 +57,7 @@ const light = s =>
       [0, '正面光'],
       [1, '右侧光'],
     ],
-    s.light
+    s.tab === 2 ? Math.sign(s.gaze.light) : s.light
   );
 const chooseFace = id =>
   '<select id="cast" aria-label="选择人物">' +
@@ -134,11 +134,23 @@ export function panels(s) {
       s.features.panel();
   } else if (tab === 2) {
     html =
-      title('眼球与眼睑', '拖动下方光点，让双眼看向目标。移动主光检查角膜反光。') +
+      title('眼球与眼睑', '拖动光点或按方向键移动目标，观察双眼如何先于头部转向。') +
       row(btn('五官', 'features:1') + btn('眼神', 'features:0', true)) +
       chooseFace(id) +
+      controls(
+        'eyeMode',
+        [
+          ['natural', '自然注视'],
+          ['sequence', '原试演'],
+          ['target', '指定目标'],
+        ],
+        s.gaze.mode
+      ) +
       '<div id="gaze" tabindex="0" aria-label="视线控制，可拖动或按方向键"><i></i><b id="pupil"></b><span id="xy"></span></div>' +
-      row(btn('自动环视', 'auto', !s.manual) + btn('正视', 'center') + btn('眨一次', 'blink')) +
+      row(btn('正视', 'center') + btn('眨一次', 'blink') + btn('完整面部', 'view:面部', s.view === '面部')) +
+      meter('目标距离', 'range', s.gaze.range, 45, 400, 5, ' cm') +
+      meter('注视幅度', 'scale', s.gaze.scale, 30, 110, 5, '%') +
+      stats('gazeStats') +
       '<div id="onface" ' +
       (s.view === '眼球分层' ? 'hidden' : '') +
       '> ' +
@@ -150,6 +162,7 @@ export function panels(s) {
       note('分层视图拉开三层模型供检查。间距归零时按原位组合。') +
       '</div>' +
       light(s) +
+      meter('主光方位', 'gazeLight', s.gaze.light, -100, 100, 1, '°') +
       meter('角膜反光', 'glow', s.glow, 0, 130, 1, '%') +
       note('眼白随球体弧度转入眼窝。虹膜和瞳孔随视线转动，上眼睑随仰视抬起。播放可恢复自动环视。');
   } else if (tab === 3) {

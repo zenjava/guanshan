@@ -59,7 +59,7 @@ const noise = `
 function eye(parent, s, id, center, R, root, step) {
   const pivot = group(parent, ...center.toArray());
   const rotation = { value: new T.Matrix3() },
-    eyelids = { value: new T.Vector2() };
+    eyelids = { value: new T.Vector4() };
   pivot.userData.state = { rotation, eyelids };
   const withShade = (material, intensity = 1) => {
     const before = material.onBeforeCompile;
@@ -71,15 +71,15 @@ function eye(parent, s, id, center, R, root, step) {
         'varying vec3 localEye; uniform mat3 rot;\n' +
         sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nlocalEye = rot*position;');
       sh.fragmentShader =
-        'varying vec3 localEye;uniform vec2 lid;\n' +
+        'varying vec3 localEye;uniform vec4 lid;\n' +
         sh.fragmentShader.replace(
           '#include <opaque_fragment>',
           [
             'vec2 e=localEye.xy*vec2(' + s + '.0,1.)*1000.;',
             'float l=e.x/13.05; float h=pow(clamp(1.-l*l,0.,1.),.7);',
             'float off=(-1.04*l*l+1.05*l-.18);',
-            'float upper=off+h*mix(3.31+.094*lid.y,-2.4,lid.x);',
-            'float lower=off+h*mix(-3.7+.05*lid.y,-2.4,lid.x);',
+            'float upper=off+h*mix(3.31+.094*lid.z,-2.4,lid.x);',
+            'float lower=off+h*mix(-3.7+.05*lid.w,-2.4,lid.x);',
             'float ao=mix(.25,1.,smoothstep(-.66,4.,upper-e.y));',
             'ao*=mix(.65,1.,smoothstep(0.,2.3,e.y-lower));',
             'ao*=mix(1.,.35,smoothstep(.52,1.,abs(l)));',
@@ -133,6 +133,23 @@ function eye(parent, s, id, center, R, root, step) {
     iris,
     new T.MeshStandardMaterial({ map: irismap(id, 512 / step), roughness: 0.91, side: T.DoubleSide })
   );
+  // Remap the inner iris only, so pupil size changes leave the limbus
+  // anchored. Cache radial weights and share the result with the cutaway.
+  const uv = iris.attributes.uv,
+    rest = uv.array.slice(),
+    weights = new Float32Array(uv.count);
+  for (let i = 0; i < uv.count; i++)
+    weights[i] = 1 - smooth(2 * Math.hypot(rest[2 * i] - 0.5, rest[2 * i + 1] - 0.5), 0.42, 0.95);
+  let lastPupil = 1;
+  pivot.dilate = ratio => {
+    if (Math.abs(ratio - lastPupil) < 0.001 && !(ratio === 1 && lastPupil !== 1)) return;
+    lastPupil = ratio;
+    for (let i = 0; i < weights.length; i++) {
+      const scale = 1 - (ratio - 1) * weights[i];
+      uv.setXY(i, 0.5 + (rest[2 * i] - 0.5) * scale, 0.5 + (rest[2 * i + 1] - 0.5) * scale);
+    }
+    uv.needsUpdate = true;
+  };
   withShade(lens.material, id === 4 ? 0.58 : id === 5 ? 0.68 : 0.51);
   lens.name = '虹膜与瞳孔';
   pivot.add(lens);
@@ -331,7 +348,10 @@ export function sockets(geo, p, id, point, { nx: NX, ny: NY, step }) {
       const point = V();
       let last = -1,
         lastY = 0;
-      movers.push((blink, y) => {
+      movers.push(() => {
+        const lid = pivot.userData.state.eyelids.value;
+        const blink = lid.x,
+          y = top ? lid.z : lid.w;
         if (last === blink && lastY === y) return;
         last = blink;
         lastY = y;
@@ -387,16 +407,23 @@ export function sockets(geo, p, id, point, { nx: NX, ny: NY, step }) {
       });
     }
   }
-  p.gaze = (x = 0, y = 0, amount = 0, sun, reflect = 1) => {
+  p.gaze = (x = 0, y = 0, amount = 0, sun, reflect = 1, focus) => {
+    const vergence = focus?.vergence ?? 0.95,
+      lift = focus?.lift ?? 0,
+      squint = focus?.squint ?? 0;
+    const upper = y + 3 * lift - 8.2 * squint,
+      lower = y - 0.98 * lift + 18 * squint;
     p.eyes.forEach((pivot, i) => {
-      pivot.rotation.set(-y * D, (x + (i ? -1 : 1) * 0.95) * D, 0, 'YXZ');
+      pivot.dilate(focus?.pupil ?? 1);
+      pivot.rotation.set(-y * D, (x + (i ? -1 : 1) * vergence) * D, 0, 'YXZ');
       pivot.updateMatrix();
       pivot.userData.state.rotation.value.setFromMatrix4(pivot.matrix);
-      pivot.userData.state.eyelids.value.set(amount, y);
+      const closed = clamp(amount + (i ? 0.5 : -0.5) * (focus?.bias ?? 0), 0, 1);
+      pivot.userData.state.eyelids.value.set(closed, y, upper, lower);
     });
     if (sun) p.reflect.sun.value.copy(sun);
     p.reflect.strength.value = reflect;
-    movers.forEach(fn => fn(amount, y));
+    for (const move of movers) move();
   };
   p.blink = b => p.gaze(0, 0, b);
   p.blink(0);

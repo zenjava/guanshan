@@ -137,6 +137,14 @@ function testPlayer({ v, tick }) {
     }
   }
   assert.ok(up.y > 1.15);
+  tick({ kind: 'rifle', aim: 0.8, locked: true, pitch: 0.15 });
+  const held = ap.humanStatus;
+  assert.equal(held.headYaw, 0);
+  assert.equal(held.pupil, 1);
+  assert.equal(held.focusDistance, 4);
+  assert.equal(held.gaze[0][0], -held.gaze[1][0]);
+  tick();
+  assert.ok(ap.humanStatus.focusDistance < 4);
   ap.view(true);
   for (const kind of ['rifle', 'sniper', 'bow', 'knife']) {
     tick({ kind, firstPerson: true, eye: 1.51, aim: 0.8, locked: true, pitch: 0.15 });

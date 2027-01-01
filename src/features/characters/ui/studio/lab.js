@@ -1,3 +1,4 @@
+import { gazeTracker } from './gaze.js';
 import { featureStudio } from './features.js';
 import { inspect } from './optics.js';
 import { stage } from './stage.js';
@@ -67,6 +68,7 @@ const s = {
   guard: 11,
   eye: 3,
   features: null,
+  gaze: gazeTracker(),
 };
 let actor,
   collection = new Map(),
@@ -75,7 +77,17 @@ let actor,
   blink = null,
   loaded = false,
   first = true;
-const ctl = controls(app, { draw, click, input, key, onPlay, viewChanged, onSeek: onPlay, silence: () => {} }),
+const ctl = controls(app, {
+    draw,
+    click,
+    input,
+    key,
+    onPlay,
+    viewChanged,
+    active: s.gaze.active,
+    onSeek: onPlay,
+    silence: () => {},
+  }),
   { S } = ctl;
 const features = featureStudio(app, ctl);
 S.speed = 0.75;
@@ -94,6 +106,20 @@ function use(id) {
   actor.root.visible = true;
   s.id = id;
 }
+function target(x, y) {
+  const wasSequence = s.gaze.mode === 'sequence';
+  const frame = S.frame,
+    playing = S.playing;
+  s.gaze.target(x, y, frame / 60);
+  if (wasSequence) {
+    clip(playing);
+    ctl.seek(frame, false);
+  }
+  s.manual = false;
+  cancelBlink();
+  for (const mode of ['sequence', 'natural', 'target']) activate('eyeMode:' + mode, s.gaze.mode === mode);
+  ctl.request();
+}
 function menu() {
   let top = $('side').scrollTop;
   s.view = S.view;
@@ -103,12 +129,9 @@ function menu() {
     let el = $('gaze');
     const where = e => {
       let r = el.getBoundingClientRect(),
-        x = clamp((e.clientX - r.left) / r.width, 0.05, 0.95),
-        y = clamp((e.clientY - r.top) / r.height, 0.08, 0.92);
-      s.x = (x - 0.5) * 49;
-      s.y = (0.5 - y) * 34;
-      userEye();
-      ctl.request();
+        x = (e.clientX - r.left) / r.width,
+        y = (e.clientY - r.top) / r.height;
+      target((x - 0.5) * 58, (0.5 - y) * 32);
     };
     el.onpointerdown = e => {
       el.setPointerCapture(e.pointerId);
@@ -129,6 +152,10 @@ function viewChanged(label) {
   if (s.tab === 2) {
     if ($('sections')) $('sections').hidden = label !== '眼球分层';
     if ($('onface')) $('onface').hidden = label === '眼球分层';
+  }
+  if (s.tab === 2 && label === '面部') {
+    S.az = 0;
+    S.el = 1;
   }
   if (s.tab === 2 && label === '斜侧') {
     S.az = 32;
@@ -166,6 +193,7 @@ function clip(go = true) {
   ctl.clip(0, end, 0, go);
 }
 function page(i, target, detail = false) {
+  s.gaze.clear();
   s.features = i === 2 && detail ? features : null;
   if (s.features) features.reset();
   s.tab = i;
@@ -179,7 +207,7 @@ function page(i, target, detail = false) {
   let id = target ?? [s.hero, s.guard, s.eye, 3, -1, 3][i];
   if (i === 2) s.eye = id;
   use(id);
-  choiceViews();
+  choiceViews(i === 2 && location.hash === '#gaze' ? '面部' : undefined);
   S.speed = s.features || i === 5 ? 0.5 : i === 4 ? 0.75 : 1;
   ctl.transport();
   clip();
@@ -224,6 +252,19 @@ function onPlay() {
 function click(k, v) {
   let n = Number(v),
     refresh = true;
+  if (k === 'eyeMode') {
+    s.manual = false;
+    cancelBlink();
+    if (v === 'target') target(s.gaze.targetX ?? 0, s.gaze.targetY ?? 0);
+    else {
+      const frame = S.frame;
+      s.gaze.clear(v);
+      clip(S.playing);
+      ctl.seek(frame % S.end, false);
+    }
+    menu();
+    return;
+  }
   if (k === 'features') {
     page(2, s.id, !!n);
     return;
@@ -272,10 +313,15 @@ function click(k, v) {
     ctl.seek(0, false);
     ctl.play(true);
   } else if (k === 'center') {
-    userEye();
+    target(0, 0);
     s.x = s.y = s.closed = 0;
   } else if (k === 'blink') {
     if (S.view === '眼球分层') ctl.go('view:双眼');
+    if (s.gaze.mode !== 'sequence') {
+      ctl.seek(135);
+      ctl.play(true);
+      return;
+    }
     const [x, y] = expression(s, S.frame);
     s.x = x;
     s.y = y;
@@ -297,8 +343,10 @@ function click(k, v) {
       ctl.request();
     }
     requestAnimationFrame(tick);
-  } else if (k === 'light') s.light = n;
-  else if (k === 'fur') s.fur = !s.fur;
+  } else if (k === 'light') {
+    if (s.tab === 2) s.gaze.light = n === -1 ? -58 : n * 44;
+    else s.light = n;
+  } else if (k === 'fur') s.fur = !s.fur;
   else if (k === 'reflections') s.reflect = !s.reflect;
   else if (k === 'wire') s.wire = !s.wire;
   else if (k === 'legacy') s.legacy = !!n;
@@ -323,6 +371,20 @@ function click(k, v) {
 }
 function input(k, n) {
   if (s.features) return features.input(k, n);
+  if (k === 'gazeLight') {
+    s.gaze.light = n;
+    for (const direction of [-1, 0, 1]) activate('light:' + direction, direction === Math.sign(n));
+    return;
+  }
+  if (k === 'range') {
+    s.gaze.range = n;
+    target(s.gaze.targetX ?? 0, s.gaze.targetY ?? 0);
+    return;
+  }
+  if (k === 'scale') {
+    s.gaze.scale = n;
+    return;
+  }
   if (k === 'closed') {
     if (!s.manual) [s.x, s.y] = expression(s, S.frame);
     userEye();
@@ -349,10 +411,10 @@ function input(k, n) {
 }
 function key(e) {
   if (e.target === $('gaze') && e.key.startsWith('Arrow')) {
-    userEye();
-    s.x = clamp(s.x + ({ ArrowLeft: -2, ArrowRight: 2 }[e.key] || 0), -22, 22);
-    s.y = clamp(s.y + ({ ArrowDown: -2, ArrowUp: 2 }[e.key] || 0), -14, 14);
-    ctl.request();
+    target(
+      (s.gaze.targetX ?? 0) + ({ ArrowLeft: -3.19, ArrowRight: 3.19 }[e.key] || 0),
+      (s.gaze.targetY ?? 0) + ({ ArrowDown: -1.92, ArrowUp: 1.92 }[e.key] || 0)
+    );
     return true;
   }
   if (e.code === 'KeyF') {
@@ -395,6 +457,7 @@ function info(f) {
     : pad(s.tab + 1) + '　/　' + ['角色近看', '南天门', '眼部近看', '风雨试演', '屈伸试演', '步态拆解'][s.tab];
   let act = beats[idx][1];
   if (s.tab === 4 && s.curl) act = ['展开', '松握', '握拳'][s.preset] || '单指调节';
+  if (s.tab === 2 && s.gaze.mode === 'target') act = '指定目标';
   if (s.tab === 2 && s.manual) act = blink ? '眨眼' : '手动控制';
   $('phase').textContent =
     features.section && s.features
@@ -416,13 +479,13 @@ function draw(dt, staticPose) {
     temple = s.tab === 1,
     eye = s.tab === 2 && !s.features,
     hairMode = s.tab === 3;
-  let az = s.features ? features.angle : s.light === 1 ? 44 : s.light === -1 ? -58 : 0;
+  const az = s.features ? features.angle : eye ? s.gaze.light : s.light === 1 ? 44 : s.light === -1 ? -58 : 0;
   light.set(sin(az * D) * 5.5, 3.9, cos(az * D) * 5.5);
-  app.key.intensity = s.light === 0 ? 1.95 : 2.29;
+  app.key.intensity = az === 0 ? 1.95 : 2.29;
   app.rim.intensity = hand ? 2.16 : 3.26;
   app.fill.intensity = 0.57;
-  app.fill.position.set(s.light > 0 ? -4 : 3.8, 1.1, 4);
-  app.rim.position.set(s.light > 0 ? -3.4 : 3.4, 3, -3.8);
+  app.fill.position.set(az > 0 ? -4 : 3.8, 1.1, 4);
+  app.rim.position.set(az > 0 ? -3.4 : 3.4, 3, -3.8);
   hair.object.visible = false;
   let wind = V();
   if (hand) {
@@ -433,9 +496,9 @@ function draw(dt, staticPose) {
     s.touch.forEach((w, i) => setMeter('d' + i, Math.round(w * 100)));
   } else {
     const p = posture(s, f);
-    const e = s.features?.sample();
+    const e = s.features?.sample() ?? (eye ? s.gaze.sample(t, dt * S.speed, staticPose, s.manual, s.closed) : null);
     const [x, y, b] = e ? [e.x, e.y, e.blink] : expression(s, f);
-    if (e) Object.assign(p, { look: 0, nod: 0, tilt: 0, pitch: 0, roll: 0, yaw: 0, hipTurn: 0 });
+    if (e) Object.assign(p, { look: e.yaw, nod: e.nod, tilt: e.tilt, pitch: 0, roll: 0, yaw: 0, hipTurn: 0 });
     actor.pose(p, f, { x, y, blink: b, sun: light, reflect: s.reflect ? s.glow * 0.01 : 0, expression: e });
     if (id === 4) actor.face.fur?.(t, light, 0.35, s.fur);
     if ([3, 5, 6].includes(id)) {
@@ -461,9 +524,17 @@ function draw(dt, staticPose) {
     }
     if (s.features) features.focus(actor, hair, e);
     if (eye && $('pupil')) {
-      $('pupil').style.left = clamp(50 + (x / 49) * 100, 5, 95) + '%';
-      $('pupil').style.top = clamp(50 - (y / 34) * 100, 8, 92) + '%';
-      $('xy').textContent = Math.round(x) + '°  /  ' + Math.round(y) + '°';
+      const tx = s.gaze.targetX ?? e?.gazeX ?? x,
+        ty = s.gaze.targetY ?? e?.gazeY ?? y;
+      $('pupil').style.left = clamp(50 + (tx / 58) * 100, 3, 97) + '%';
+      $('pupil').style.top = clamp(50 - (ty / 32) * 100, 6.5, 93.5) + '%';
+      $('xy').textContent = e ? e.distance.toFixed(2) + ' m' : Math.round(x) + '° / ' + Math.round(y) + '°';
+      updateStat('gazeStats', {
+        眼球偏转: x.toFixed(1) + '°',
+        头部转向: (e?.yaw ?? actor.stats.neck).toFixed(1) + '°',
+        单眼会聚: (e?.vergence ?? 0.95).toFixed(2) + '°',
+        瞳孔比例: Math.round((e?.pupil ?? 1) * 100) + '%',
+      });
       setMeter('closed', Math.round(100 * b));
     }
     if (s.tab === 5) {
@@ -523,6 +594,7 @@ if (inspectMode)
   };
 function route() {
   if (location.hash === '#features') page(2, s.eye, true);
+  else if (location.hash === '#gaze') page(2, s.eye);
   else page(max(0, slug.indexOf(location.hash.slice(1) || 'eyes')));
 }
 window.addEventListener('hashchange', route);

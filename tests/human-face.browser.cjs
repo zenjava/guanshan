@@ -74,6 +74,52 @@ async function run() {
         () => !review.app.scene.overrideMaterial && review.actor.face.scalp.visible && review.actor.root.visible
       )
     );
+    await page.evaluate(() => {
+      location.hash = '#gaze';
+    });
+    await page.waitForFunction(() => review.ctl.S.view === '面部' && review.state.gaze.mode === 'natural');
+    await page.locator('[data-range=gazeLight]').fill('-39');
+    await page.waitForFunction(() => review.app.key.position.x < review.app.key.target.position.x);
+    const blink = await page.evaluate(() => {
+      review.ctl.go('blink');
+      return [review.ctl.S.frame, review.ctl.S.playing];
+    });
+    assert.deepEqual(blink, [135, true]);
+    await frame(['light:1', 'view:双眼'], 0);
+    const gaze = page.locator('#gaze');
+    await gaze.click({ position: { x: 12, y: 18 } });
+    await page.waitForFunction(() => review.state.gaze.mode === 'target' && review.actor.stats.neck < -8);
+    const startX = await page.evaluate(() => review.state.gaze.targetX);
+    await gaze.press('ArrowRight');
+    assert.ok(await page.evaluate(before => review.state.gaze.targetX > before, startX));
+    const readTarget = async n => {
+      await page.locator('[data-range=range]').fill(String(n));
+      return page.evaluate(() => {
+        review.frame(0);
+        const eyes = review.actor.face.eyes;
+        const uv = eyes[0].children[1].geometry.attributes.uv;
+        return {
+          single: ((eyes[0].rotation.y - eyes[1].rotation.y) * 90) / Math.PI,
+          pupilUV: uv.getX(8 * 97 + 24),
+          rim: uv.getX(22 * 97 + 24),
+          neck: review.actor.neck.map(o => o.rotation.y),
+        };
+      });
+    };
+    const close = await readTarget(45);
+    if (writeShots) await page.screenshot({ path: 'checks/face-near-gaze.jpg', quality: 90 });
+    const far = await readTarget(400);
+    assert.ok(close.single > 4 && far.single < 0.5);
+    assert.ok(close.pupilUV > far.pupilUV && close.rim === far.rim);
+    assert.ok(far.neck.every(y => y < 0));
+    await frame(['eyeMode:natural', 'view:面部'], 101, 'face-follow');
+    await frame(['view:双眼'], 140, 'face-blink');
+    await frame([], 272, 'face-down');
+    await page.locator('[data-range=closed]').fill('100');
+    await page.waitForFunction(() => review.actor.blink === 1);
+    await page.locator('#next').click();
+    await page.waitForFunction(() => review.actor.blink === 0);
+    console.log('鼠标与键盘指定目标、近远会聚、瞳孔、七节颈椎与眨眼恢复通过', { close, far });
     await page.setViewportSize({ width: 390, height: 844 });
     await frame(['features:1', 'part:mouth', 'separate:1'], 278, 'face-mobile');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -88,6 +134,9 @@ async function run() {
     await page.waitForFunction(() => villageStatus().human.earTriangles === 41472);
     const air = await page.evaluate(() => villageStatus().human.breath);
     await page.waitForFunction(initial => Math.abs(villageStatus().human.breath - initial) > 0.05, air);
+    await page.waitForFunction(() => Math.abs(villageStatus().human.headYaw) > 5);
+    const focus = await page.evaluate(() => villageStatus().human);
+    assert.ok(Math.abs((focus.gaze[0][0] - focus.gaze[1][0]) / 2 - focus.vergence) < 1e-6);
     if (writeShots) await page.screenshot({ path: 'checks/face-player.jpg', quality: 90 });
     await page.locator('#walker-portrait').click();
     await page.waitForFunction(() => villageStatus().human.earTriangles === 2592);
