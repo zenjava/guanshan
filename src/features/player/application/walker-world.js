@@ -93,7 +93,7 @@ export function createWalkerWorld(scene, ground, isWet = () => false, isBlocked 
   // scene raycast for every point along the sole and the camera boom.
   const heights = new Map();
   function remoteSample(i, j) {
-    const key = i * 65536 + j;
+    const key = i * 524288 + j;
     let v = heights.get(key);
     if (v === undefined) {
       const x = i * 0.25, z = j * 0.25;
@@ -121,7 +121,7 @@ export function createWalkerWorld(scene, ground, isWet = () => false, isBlocked 
   }
   function forbidden(x, z) {
     return (
-      !Number.isFinite(x + z) || Math.abs(x) > 3800 || Math.abs(z) > 3800 || isBlocked(x, z) || isBrook(x, z)
+      !Number.isFinite(x + z) || isBlocked(x, z) || isBrook(x, z)
     );
   }
   function floorAt(x, z, feet, step = stepHeight, drop = 0.476, verticalPick = false) {
@@ -399,8 +399,7 @@ export function createWalkerWorld(scene, ground, isWet = () => false, isBlocked 
   }
   function nearest(x, z, hint) {
     if (!Number.isFinite(x + z)) return null;
-    x = clamp(x, -3800, 3800);
-    z = clamp(z, -3800, 3800);
+    if(Math.max(Math.abs(x),Math.abs(z))>3800&&isBlocked(x,z))return null;
     let p = landing(x, z, hint);
     if (p) return p;
     for (let r = 0.29; r <= 5400; r += r < 4 ? 0.29 : r < 24 ? 0.8 : r * 0.18) {

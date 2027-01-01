@@ -243,6 +243,7 @@ export function createVillagePeople({ scene, camera, walker, terrain }) {
       return true;
     },
     landingAt(x, z, from) {
+      if (terrain.isVillagePoint && !terrain.isVillagePoint(x,z)) return null;
       if (inRange(from.x, from.z) && (!inRange(x, z, 1) || waterDistance(x, z) < 1.08)) return null;
       return walker.landingAt(x, z);
     },

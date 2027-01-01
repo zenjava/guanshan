@@ -1,3 +1,4 @@
+import {decompose} from '../../../world/ecology/domain/life.js';
 import { clamp, smoothstep } from '../../../engine/core/scalars.js';
 import { vec3, unitRotation, angles } from '../../../engine/spatial/coordinates.js';
 import {createHarvestEffects,relaxLimbs} from '../rendering/harvest-effects.js';
@@ -83,6 +84,7 @@ export function createHarvest({ scene, terrain, walker }) {
     };
     const d = {
       data,
+      decay:{decay:0},
       world,
       body,
       floor,
@@ -189,7 +191,11 @@ export function createHarvest({ scene, terrain, walker }) {
     for (let i = bodies.length - 1; i >= 0; i--) {
       const d = bodies[i];
       if (d.data.landed) {
-        if ((d.data.remaining -= dt) <= 0) remove(i);
+        const duration=d.data.amount>0?ttl:11;
+        const fraction=decompose(d.decay,dt,duration);
+        d.data.remaining=(1-fraction)*duration;
+        if(fraction>=1)remove(i);
+        else if(fraction>.9)d.pivot.scale.setScalar((1-fraction)*10);
       } else advance(d, dt);
     }
   }

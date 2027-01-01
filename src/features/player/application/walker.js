@@ -404,6 +404,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     resetPose();
     safeRange = range = 4.32;
     advance = createStepper(60, 12);
+    visitor.group.rotation.x=0;
     visitor.animate(0, position, heading, 0, wind, true, false, 0, 0, pose);
     if (key === 'custom') visitor.land();
     if (active) follow(0, true);
@@ -1039,6 +1040,14 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     setActive,
     setFlight,
     flyPose,
+    waterInput: ui.directionNow,
+    waterPose(dt,pos,angle,speed,swimming) {
+      support.copy(pos);position.copy(pos);visual.copy(pos);eyeY=pos.y;
+      airborne=false;velocity.set(sin(angle)*speed,0,cos(angle)*speed);
+      heading=angle;visitor.mesh.visible=true;
+      visitor.animate(dt,position,heading,swimming?1.1:0,wind,!swimming,false,0,0,pose);
+      visitor.group.rotation.x=swimming?1.12:0;
+    },
     flightStick: ui.flightStick,
     get flying() {
       return flying;

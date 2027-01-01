@@ -1,4 +1,4 @@
-import { site, eastX, eastZ, northX, northZ, windAngle } from '../../village/domain/site.js';
+import { windAngle } from '../../village/domain/site.js';
 import { makeField, smooth } from './climate-flow.js';
 import { advanceClouds, cloudSeed } from '../rendering/climate-cloud.js';
 import { celestialFrame, demonstrationDay } from '../domain/night-ephemeris.js';
@@ -12,39 +12,8 @@ const approach = (x, q, rate, dt, epsilon = 0.0001) =>
   Math.abs(q - x) < epsilon ? q : x + (q - x) * (1 - Math.exp(-rate * dt));
 const rainIntensity = rate => 0.751 * clamp((rate / 1.9) ** 0.455) + 0.249 * clamp((rate / 20) ** 0.64);
 const downpour = { cloud: 1, storm: 1, rate: 20, wind: 5.8 };
-// NOAA fractional-year approximation. The day is illustrative. The model axes
-// are registered to the satellite image in site.js, with +Z toward the forecourt.
-// https://gml.noaa.gov/grad/solcalc/solareqns.PDF
-export function sunDirection(hour, day = 263, latitude = site.latitude, longitude = site.longitude) {
-  const f = (2 * Math.PI * (day - 1 + (hour - 12) / 24)) / 365;
-  const correction =
-    229.18 *
-    (0.000075 +
-      0.001868 * Math.cos(f) -
-      0.032077 * Math.sin(f) -
-      0.014615 * Math.cos(2 * f) -
-      0.040849 * Math.sin(2 * f));
-  const dec =
-    0.006918 -
-    0.399912 * Math.cos(f) +
-    0.070257 * Math.sin(f) -
-    0.006758 * Math.cos(2 * f) +
-    0.000907 * Math.sin(2 * f) -
-    0.002697 * Math.cos(3 * f) +
-    0.00148 * Math.sin(3 * f);
-  const ha = (15 * (hour - 12) + correction * 0.25 + longitude - 120) * DEG;
-  const lat = latitude * DEG;
-  const north = Math.cos(lat) * Math.sin(dec) - Math.sin(lat) * Math.cos(dec) * Math.cos(ha);
-  const east = -Math.cos(dec) * Math.sin(ha);
-  const up = Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(ha);
-  return {
-    x: north * northX + east * eastX,
-    y: up,
-    z: north * northZ + east * eastZ,
-    alt: Math.asin(clamp(up, -1, 1)) / DEG,
-    azimuth: (Math.atan2(east, north) / DEG + 360) % 360,
-  };
-}
+import {solarEngine,sunDirection} from '../../solar/domain/solar-engine.js';
+export {sunDirection};
 export function createClimate() {
   const defaults = { wind: 2.2, angle: windAngle(225), hour: 9, cloud: 0, rate: 0, day: demonstrationDay, storm: 0 };
   const dx = Math.cos(DEG * defaults.angle),
@@ -97,29 +66,12 @@ export function createClimate() {
       ready = true;
     }
   }
-  let solarDay, solarHour, light;
-  function forceSun() {
-    // Fixed clock, variable weather. Only the latter needs to run every step
-    // until the user moves the clock or switches continuous time back on.
-    if (state.day !== solarDay || state.hour !== solarHour) {
-      solarDay = state.day;
-      solarHour = state.hour;
-      const sun = state.sun = sunDirection(solarHour, solarDay);
-      celestialFrame(solarDay, solarHour, sun, state.moon);
-      state.night = 1 - smooth(-10, 2, sun.alt) ** 2;
-      const airMass = 1 / Math.max(0.061, sun.y + 0.028);
-      light = Math.exp(-0.13 * (airMass - 1)) * smooth(-0.028, 0.132, sun.y);
-    }
-    const sun = state.sun;
-    // A little less scattered cumulus after sunset. Keep the same threshold
-    // in the volume, its reflection, and its projected moon shadow.
-    state.nightClearing = .083 * state.night * (1 - state.cloud) * (1 - state.rain);
-    const coverage = (1 - 0.49 * state.cloud) * (1 - 0.956 * state.rain) * (1 - 0.78 * state.storm);
-    state.solar = light * coverage;
-    state.illumination = Math.max(
-      0,
-      992 * state.solar * sun.y + 106 * light * (1 - 0.43 * state.rain) * (1 - 0.42 * state.storm),
-    );
+  const solar=solarEngine();
+  function forceSun(){
+    const sample=solar(state);
+    if(state.sun!==sample.sun)celestialFrame(state.day,state.hour,sample.sun,state.moon);
+    Object.assign(state,sample);
+    state.nightClearing=.083*state.night*(1-state.cloud)*(1-state.rain);
   }
   forceSun();
   // Keep the selected forecast live beneath a temporary storm, including

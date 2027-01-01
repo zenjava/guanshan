@@ -4,6 +4,8 @@
 
 [源码目录导航](./src/README.md) · [玩法系统](./src/features/) · [世界场景](./src/world/) · [技术引擎](./src/engine/) · [应用装配](./src/app/)
 
+[东南海域玩法](./docs/ocean.md) · [白沙湾](./index.html#ocean) · [远海图](./index.html#sea-map) · [舰队指挥](./index.html#fleet)
+
 项目原创代码和随附文档使用 [MIT 许可证](./LICENSE)，版权所有 © 2026 zenjava。
 
 第三方内容沿用各自的许可和署名。马善政字体按 [SIL OFL 1.1](./intro/OFL.txt) 分发。可查阅[材质与环境](./assets/credits.json)、[山地和地形](./assets/geo-sources.json)、[林下植被](./assets/understory-sources.json)和[村落纹理](./assets/valley-sources.json)的来源记录。外部照片、音视频及链接内容的权利归各自权利人。独立 HTML 在文件末尾保留许可说明。

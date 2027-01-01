@@ -1,3 +1,4 @@
+import {life,advanceLife,perish} from '../../../world/ecology/domain/life.js';
 import { clamp, smoothstep } from '../../../engine/core/scalars.js';
 import { vec3 } from '../../../engine/spatial/coordinates.js';
 import { createVisibility } from '../../../engine/rendering/scene-queries.js';
@@ -161,6 +162,7 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
     a.alert = 0;
     a.goal.copy(a.home);
     a.until = clock + hold;
+    if(!a.health||a.health.dead)a.health=life(2200+Math.max(0,a.traits.mass)*2);
     a.alive = true;
     a.fleeUntil = 0;
     a.startleAt = Infinity;
@@ -467,6 +469,13 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
     prepareField(camera);
     pondTick?.(camera.position,animals,t);
     for (const a of animals) {
+      if(a.alive&&a.health){
+        advanceLife(a.health,dt,.012,0);
+        if(a.health.dead){
+          a.alive=false;a.reappear=clock+55;
+          if(a.root.visible&&a.huntable)down(a,a.point,V(0,0,0),true);
+        }
+      }
       if (!a.alive && clock >= a.reappear) {
         reset(a, 2.1);
         a.fadeIn = clock + 0.54;
@@ -557,6 +566,7 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
     if (!a?.alive || !point) return { hit: false, score };
     const data = { id, name: a.name, point: point.clone(), score, protected: !a.huntable };
     if (!a.huntable) return { ...data, hit: false };
+    perish(a.health,"捕猎");
     a.alive = false;
     a.root.visible = false;
     a.reappear = clock + 21 + a.rand() * 3.5;
@@ -573,7 +583,7 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
   }
   function consumePrey(attacker,a){
     if(!a.alive||!a.huntable)return;
-    a.alive=false;a.root.visible=false;
+    perish(a.health);a.alive=false;a.root.visible=false;
     a.reappear=clock+52+17*a.rand();
     down(a,a.point,V(cos(attacker.angle),0,-sin(attacker.angle)),true);
   }
@@ -600,6 +610,7 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
     const { id, name, point, object } = params;
     if (id == null || !object || !point || harvest.pending(id)) return { hit: false, score };
     harvest.drop(params);
+    if(params.amount===0)return {id,name,hit:false,score};
     return { id, name, hit: true, protected: false, point: point.clone(), score: ++score };
   }
   // 旧的即时调用仍用于近战与页面调试。只在屏幕深度样本上补偿量化误差。
@@ -650,7 +661,7 @@ export function createWildlife({ scene, terrain, walker, camera, notice }) {
         get targets(){camp();return animals.map((a) => ({
           id: a.id,
           name: a.name,
-          alive: a.alive,
+          alive: a.alive,lifeStage:a.health?.phase,
           huntable: a.huntable,
           point: focus(a).toArray(),
           visible: a.root.visible,

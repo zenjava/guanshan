@@ -174,7 +174,7 @@ export function swordFlight({scene,walker,camera,terrain,people,notice,canvas,fl
    // Brake to hover before the edge. Even when the user holds thrust, the
    // journey remains continuous inside the sampled relief.
    const radial=hypot(pos.x,pos.z);
-   const radialRoom=terrain.radius-5-radial;
+   const radialRoom=(terrain.reach?.(pos.x,pos.z)??terrain.radius)-5-radial;
    if(radial>1){
      const outward=(vx*pos.x+vz*pos.z)/radial;
      const allowed=Math.min(Math.sqrt(2*23*Math.max(0,radialRoom)),Math.max(0,radialRoom)*.86);
@@ -228,10 +228,12 @@ export function swordFlight({scene,walker,camera,terrain,people,notice,canvas,fl
    let x=pos.x+(vel.x+priorX)*.5*dt,z=pos.z+(vel.z+priorZ)*.5*dt;
    let y=pos.y+(vel.y+priorY)*.5*dt;
    const radius=hypot(x,z);
-   if(radius>=terrain.radius-1){
+   const edge=(terrain.reach?.(x,z)??terrain.radius)-1;
+   if(radius>edge+10&&radial>terrain.radius){x=pos.x;z=pos.z;vel.x=vel.z=0;}
+   else if(radius>=edge){
      const out=Math.max(0,(vel.x*x+vel.z*z)/radius);
      vel.x-=out*x/radius;vel.z-=out*z/radius;
-     x*=(terrain.radius-1)/radius;z*=(terrain.radius-1)/radius;
+     x*=edge/radius;z*=edge/radius;
    }
    const ahead=landingSurface(x,z);
    if(ahead.y>y+.14&&ahead.y>surface.y+.15){

@@ -1,3 +1,4 @@
+import {life,advanceLife,perish} from '../../../world/ecology/domain/life.js';
 import { vec3 } from '../../../engine/spatial/coordinates.js';
 import {glade,sweepSphere} from '../domain/bird-flight.js';
 import {fallenSwallow} from '../rendering/fallen-swallow.js';
@@ -26,7 +27,7 @@ export function flockGame(swallows, create, makeHabitat) {
         [w.joint, V(-0.061, 0, w.s * 0.121), 0.02],
       ]),
     ].map(([node, local, radius]) => ({ node, local, radius, prev: V(), pos: V() }));
-    targets.push({ ...a, id, bird, points, body, speed: V(), deadUntil: 0, valid: false });
+    targets.push({ ...a, id, bird, points, body, speed: V(), health:life(1600+targets.length*97), deadUntil: 0, valid: false });
   };
   swallows.forEach((s, i) => add(s, 'porch-' + (i + 1)));
   function build() {
@@ -64,12 +65,22 @@ export function flockGame(swallows, create, makeHabitat) {
       live = 0;
     for (const a of targets) {
       const preview = watching && a.bird === swallows[0];
+      if(!a.deadUntil&&!preview){
+        advanceLife(a.health,dt,.013,0);
+        if(a.health.dead){
+          if(a.valid&&a.root.visible&&wildlife){
+            const {object,onRest}=fallenSwallow(a);
+            wildlife.recordBird({id:a.id,name:'家燕',point:a.body.clone(),velocity:a.speed.clone(),object,amount:0,onRest});
+          }
+          a.deadUntil=clock+28;a.valid=false;
+        }
+      }
       if (a.deadUntil && !preview) {
         if (clock < a.deadUntil || wildlife?.pending(a.id)) {
           a.root.visible = false;
           continue;
         }
-        a.deadUntil = 0;
+        a.deadUntil = 0;a.health=life(a.health.span);
         a.reset(time);
         a.valid = false;
       }
@@ -152,7 +163,7 @@ export function flockGame(swallows, create, makeHabitat) {
       onRest,
     });
     if (result.hit) {
-      a.deadUntil = clock + 28;
+      perish(a.health,"捕猎");a.deadUntil = clock + 28;
       a.root.visible = false;
       a.valid = false;
     }

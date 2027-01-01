@@ -1,3 +1,4 @@
+import {life,advanceLife,decompose} from '../../../world/ecology/domain/life.js';
 import * as T from 'three';
 import {buildFish} from './lake-fish-model.js';
 import {fishPrints} from '../ui/lake-fish-print.js';
@@ -67,7 +68,7 @@ export function createSchools(parent,journal){
   const object=new T.Object3D(),forward=V(),offset=V(),here=V(),right=V();
   const fishNode=new T.Group();
   parent.add(fishNode);fishNode.name='青潭 · 分层鱼群';
-  const schools=[];
+  const schools=[],generations=new Map();
   let band=-1,closest=null,anchor=V(),previousY=0,travel=0,stream=0;
   function mesh(f){
     if(!cache.has(f.id))cache.set(f.id,buildFish(f));
@@ -87,7 +88,8 @@ export function createSchools(parent,journal){
       const root=new T.InstancedMesh(mesh(f),material,n);
       root.instanceMatrix.setUsage(T.DynamicDrawUsage);
       root.name=f.name;root.frustumCulled=false;
-      fishNode.add(root);schools.push({root,f,n,centre:V(),flee:V(),steer:0,turn:0});
+      if(!generations.has(f.id))generations.set(f.id,Array.from({length:n},(_,j)=>life(1200+f.id*5+j*79)));
+      fishNode.add(root);schools.push({root,f,n,health:generations.get(f.id),centre:V(),flee:V(),steer:0,turn:0});
     }
   }
   function update(dt,time,position,view,depth,mode,speed){
@@ -160,6 +162,9 @@ export function createSchools(parent,journal){
       if(!row.ready){row.turn=steering;row.ready=true}
       row.turn+=Math.atan2(sin(steering-row.turn),cos(steering-row.turn))*(1-Math.exp(-dt*(avoid?6:3.3)));
       for(let j=0;j<n;j++){
+        const body=row.health[j];
+        if(!body.dead)advanceLife(body,dt,.013,0);
+        else if(decompose(body,dt,15)>=1)row.health[j]=life(body.span);
         const k=phase+.62*j;
         const s=f.base*(1.07+.2*cos(27*j+f.seed));
         const drift=.38+f.base*.83;
@@ -167,7 +172,10 @@ export function createSchools(parent,journal){
         object.position.y=min(lake.y-.16,object.position.y);
         object.rotation.set(.135*sin(k),row.turn+.14*cos(k),.11*sin(k),'YXZ');
         const lens=T.MathUtils.smoothstep(object.position.distanceTo(view.position),.23+s*.49,.67+s*1.5);
-        object.scale.setScalar(max(.0001,s*lens*fade));
+        if(body.dead){
+          object.rotation.z=Math.PI;object.position.y=max(floor+.1,object.position.y-body.decay*5);
+        }
+        object.scale.setScalar(max(.0001,s*lens*fade*(1-body.decay)));
         object.updateMatrix();
         root.setMatrixAt(j,object.matrix);
       }

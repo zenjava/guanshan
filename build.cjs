@@ -1,6 +1,6 @@
 const fs = require('fs'),
   read = (p) => fs.readFileSync(p, 'utf8');
-if(!['checks/world-preview.html','checks/atlas-preview.html'].includes(process.argv[2])||!process.argv.includes('--reuse-models')){
+if(!['checks/world-preview.html','checks/atlas-preview.html','checks/ocean-preview.html'].includes(process.argv[2])||!process.argv.includes('--reuse-models')){
   require('node:child_process').execFileSync(process.execPath,['tools/fit-fanzai.cjs','--write'],{stdio:'inherit'});
   require('node:child_process').execFileSync(process.execPath,['tools/build-fanzai.mjs'],{stdio:'inherit'});
   require('node:child_process').execFileSync(process.execPath,['tools/plant-levels.cjs'],{stdio:'inherit'});

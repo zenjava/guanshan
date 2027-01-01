@@ -1,0 +1,23 @@
+#blue-hud,#blue-panel{font:14px/1.55 system-ui,sans-serif;color:#f3f8f3;pointer-events:auto;position:fixed;z-index:22;background:#072630ed;border:1px solid #b4efed47;border-radius:14px;box-shadow:0 8px 30px #02142644}
+#blue-hud{left:50%;bottom:78px;transform:translateX(-50%);max-width:75vw;width:max-content;padding:7px 10px;text-align:center}
+#blue-hud output{display:block;color:#bce9df;font-size:12px;margin-bottom:3px}
+#blue-panel{right:18px;top:4vh;max-height:92dvh;width:min(418px,96vw);padding:16px;overflow:auto;overscroll-behavior:contain;z-index:43;backdrop-filter:blur(16px)}
+:is(#blue-hud,#blue-panel)[hidden],body.clean #blue-hud,body.clean #blue-panel{display:none!important}
+:is(#blue-hud,#blue-panel) button{display:inline-block;padding:7px 10px;border-radius:7px;color:#e2f4ef;background:#174250;border:1px solid #92cdce38;cursor:pointer;font:inherit;line-height:1.32;pointer-events:auto}
+:is(#blue-hud,#blue-panel) button:hover{background:#206274}
+:is(#blue-hud,#blue-panel) button:disabled{opacity:.42;cursor:default}
+:is(#blue-hud,#blue-panel) button.sel{color:#112c34;background:#f2d298}
+#blue-panel .head{display:flex;gap:4px;justify-content:space-between;align-items:center;position:sticky;top:-16px;padding:10px 0;background:#092932;z-index:2}
+#blue-panel .rows{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:7px 0}
+#blue-panel .pairs{grid-template-columns:repeat(2,1fr)}
+#blue-panel h3{color:#9de3cc;margin:10px 0 4px;font-size:14px}
+#blue-panel small{display:block;font-size:12px;opacity:.85}
+#blue-panel svg{display:block;width:100%;height:auto;touch-action:manipulation}
+#blue-panel [data-go]{cursor:pointer}
+#blue-panel b{color:#ffe2a9}
+#blue-panel .receipt{padding:8px 0;color:#abe1db;min-height:36px}
+#blue-panel input{width:100%;accent-color:#edca89}
+#blue-panel .cmd{display:flex;gap:6px;margin-top:8px}
+#blue-panel .cmd button:last-child{flex:1}
+#blue-panel .chart{background:#071f2b;border-radius:10px;margin:7px 0}
+@media(max-width:760px){#blue-hud{bottom:112px;width:94vw;max-width:94vw;font-size:12px}#blue-hud button{padding:6px}#blue-panel{right:2vw;padding:12px;top:3dvh;max-height:94dvh}#blue-panel .head{top:-12px}}

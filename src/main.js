@@ -1,3 +1,7 @@
+import {createOcean} from './features/ocean/application/ocean.js';
+import {geography} from './world/ocean/domain/geography.js';
+let ocean;
+const oceanKeys=["ocean","sea-map","fleet","flotilla","boat","surf","dive","reef","trench"];
 import {createVillagePeople,forEachSceneEnemy,nearestMaskedTarget} from './features/people/application/village-people.js';
 import {buildingDamage} from './world/village/application/building-damage.js';
 import {vegetationDamage} from './world/flora/application/vegetation-damage.js';
@@ -203,7 +207,7 @@ function selectPhoto(i) {
 }
 function reset() {
   if (duel?.active) return;
-  if(mode===5){if(flight?.active)flight.stop();walker.reset();}
+  if(mode===5){ocean?.stop();if(flight?.active)flight.stop();walker.reset();}
   else if (match >= 0) selectPhoto(match);
   else if (mode === 4) leg(Math.max(0, activeStop));
   else setMode(mode);
@@ -236,6 +240,7 @@ function run(on) {
 }
 function setMode(id, detail = false) {
   if(activities?.active||journeys?.active||danger?.active||world?.occupied)return;
+  ocean?.stop();ocean?.close();
   if(rides?.active)rides.stop();
   court?.hide();
   if(starReturn){starReturn=null;air.uStargazing.value=0;$('#stars-back').hidden=true;showFireworks(false)}
@@ -526,6 +531,7 @@ function openMap(){
 }
 function flightToggle(){
   if(duel?.active)return;
+  ocean?.stop();
   equipment?.cancel();
   guide?.reset();
   if(flight.active){flight.toggle();return;}
@@ -690,7 +696,7 @@ function updatePlayerCamera(dt){
       handoff.start(.48);
       walker.update(0,elapsed,air);
     }
-  }else if(!duel.frozen)walker.update(dt,elapsed,air);
+  }else if(!duel.frozen&&(duel.active||!ocean.pilot(dt)))walker.update(dt,elapsed,air);
   handoff.finish(dt);
   updateStance();
   camera.near=walker.portrait?.055:flight?.active?.19+.36*T.MathUtils.smoothstep(camera.position.y,240,1100):.095;
@@ -725,6 +731,7 @@ function drawVillage(dt){
     fireworks.update(dt);
     if(!fireworks.active||!starReturn||air.uNight.value<.22)showFireworks(false);
   }
+  ocean.update(dt,mode===5&&!duel.active&&!rides.active);
   const height=camera.position.y;
   scene.fog.density=Math.min(scene.fog.density,air.uHazeDensity.value*2.85);
   if(height>20)scene.fog.density=T.MathUtils.lerp(scene.fog.density,air.uHazeDensity.value*1.05,T.MathUtils.smoothstep(height,20,165));
@@ -733,7 +740,7 @@ function drawVillage(dt){
   simulateWorld(mode===5?walker:null);
   wildlife.update(dt,elapsed);
   const position = (rides.active ? rides.shadowGroup?.position : walker.position) ?? walker.position;
-  const personMap = duel.active ? null : inRange(position.x,position.z) ? 'hunt' : 'world';
+  const personMap = duel.active || !terrain.isVillagePoint(position.x,position.z) ? null : inRange(position.x,position.z) ? 'hunt' : 'world';
   let personFocus = null;
   if (personMap && mode===5) {
     if (!flight.active && !rides.active) personFocus=position;
@@ -882,6 +889,7 @@ function home(){
   setMode(0);history.replaceState(null,'',location.pathname+location.search);
 }
 function activity(id,origin){
+ if(oceanKeys.includes(id))return ocean.go(id);
  if(activities.active)return;
  const item=activities.resolve(id);
  if(duel?.active||basketball?.active)return;
@@ -984,7 +992,9 @@ async function startVillage(loading,boot,jobs){
   const vehicleShadows=rideShadow(scene,renderer,sun,camera);
   drawRide=(group,t,local,radius)=>vehicleShadows(drawField,group,t,local,radius);
   drawArena=()=>ridge(camera,drawField);
+  const marineGeo=geography(terrain);
   walker=createWalker({scene,camera,canvas,ground:terrain.ground,roofAt:terrain.roofAt,isBlocked:terrain.isBlocked,stairPoint,walkLane,walkingPose,stages,walkKey});
+  ocean=createOcean({geo:marineGeo,scene,terrain,camera,walker,air,climate,enterWalk,notice});
   await step('walker',.928);
   picker=dropMap({scene,walker,renderer,render,terrain,mapKey:e=>shortcuts.action(e,'walk')==='map',onHunt:huntPost,onWater:entry=>activities.enter('swim',{entry}),onVisit:id=>guide.visit(id,true),onOpen:()=>{keys.clear();manual=0},onDrop:delta=>{
     anchored=false;loop.reset();canvas.focus({preventScroll:true});
@@ -1125,7 +1135,7 @@ async function startVillage(loading,boot,jobs){
     if(new URLSearchParams(location.search).get('qa')==='hydro'&&window.parent!==window)window.raftStep=rafting.preview;
     const point=b=>b&&{x:b.x,y:b.y,z:b.z};
     window.villageStatus=()=>({
-      ...activities.inspect(),
+      ...activities.inspect(),ocean:ocean.status(),
       atlas:atlas.status(),cave:journeys.cave.active?journeys.cave.status():null,skills:battleSkills.status,
       sky:{hour:climate.state.hour,day:climate.state.day,sun:climate.state.sun.alt,moon:climate.state.moon?.alt,cloud:climate.state.cloud,wind:climate.state.wind,night:air.uNight.value,lamp:air.uLamp.value,moonPower:air.uMoonPower.value,
         storm:climate.state.storm,rainRate:climate.state.rainRate,summoned:climate.stormOverride,thorCast:thorStorm.status,
@@ -1220,6 +1230,7 @@ async function startVillage(loading,boot,jobs){
     visit:visitVillage,
   });
   function visitVillage(key,oldHash){
+    if(oceanKeys.includes(key))return ocean.go(key);
     if(key==='thunder'){
       setMode(5);
       walker.dropAt(1.26,4.9,undefined,true,true);
