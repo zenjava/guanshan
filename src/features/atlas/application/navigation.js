@@ -17,7 +17,7 @@ function summitClearance(x,z){
   }
   return -Infinity;
 }
-export function wayfinder({camera,terrain,walker,flight,notice,visit,goSnow,goLake,goRaft,walk,clear,reset,snapshot,blocked,back}){
+export function wayfinder({ocean,camera,terrain,walker,flight,notice,visit,goSnow,goLake,goRaft,walk,clear,reset,snapshot,blocked,back}){
   const panel=navigationPanel(()=>open(),()=>{if(near==='进岩洞')enter();else if(near==='去滑雪')goSnow()});
   let former='',restore,returnHash='',near='';
   const cave=createGrotto({exit(){
@@ -26,7 +26,7 @@ export function wayfinder({camera,terrain,walker,flight,notice,visit,goSnow,goLa
     else visit('cave-gate',true);
     back();
   }});
-  const compass=createCompass({close:hide,radius:terrain.radius,drop,rafting:!!goRaft,go(id){
+  const compass=createCompass({terrain,walker,close:hide,radius:terrain.radius,drop,rafting:!!goRaft,go(id){
     hide();
     if(id==='lake')goLake();
     else if(id==='raft')goRaft();
@@ -35,11 +35,18 @@ export function wayfinder({camera,terrain,walker,flight,notice,visit,goSnow,goLa
     else visit(id,true);
   }});
   function drop(site,direct){
-    const spot=findLanding(site,terrain,walker);
+    let spot;
+    if(site.ship!=null)spot=terrain.pointFor(site.ship);
+    else if(Math.hypot(site.x,site.z)>terrain.radius&&!terrain.outside(site.x,site.z)){
+      const {x,z,name}=site,on=terrain.deckAt(x,z);
+      const y=terrain.ground(x,z),{level,tide}=ocean.status();
+      const hover=direct&&y<=level+Math.max(.01,tide);
+      spot=on?terrain.pointFor(on.v.i):{x,z,y:y+(hover?30:0),name,hover};
+    }else spot=findLanding(site,terrain,walker);
     if(!spot)return '此处太陡或被遮挡，请换个位置';
     // Only now leave the map. enterWalk also dismounts a hovering sword,
     // exits guide/portrait views and gives movement controls back to the player.
-    hide();clear();
+    hide();clear();ocean.stop();ocean.close();
     if(!direct||!flight.active)walk();
     const {x,y,z,roof,name,yaw,pitch,offset}=spot;
     if(direct){

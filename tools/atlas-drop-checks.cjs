@@ -20,6 +20,7 @@ module.exports=function installDropChecks(){
         demand(here('[data-intent="fly"]').getAttribute('aria-pressed')==='true','默认应为御剑直达');
         here('[data-intent="drop"]').click();
         here('[data-chart="'+range+'"]').click();
+        if(range==='world')here('[data-zoom="1"]').click();
         demand(here('[data-intent="drop"]').getAttribute('aria-pressed')==='true','切换地图后未保持空降');
       };
       const log=(id,name)=>{
@@ -48,18 +49,20 @@ module.exports=function installDropChecks(){
           return true;
         };
         const pick=(points,river=false)=>{
-          const paper=here('.aw-ink').getBoundingClientRect(),k=river?
-            Math.min(paper.width/672,paper.height/855):Math.min(paper.width/7560,paper.height/8020);
+          const paper=here('.aw-ink').getBoundingClientRect();
+          const small=w.innerWidth<=850||w.innerHeight<=600,pad=small?0:216;
+          const k=river?Math.min(paper.width/672,paper.height/855):
+            4*Math.min((paper.width-pad)/44500,(paper.height-(small?110:0))/43300);
           for(const [east,north] of points){
-            const x=paper.left+paper.width/2+k*(east-(river?42:0));
-            const y=paper.top+paper.height*(river?.694:.515)-k*north;
+            const x=paper.left+(paper.width+(river?0:pad))/2+k*(east-(river?42:0));
+            const y=paper.top+paper.height*(river?.694:.5)+(!river&&small?11:0)-k*north;
             if(tap(x,y))return {east,north,k};
           }
           demand(false,'没有可点击的空白区域');
         };
         open('world');
         pick([[-2370,3310],[-2860,2600]]);
-        demand(!map.hidden&&here('.aw-tip').textContent.includes('圈内'),'圈外点击未拦截');
+        demand(!map.hidden&&here('.aw-tip').textContent.includes('陆地或东南海域'),'圈外点击未拦截');
         const {east,north,k}=pick([[-905,609],[-1310,240],[-1580,-181],[0,-1322],[660,526]]);
         const p=log('world-paper','全境空白处');
         const az=-32*Math.PI/180,E=p.x*Math.sin(az)+p.z*Math.cos(az),N=p.x*Math.cos(az)-p.z*Math.sin(az);
@@ -75,7 +78,7 @@ module.exports=function installDropChecks(){
         return;
       }
       open();
-      const ids=[...map.querySelectorAll('.aw-pins [data-go]')].map(b=>b.dataset.go);
+      const ids=[...map.querySelectorAll(chart==='world'?'.aw-pins [data-landmark]':'.aw-pins [data-go]')].map(b=>b.dataset.go);
       demand(ids.length===(chart==='world'?10:6),'地标数量不符');
       for(const id of ids){
         if(map.hidden)open();
@@ -101,6 +104,7 @@ module.exports=function installDropChecks(){
     const select=(chart,id)=>{
       if(map.hidden)d.querySelector('#atlas-open').click();
       map.querySelector('[data-chart="'+chart+'"]').click();
+      if(chart==='world')map.querySelector('[data-zoom="1"]').click();
       demand(map.querySelector('[data-intent=fly]').getAttribute('aria-pressed')==='true','未默认御剑');
       map.querySelector('.aw-pins [data-go="'+id+'"]').click();
       demand(map.hidden&&!d.querySelector('main').inert,'地图没有收起');

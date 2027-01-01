@@ -13,6 +13,7 @@ import {falls,inlet,waterway,spring,springStart,springLip} from '../../world/wat
 import {upperJoin,lowerJoin} from '../../world/water/domain/creek-course.js';
 import {createCourtSound} from '../../features/basketball/audio/basketball-sound.js';
 import {fireworkSound} from '../../features/fireworks/audio/firework-sound.js';
+import {createSurfAudio} from '../../world/ocean/audio/surf-audio.js';
 import {playSkillSound} from './skill-sound.js';
 const clamp=(v,l=0,h=1)=>Math.max(l,Math.min(h,v));
 const {sqrt,hypot,exp}=Math;
@@ -23,7 +24,8 @@ export function soundWorld({camera,walker,flight,terrain,creek}){
  const prefs=saves.load(storeKey);
  const panel=createAudioPanel(prefs);
  let ctx,environment,action,loading,mixer,play,setLoop,ready=false;
- let courtSound,pyro;
+ let courtSound,pyro,surf;
+ let surfOn=false;
  let lastStep=0,wasAir=false,wasFlying=false,airTime=0,birdTime=1.8,counter=0,stepIndex=0,lastThunder=-1;
  function open(){
    mixer=createMixer(()=>ready&&!panel.hidden()&&!session.muted);
@@ -33,7 +35,7 @@ export function soundWorld({camera,walker,flight,terrain,creek}){
  }
  const session=createAudioSession({
    open,hidden:panel.hidden,render:panel.render,persist:data=>saves.save(storeKey,data),
-   clearEffects(pause){clearCourt();if(!pause)pyro?.clear()},
+   clearEffects(pause){setSurf(null);clearCourt();if(!pause)pyro?.clear()},
    unavailable:()=>panel.describe('此浏览器未能启动音频，请允许播放声音。'),
  },panel.levels,!!prefs?.muted);
  const {pause,unlock,toggle}=session;
@@ -131,7 +133,16 @@ export function soundWorld({camera,walker,flight,terrain,creek}){
    if(hit){lastThunder=hit.at;counter++;}
  });
  let lastCloudStep=-1;
- function step(dt,paused=false,journey=null){
+ function setSurf(frame){
+   const on=!!frame&&ctx?.state==='running'&&!session.silent&&!panel.hidden();
+   if(on){
+     surf??=createSurfAudio(ctx,environment);
+     surf.update(frame.hs,frame.phase,frame.distance,frame.submerged);
+   }
+   if(on!==surfOn){surfOn=on;surf?.setAudible(on)}
+ }
+ function step(dt,paused=false,journey=null,surfFrame=null){
+   setSurf(paused||journey?null:surfFrame);
    if(!ready||ctx.state!=='running'||session.muted)return;
    mixer.updateScheduled(climate.conditions.storm);
    if(journey){
@@ -202,6 +213,7 @@ export function soundWorld({camera,walker,flight,terrain,creek}){
  // hiss follows actual lateral slip, not the state of the steering keys.
  let skiAir=0,skiLanding=0;
  function mountain(s,wind,cabin=false){
+   setSurf(null);
    if(!s){
      skiAir=0;
      if(ready)mixer.silenceLoops();
@@ -228,6 +240,7 @@ export function soundWorld({camera,walker,flight,terrain,creek}){
  }
  const getActionBus=()=>ready&&!session.muted&&!panel.hidden()&&ctx?.state==='running'?{ctx,action}:null;
  function water(dt,depth,speed,mode){
+   setSurf(null);
    if(!ready||ctx.state!=='running'||session.muted)return;
    const deep=depth>1,flow=Math.min(1,speed/18);
    setLoop('leaves',deep?0:1.48,0,4400);
@@ -237,6 +250,6 @@ export function soundWorld({camera,walker,flight,terrain,creek}){
    setLoop('cloth',0);
  }
  return {step,pause,unlock,court,clearCourt,firework,getActionBus,mountain,water,toggle,get silent(){return session.silent},stopFireworks:()=>pyro?.clear(),get status(){
-   return {lastAction,actionCount,ready,muted:session.muted,context:ctx?.state,loops:mixer?.count??0,time:ctx?.currentTime,lastThunder,counter,steps:stepIndex,rms:mixer?.rms()??0};
+   return {lastAction,actionCount,ready,surf:surfOn,muted:session.muted,context:ctx?.state,loops:mixer?.count??0,time:ctx?.currentTime,lastThunder,counter,steps:stepIndex,rms:mixer?.rms()??0};
  }};
 }

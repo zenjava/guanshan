@@ -1,3 +1,4 @@
+import {joinedAtlas} from './joined.js';
 import {Vector3} from 'three';
 import {scenery,river,drawAtlas} from './compass-art.js';
 import {compassStyle} from './compass-style.js';
@@ -38,7 +39,7 @@ const panel=`
   <div class="aw-foot">
     <div class="aw-use">
       <div class="aw-intent" role="group" aria-label="前往方式">
-        <button data-intent="fly" aria-pressed="true">${ascent}飞行直达</button>
+        <button data-intent="fly" aria-pressed="true">${ascent}御剑飞行</button>
         <button data-intent="drop" aria-pressed="false">${chute}空降</button>
         <button data-intent="visit" aria-pressed="false">${eye}观景</button>
       </div>
@@ -112,7 +113,7 @@ function flightLabels(){
   return {hide,update};
 }
 
-export function createCompass({go,drop,close,radius,rafting}){
+export function createCompass({terrain,walker,go,drop,close,radius,rafting}){
   const style=document.createElement('style');style.textContent=compassStyle;document.head.append(style);
   const map=document.createElement('section');
   map.id='shanhe-map';map.hidden=true;map.setAttribute('role','dialog');map.setAttribute('aria-modal','true');
@@ -121,12 +122,14 @@ export function createCompass({go,drop,close,radius,rafting}){
   const modes=map.querySelectorAll('[data-chart]'),labels=flightLabels();
   const intents=map.querySelectorAll('[data-intent]'),hint=map.querySelector('.aw-tip');
   const entry=map.querySelector('.aw-entry');
+  const joined=joinedAtlas(map,terrain,walker,redraw);
   let previous,near=false,paint=0,intent='fly',projection,press;
   function updateMode(){
     map.classList.toggle('aw-dropping',intent!=='visit');
     for(const b of intents)b.setAttribute('aria-pressed',String(intent===b.dataset.intent));
     const action=intent==='fly'?'飞往':intent==='drop'?'空降到':'前往';
-    hint.textContent=intent==='visit'?'点地名观景':(near?'点地名或地图':'点地名或圈内')+(intent==='fly'?'直达':'空降');
+    hint.textContent=intent==='visit'?'点地名观景':'点地名或地图'+(intent==='fly'?'直达':'空降');
+    if(!near&&intent==='fly')hint.textContent='点选目的地 · 滚轮缩放';
     pins.setAttribute('aria-label',intent==='visit'?'选择观景地点':intent==='fly'?'选择飞行目的地':'选择空降地点');
     for(const b of pins.querySelectorAll('[data-go]'))b.title=action+b.getAttribute('aria-label');
     for(const wire of paper.querySelectorAll('[data-wire]')){
@@ -137,7 +140,7 @@ export function createCompass({go,drop,close,radius,rafting}){
   function redraw(){
     paint=0;
     if(!map.hidden){
-      projection=drawAtlas(paper,pins,near?river:scenery,near,radius);
+      projection=near?drawAtlas(paper,pins,near?river:scenery,near,radius):joined.draw();
       updateMode();
     }
   }
@@ -145,7 +148,7 @@ export function createCompass({go,drop,close,radius,rafting}){
     if(!map.hidden&&!paint)paint=requestAnimationFrame(redraw);
   }
   function choose(chart){
-    near=chart==='river';
+    near=chart==='river';map.classList.toggle('linked',!near);joined.reset();
     const showRaft=near&&rafting;
     entry.innerHTML=showRaft?boat+'皮筏漂流':arch+'岩洞石门';
     entry.dataset.go=showRaft?'raft':'cave-gate';
@@ -159,13 +162,14 @@ export function createCompass({go,drop,close,radius,rafting}){
   }
   function land(site){
     if(!site)return;
-    if(Math.hypot(site.x,site.z)>radius){
-      hint.textContent='请点圈内或地名';return;
+    if(terrain.outside(site.x,site.z)){
+      hint.textContent='请点选陆地或东南海域';return;
     }
     const error=drop(site,intent==='fly');
     if(error)hint.textContent=error;
   }
   function chooseSite(id){
+    if(!near&&joined.sites.some(s=>s.id===id)&&!scenery.some(s=>s.id===id))return land(joined.sites.find(s=>s.id===id));
     if(intent==='visit'||id==='raft'||id.startsWith('fly-'))return go(id);
     land(id==='cave-gate'?cavern:(near?river:scenery).find(site=>site.id===id));
   }

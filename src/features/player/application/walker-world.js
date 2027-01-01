@@ -104,6 +104,7 @@ export function createWalkerWorld(scene, ground, isWet = () => false, isBlocked 
     return v;
   }
   function remoteFloor(x, z, deck = jettyFloor(x, z)) {
+    const ship=ground.deckAt?.(x,z);if(ship)return ship.y;
     const terrace=fieldFloor(x,z);
     if(terrace!==null)return terrace;
     const i = Math.floor(x * 4),

@@ -19,7 +19,9 @@ export function oceanView(scene,geo,waves,eco,fleet,air){
   const mist=new T.Mesh(new T.SphereGeometry(115,32,20),new T.MeshBasicMaterial({side:T.BackSide,fog:false}));
   root.add(mist);
   const lamp=new T.SpotLight(0xe9faff,380,70,.68,.55,1.4);root.add(lamp,lamp.target);
+  let lastTime=0;
   function update(t,camera,walker,s){
+    const dt=Math.min(.15,t-lastTime);lastTime=t;
     const p=walker.position;
     root.visible=true;surface(camera);fleetTick(t,camera);beach.update(t,p,s.mode==='walk'&&!walker.airborne&&!walker.flying);
     const depth=extension(p.x,p.z)?Math.max(0,waves.state.mean-camera.position.y):0;
@@ -38,7 +40,9 @@ export function oceanView(scene,geo,waves,eco,fleet,air){
         if(!boat.children.length)boat.add(vessel(6));
         // The visitor stands on the aft teak deck. Pitch about the same
         // contact point so feet and tackle stay attached as the hull rolls.
-        m.rotation.set(clamp(w.dz*.28,-.09,.09),s.angle,clamp(-w.dx*.28,-.09,.09),'ZXY');
+        const ease=1-Math.exp(-dt*1.1);
+        const pitch=clamp(w.dz*.18,-.07,.07),roll=clamp(-w.dx*.18,-.07,.07);
+        m.rotation.set(m.rotation.x+(pitch-m.rotation.x)*ease,s.angle,m.rotation.z+(roll-m.rotation.z)*ease,'ZXY');
         m.position.copy(p).sub(berth.set(0,1.94,-9.22).applyQuaternion(m.quaternion));
       }else{
         m.position.set(p.x,w.y,p.z);

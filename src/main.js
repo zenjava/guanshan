@@ -49,6 +49,7 @@ import {createWildlife} from './features/hunting/application/wildlife.js';
 import {inRange,outposts} from './features/hunting/domain/wildlife-range.js';
 import {cameraHandoff} from './features/player/rendering/camera-handoff.js';
 import {swordFlight} from './features/player/application/sword.js';
+import {mooring} from './world/ocean/domain/berths.js';
 import {dropMap} from './features/tour/ui/cartography.js';
 import {inspector} from './features/player/rendering/focus.js';
 import {createVillageRenderer} from './app/startup/village-renderer.js';
@@ -765,7 +766,7 @@ function drawVillage(dt){
   const byHunt=outdoors&&!flight.active&&inRange(walker.position.x,walker.position.z,-1);
   huntCompass.update(byHunt,wildlife);
   journeys.tick(outdoors&&flight.active,outdoors&&!flight.active);
-  audioWorld.step(dt,danger.active);
+  audioWorld.step(dt,danger.active,null,ocean.audioState());
   if(firstVillageFrame){
     firstVillageFrame=false;
     performance.mark('guanshan:draw');
@@ -993,12 +994,13 @@ async function startVillage(loading,boot,jobs){
   drawRide=(group,t,local,radius)=>vehicleShadows(drawField,group,t,local,radius);
   drawArena=()=>ridge(camera,drawField);
   const marineGeo=geography(terrain);
+  mooring(terrain);
   walker=createWalker({scene,camera,canvas,ground:terrain.ground,roofAt:terrain.roofAt,isBlocked:terrain.isBlocked,stairPoint,walkLane,walkingPose,stages,walkKey});
-  ocean=createOcean({geo:marineGeo,scene,terrain,camera,walker,air,climate,enterWalk,notice});
+  ocean=createOcean({geo:marineGeo,scene,terrain,camera,walker,air,climate,enterWalk,notice,openMap:()=>journeys.open(),unlockAudio:()=>audioWorld.unlock()});
   await step('walker',.928);
-  picker=dropMap({scene,walker,renderer,render,terrain,mapKey:e=>shortcuts.action(e,'walk')==='map',onHunt:huntPost,onWater:entry=>activities.enter('swim',{entry}),onVisit:id=>guide.visit(id,true),onOpen:()=>{keys.clear();manual=0},onDrop:delta=>{
+  picker=dropMap({geo:marineGeo,ocean,scene,walker,renderer,render,terrain,mapKey:e=>shortcuts.action(e,'walk')==='map',onHunt:huntPost,onWater:entry=>activities.enter('swim',{entry}),onVisit:id=>guide.visit(id,true),onOpen:()=>{keys.clear();manual=0},onDrop:(delta,marineMessage)=>{
     anchored=false;loop.reset();canvas.focus({preventScroll:true});
-    notice(walker.onRoof?'已降落在屋顶 · '+keyHint('jump')+' 跳跃 · '+keyHint('flight')+' 起飞':delta<.6?'已落地 · 按住 '+keyHint('sprint')+' 跑步':'已落在附近可站立的地面 · 偏移 '+delta.toFixed(1)+' 米');
+    notice(marineMessage||(walker.onRoof?'已降落在屋顶 · '+keyHint('jump')+' 跳跃 · '+keyHint('flight')+' 起飞':delta<.6?'已落地 · 按住 '+keyHint('sprint')+' 跑步':'已落在附近可站立的地面 · 偏移 '+delta.toFixed(1)+' 米'));
   }});
   people=createVillagePeople({scene,camera,walker,terrain});
   flight=swordFlight({scene,walker,camera,terrain,people,notice,canvas,flightKey,movementTip,keyHint,onAscend:()=>world.enter('sky'),onLand:()=>handoff.cancel()});
@@ -1060,7 +1062,7 @@ async function startVillage(loading,boot,jobs){
   });
   activities.bind(id=>$('#'+id+'-open'),()=>mode===5&&byLake?walker.position.clone():null);
   bindChickEntrance($('#chick-open'));
-  journeys=wayfinder({camera,terrain,walker,flight,notice,visit:guide.visit,
+  journeys=wayfinder({ocean,camera,terrain,walker,flight,notice,visit:guide.visit,
     goSnow:()=>activities.enter('snow'),goLake:()=>activities.enter('lake'),goRaft:()=>activities.enter('raft'),
     walk:enterWalk,clear:clearPanels,reset:()=>setMode(0),snapshot:rememberView,
     blocked:()=>gated()||!!rides.active,back(){resetInput();resumeVillage()},

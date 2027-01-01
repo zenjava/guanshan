@@ -1,3 +1,5 @@
+import {marineChart} from './marine-chart.js';
+import {globalPoint} from '../../../world/ocean/domain/geography.js';
 import * as T from 'three';
 import {districts} from '../../../world/atlas/application/sites.js';
 import {sites} from '../application/tour-places.js';
@@ -16,7 +18,7 @@ const landmarks=[
  [lake.x,lake.z,'青潭 · 100 亩'],[falls.x,falls.z,'溪源瀑布'],
  [424,-226,'真人 CS · 演武场'],[-84,16,'原小学线索区'],huntingLandmark,[-30.5,43,'石桥'],[21,19,'上山石阶'],[13,82,'梯田'],[-23,123,'对岸村屋'],[-12,32,'茶垄'],[81,31,'村道路口'],[-175.62,-5.47,'山间球场']
 ];
-export function dropMap({scene,walker,renderer,render,terrain,mapKey = e => e.code==='KeyJ',onDrop,onOpen,onVisit,onWater,onHunt}){
+export function dropMap({geo,ocean,scene,walker,renderer,render,terrain,mapKey = e => e.code==='KeyJ',onDrop,onOpen,onVisit,onWater,onHunt}){
  const $=q=>document.querySelector(q);
  const layout=$('#jump-map'),surface=$('#jump-surface'),go=$('#jump-go'),pointer=$('#jump-point');
  const ortho=new T.OrthographicCamera(-10,10,10,-10,1,7250);
@@ -47,12 +49,13 @@ export function dropMap({scene,walker,renderer,render,terrain,mapKey = e => e.co
    $('#jump-labels').append(el);
    return {el,row};
  });
+ const sea=marineChart({layout,surface,terrain,ocean,geo,screen,getScale,view:(...a)=>view(...a),setPin:(x,z)=>setPoint(new T.Vector2(x,z))});
  const changed=()=>{dirty=true;};
  const view=(x,z,e)=>{
   huntFramed=false;
   const dist=Math.hypot(x,z);
-  if(dist>terrain.radius){x*=terrain.radius/dist;z*=terrain.radius/dist}
-  centre.set(x,z);extent=clamp(e,17,terrain.radius*2.25);changed();
+  if(dist>40000){x*=40000/dist;z*=40000/dist}
+  centre.set(x,z);extent=clamp(e,17,80000);changed();
  };
  const hunt=huntMap({
    layout,screen,focus:focusHunt,
@@ -76,6 +79,7 @@ export function dropMap({scene,walker,renderer,render,terrain,mapKey = e => e.co
   return p.x>0&&p.x<innerWidth&&p.y>0&&p.y<innerHeight;
  }
  function overlay(){
+  const wide=sea.draw(centre,extent,chosen?pin:null);
   const overlap=[];
   for(const {el,row} of marks){
     const ok=move(el,row.x,row.z);
@@ -93,7 +97,7 @@ export function dropMap({scene,walker,renderer,render,terrain,mapKey = e => e.co
   for(const l of labels){
     if(l.hunting&&hunt.active){l.el.hidden=true;continue}
     const ok=move(l.el,l.x,l.z);
-    const shown=ok&&pixels.y>90&&pixels.y<innerHeight-80&& !overlap.some(([u,v])=>Math.abs(pixels.x-u)<76&&Math.abs(pixels.y-v)<34);
+    const shown=!wide&&ok&&pixels.y>90&&pixels.y<innerHeight-80&& !overlap.some(([u,v])=>Math.abs(pixels.x-u)<76&&Math.abs(pixels.y-v)<34);
     l.el.hidden=!shown;
     if(shown)overlap.push([pixels.x,pixels.y]);
   }
@@ -106,7 +110,7 @@ export function dropMap({scene,walker,renderer,render,terrain,mapKey = e => e.co
   layout.style.setProperty('--range',edge+'px');
   layout.style.setProperty('--origin',bound.x+'px '+bound.y+'px');
   let len=1;
-  for(const n of [2,5,10,20,50,100,200,500,1000,2000])if(n/getScale()<112)len=n;
+  for(const n of [2,5,10,20,50,100,200,500,1000,2000,5000,10000])if(n/getScale()<112)len=n;
   $('#jump-bar').style.width=(len/getScale())+'px';
   $('#jump-bar').textContent=len>=1000?(len/1000)+' km':len+' m';
  }
@@ -133,9 +137,11 @@ export function dropMap({scene,walker,renderer,render,terrain,mapKey = e => e.co
   scene.background=new T.Color(0x13251f);
   if(sky)sky.visible=false;
   updateUnderstory(ortho);
+  const marine=scene.getObjectByName('观山 · 东南外海'),wasSea=marine?.visible;
+  if(marine)marine.visible=false;
   try{render(ortho);}
   finally{
-    if(sky)sky.visible=wasSky;
+    if(marine)marine.visible=wasSea;if(sky)sky.visible=wasSky;
     scene.fog.density=density;air.uHazeDensity.value=airDensity;
     scene.background=background;scene.environmentIntensity=overcast;
   }
@@ -143,7 +149,7 @@ export function dropMap({scene,walker,renderer,render,terrain,mapKey = e => e.co
  }
  function resizeAt(x,y,ratio){
   const before=local(x,y);
-  extent=clamp(extent*ratio,17,terrain.radius*2.25);
+  extent=clamp(extent*ratio,17,80000);
   const after=local(x,y);
   view(centre.x+before.x-after.x,centre.y+before.y-after.y,extent);
  }
@@ -152,10 +158,13 @@ export function dropMap({scene,walker,renderer,render,terrain,mapKey = e => e.co
    const found=!habitat&&heritageLot(p.x,p.y,1.35);
    selected=habitat?null:site||sites.find(h=>found?h.id===found.h.id:!h.at&&Math.hypot(p.x-h.x,p.y-h.z)<(h.id==='fanzai'?11.15:14.24))||null;
    $('#jump-view').hidden=!selected;
+   const target=sea.read(p.x,p.y);
+   if(target?.ship){p.x=target.ship.x;p.y=target.ship.z}
    const outside=terrain.outside(p.x,p.y);
    chosen=!outside;pin.copy(p);
    let message;
    if(outside) message='超出地形范围，请在亮色区域内选择。';
+   else if(target)message=target.description;
    else if(habitat)message=habitat.name+' · '+habitat.animal;
    else {
      const d=Math.round(Math.hypot(...pin.toArray()));
@@ -188,11 +197,15 @@ export function dropMap({scene,walker,renderer,render,terrain,mapKey = e => e.co
    if(outpost||hunt.active&&!chosen)resetPoint();
    hunt.hide();
  }
+ function all(){
+   const p=globalPoint(innerWidth<760?20000:15000,16500);view(p.x,p.z,innerWidth<760?59000:54000)
+ }
  function begin(x=walker.position.x,z=walker.position.z){
   if(open)return;
   formerFocus=document.activeElement;
   onOpen();
-  view(x,z,innerWidth>720?126:95);
+  if(!layout.dataset.started&&Math.hypot(x,z)<terrain.radius){all();layout.dataset.started=1}
+  else view(x,z,Math.hypot(x,z)>terrain.radius?3500:innerWidth>720?126:95);
   resetPoint();
   document.body.classList.add('jumping');
   layout.hidden=false;open=true;
@@ -215,6 +228,15 @@ export function dropMap({scene,walker,renderer,render,terrain,mapKey = e => e.co
      close(true);onHunt(kind);return;
    }
    const {x,y:z}=pin;
+   const target=sea.read(x,z);
+   if(target){
+     ocean.stop();ocean.close();
+     const point=target.ship||{x,z,y:terrain.ground(x,z)};
+     if(!walker.dropAt(point.x,point.z,point.y,false,true))return;
+     if(target.ship)walker.faceView(0,.16);
+     close(true);onDrop(0,target.name+' · '+target.type);return;
+   }
+   ocean.stop();ocean.close();
    if(onWater&&isLake(x,z)&&!Number.isFinite(jettyFloor(x,z))){close(true);onWater({x,z});return}
    const roof=terrain.roofAt(x,z);
    const ok=walker.dropAt(x,z,roof?.y,!!roof,true);
@@ -240,7 +262,7 @@ export function dropMap({scene,walker,renderer,render,terrain,mapKey = e => e.co
    const a=midpoint();fingers.set(e.pointerId,e);const b=midpoint();
    const u=a||old,v=b||e;
    const start=local(u.x,u.y);
-   if(b)extent=clamp(extent*a.d/b.d,17,terrain.radius*2.25);
+   if(b)extent=clamp(extent*a.d/b.d,17,80000);
    const end=local(v.x,v.y);
    view(centre.x+start.x-end.x,centre.y+start.y-end.y,extent);
  };
@@ -282,7 +304,9 @@ export function dropMap({scene,walker,renderer,render,terrain,mapKey = e => e.co
    setPoint(new T.Vector2(lake.x,lake.z));
    surface.focus({preventScroll:true});
  };
- $('#jump-all').onclick=()=>view(0,0,terrain.radius*2.18);
+ $('#jump-all').onclick=()=>{resetPoint();all()};
+ $('#jump-sea').onclick=()=>{leaveHunt();resetPoint('点选海面、岛屿或编队，确认落点');sea.focusSea()};
+ $('#jump-fleet').onclick=()=>{leaveHunt();sea.focusFleet()};
  $('#jump-locate').onclick=()=>view(walker.position.x,walker.position.z,80);
  for(const [id,k] of [['jump-in',.64],['jump-out',1.5625]])$('#'+id).onclick=()=>{
    const {x,y}=chosen?screen(pin.x,pin.y):{x:innerWidth*.5,y:innerHeight*.5};

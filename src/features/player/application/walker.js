@@ -1042,12 +1042,14 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     setFlight,
     flyPose,
     waterInput: ui.directionNow,
-    waterPose(dt,pos,angle,speed,swimming) {
+    waterPose(dt,pos,angle,speed,swimming,slope=0,submerged=false) {
       support.copy(pos);position.copy(pos);visual.copy(pos);eyeY=pos.y;
       airborne=false;velocity.set(sin(angle)*speed,0,cos(angle)*speed);
       heading=angle;visitor.mesh.visible=true;
-      visitor.animate(dt,position,heading,swimming?1.1:0,wind,!swimming,false,0,0,pose);
-      visitor.group.rotation.x=swimming?1.12:0;
+      if(swimming){
+        weaponSocket.visible=false;
+        visitor.swim(dt,position,heading,speed,wind,slope,submerged);
+      }else visitor.animate(dt,position,heading,0,wind,true,false,0,0,pose);
     },
     flightStick: ui.flightStick,
     get flying() {

@@ -3,6 +3,7 @@ import * as T from 'three';
 import { tiles } from '../../../world/graphics/surfaces.js';
 import { characterAppearance } from '../../characters/rendering/character-appearance.js';
 import { sculptHead } from './walker-head.js';
+import { oceanCrawl } from './ocean-crawl.js';
 import { swordRider } from './sword-rider.js';
 import { crawlStroke, runBlend, strideLength } from '../domain/ground-gait.js';
 
@@ -1445,6 +1446,15 @@ export function createVisitor(world, weaponSocket = new T.Group(), detailed = tr
     palmPose(dt,pose);
     appearance.sync(dt, null, speed, 0, phase, pose);
   }
+  let crawl;
+  function swim(dt, position, heading, speed, wind, slope, submerged) {
+    palmAge = -1;
+    crawl ??= oceanCrawl(rig, group);
+    const stroke = crawl(dt, position, heading, speed, slope, submerged);
+    fitShirt();
+    appearance.pose(dt, Math.abs(speed), 'none', null);
+    appearance.sync(dt, wind, Math.abs(speed), 0, stroke);
+  }
   const balance = swordRider(rig, ankleY);
   function fly(dt, position, yaw, bank, pitch, speed, wind, unaided = false) {
     clock += Math.min(0.12, dt);
@@ -1525,6 +1535,7 @@ export function createVisitor(world, weaponSocket = new T.Group(), detailed = tr
     mesh,
     appearance,
     animate,
+    swim,
     castPalm,
     struck,
     get stepCount() {

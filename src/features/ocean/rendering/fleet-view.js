@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {berths} from '../../../world/ocean/domain/berths.js';
 import {station} from '../domain/fleet.js';
 import {vessel,jetModel} from './shipyard.js';
 import {ball,box,group,bake} from './models.js';
@@ -54,14 +55,12 @@ function createFleet(parent,fleet,waves){
     if(!root.visible)return;
     const mission=fleet.mission;
     for(const [i,v] of fleet.vessels.entries()){
-      const wave=waves.sample(v.x,v.z);
-      ships[i].position.set(v.x,wave.y,v.z);
-      ships[i].rotation.set(clamp(wave.dz*.08,-.04,.04),0,clamp(wave.dx*.08,-.04,.04));
+      ships[i].position.set(v.x,berths[i].y??sea.mean,v.z);
     }
     fleet.contacts.forEach((v,i)=>{
       const m=enemies[i];m.visible=!!v.life;
-      m.position.set(v.x,v.kind==='海'?waves.sample(v.x,v.z).y:sea.mean+(v.kind==='空'?95:v.kind==='潜'?-8:0),v.z);
-      m.rotation.y=t*.012+i;
+      m.position.set(v.x,v.kind==='海'?sea.mean:sea.mean+(v.kind==='空'?95:v.kind==='潜'?-8:0),v.z);
+      m.rotation.y=i;
     });
     const deck=ships[0];
     planes.forEach((m,i)=>{

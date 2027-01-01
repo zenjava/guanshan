@@ -1,25 +1,27 @@
+import {buoyancy,station} from '../../../world/ocean/domain/berths.js';
 import {extension,radial,bearing,local,islands,islandPoint,clamp} from '../../../world/ocean/domain/geography.js';
-import {waveEngine,heights,seaPressure} from '../../../world/ocean/domain/waves.js';
+import {waveEngine,seaPressure} from '../../../world/ocean/domain/waves.js';
 import {ecosystem} from '../../../world/ocean/domain/ecosystem.js';
-import {fleetGame,station} from '../domain/fleet.js';
+import {fleetGame} from '../domain/fleet.js';
 import {oceanView} from '../rendering/ocean-view.js';
 import {oceanUI} from '../ui/ocean-ui.js';
 const {sin,cos,hypot,min,max,atan2,PI}=Math;
-export function createOcean({geo,terrain,scene,camera,walker,air,climate,enterWalk,notice}){
+export function createOcean({geo,terrain,scene,camera,walker,air,climate,enterWalk,notice,openMap,unlockAudio}){
   const waves=waveEngine(geo),eco=ecosystem(),fleet=fleetGame();
   waves.step(0,climate.state);
+  buoyancy(waves,0);
   const s={mode:'walk',angle:0,speed:0,depth:0,shells:[],catch:[],cast:null,ride:0,goal:0};
-  let view,clock=0,uiClock=0,near=false;
+  let view,clock=0,uiClock=0,near=false,surfSound=false;
   const pos=walker.position;
   const ui=oceanUI({s,waves,eco,fleet,climate,go,action,status});
   function ensure(){return view??=oceanView(scene,geo,waves,eco,fleet,air)}
   function stop(){
     if(s.mode!=='walk'&&extension(pos.x,pos.z)&&!walker.flying)walker.dropAt(pos.x,pos.z,terrain.ground(pos.x,pos.z),false,true);
-    Object.assign(s,{mode:'walk',cast:null,speed:0,goal:0,depth:0});
+    Object.assign(s,{mode:'walk',cast:null,speed:0,goal:0,depth:0,boatY:undefined});
   }
   function go(id,arg){
     if(id==='fleet'){ui.open('fleet');return}
-    if(id==='sea-map'){ui.open('map');return}
+    if(id==='sea-map'){if(openMap){ui.close();openMap()}else ui.open('map');return}
     if(id==='village'){enterWalk();stop();walker.reset();near=false;ui.close();ui.visibility(false);return}
     let p=radial(3969),yaw=bearing(id==='ocean'?PI/4+.98:PI/4);
     if(id==='island'){
@@ -46,9 +48,13 @@ export function createOcean({geo,terrain,scene,camera,walker,air,climate,enterWa
     }
     ui.close();ui.visibility(true);
   }
+  const surfable=()=>waves.state.hs>0&&waves.state.wmo<=6;
   function action(key,n){
     if(key==='hour'){climate.setHour(n,true);return}
-    if(key==='grade'){waves.state.grade=n;return}
+    if(key==='grade'){waves.setGrade(n);return}
+    if(key==='spectrum'){waves.setSpectrum(n);return}
+    if(key==='observed'){waves.setGrade(null);return}
+    if(key==='surf-sound'){surfSound=!surfSound;if(surfSound)unlockAudio?.();return}
     if(key==='tide'){waves.state.offset=n;return}
     if(key==='depth'){if(s.mode!=='dive')action('dive');s.goal=clamp(n,0,8000);return}
     if(key==='shell'){
@@ -74,11 +80,11 @@ export function createOcean({geo,terrain,scene,camera,walker,air,climate,enterWa
       return;
     }
     if(key==='exit'){stop();return}
-    if(key==='surf'&&(waves.state.grade===0||waves.state.grade>=7))return notice('请将海况调至 1–6 级');
+    if(key==='surf'&&!surfable())return notice('请将海况调至 WMO 1–6 级');
     if(key==='surf'){go('surf');return}
     if(walker.flying||!extension(pos.x,pos.z)||waves.state.mean-geo.bed(pos.x,pos.z)<1.6){go(key);return}
     if(s.mode==='dive'&&key==='boat')s.depth=0;
-    s.cast=null;s.watch=false;s.mode=key;s.angle=walker.viewYaw;s.speed=0;s.goal=key==='dive'?3:0;
+    s.cast=null;s.watch=false;s.boatY=undefined;s.mode=key;s.angle=walker.viewYaw;s.speed=0;s.goal=key==='dive'?3:0;
   }
   function pilot(dt){
     if(!extension(pos.x,pos.z)||walker.flying){
@@ -86,23 +92,29 @@ export function createOcean({geo,terrain,scene,camera,walker,air,climate,enterWa
       if(!extension(pos.x,pos.z))s.cast=null;
       return false;
     }
-    const bed=geo.bed(pos.x,pos.z),water=waves.sample(pos.x,pos.z,bed);
+    const deck=terrain.deckAt?.(pos.x,pos.z);
+    if(s.mode==='walk'&&deck){
+      if(!walker.airborne&&Math.abs(pos.y-deck.y)<.38)pos.y=deck.y;
+      return false;
+    }
+    const bed=geo.bed(pos.x,pos.z);
     if(s.mode==='walk'){
-      if(water.depth<1.05||walker.airborne)return false;
+      if(waves.state.mean-bed<1.05||walker.airborne)return false;
       s.mode='swim';s.angle=walker.viewYaw;
     }
     const dir=walker.waterInput(),yaw=walker.viewYaw,pitch=walker.viewPitch;
     const boat=s.mode==='boat',surf=s.mode==='surf',dive=s.mode==='dive';
-    if(surf&&(waves.state.grade>=7||!waves.state.grade)){stop();return false}
+    if(surf&&!surfable()){stop();return false}
     const length=dir.length(),power=min(1,length/2);
     const desired=length?yaw-atan2(dir.x,dir.y):yaw;
     const turn=atan2(sin(desired-s.angle),cos(desired-s.angle));
     s.angle+=clamp(turn,-dt*(boat?1.45:4),dt*(boat?1.45:4));
     let target=power*(boat?38:dive?8:3.8);
     if(surf){
+      const water=waves.sample(pos.x,pos.z,bed);
       const riding=water.vy>0&&water.depth<20;
       if(riding)s.ride+=dt;
-      target+=riding?7+heights[waves.state.grade]:2;
+      target+=riding?7+waves.state.hs:2;
     }
     if(s.cast)target=0;
     s.speed+=(target-s.speed)*(1-Math.exp(-dt*(boat?1.3:5)));
@@ -119,8 +131,12 @@ export function createOcean({geo,terrain,scene,camera,walker,air,climate,enterWa
     const targetDepth=dive?min(s.goal,max(0,w.depth-1.25)):0;
     s.depth+=clamp(targetDepth-s.depth,-dt*min(400,4+Math.abs(targetDepth-s.depth)),dt*min(400,4+Math.abs(targetDepth-s.depth)));
     s.depth=min(s.depth,max(0,w.depth-1.25));
-    pos.y=boat?w.y+1.94:surf?w.y+.09:dive&&s.depth>1?waves.state.mean-s.depth:w.y-.54;
-    walker.waterPose(dt,pos,s.angle,s.speed,!boat&&!surf);
+    if(boat){
+      s.boatY??=w.y;
+      s.boatY+=(w.y-s.boatY)*(1-Math.exp(-dt*1.25));
+    }
+    pos.y=boat?s.boatY+1.94:surf?w.y+.09:dive&&s.depth>1?waves.state.mean-s.depth:w.y-.54;
+    walker.waterPose(dt,pos,s.angle,s.speed,!boat&&!surf,w.dx*sin(s.angle)+w.dz*cos(s.angle),dive&&s.depth>1);
     if(length)s.watch=false;
     if(boat&&s.watch){
       camera.position.set(pos.x,pos.y+122,pos.z);
@@ -135,9 +151,12 @@ export function createOcean({geo,terrain,scene,camera,walker,air,climate,enterWa
   }
   function update(dt,walking){
     clock+=dt;
-    waves.step(dt,climate.state);eco.update(dt,climate.state);fleet.step(dt);
+    waves.step(dt,climate.state);
+    const fleetNearby=hypot(pos.x-station.x,pos.z-station.z)<2200;
+    if(fleetNearby)buoyancy(waves,dt);
+    eco.update(dt,climate.state);fleet.step(dt);
     if(!walking&&s.mode!=='walk')stop();
-    near=walking&&hypot(pos.x,pos.z)>3150&&local(pos.x,pos.z).e>-700&&local(pos.x,pos.z).s>-700;
+    near=walking&&hypot(pos.x,pos.z)>(walker.flying?1900:3150)&&local(pos.x,pos.z).e>-700&&local(pos.x,pos.z).s>-700;
     ui.visibility(near);
     if(near)ensure().update(clock,camera,walker,s);
     else if(view)view.root.visible=false;
@@ -147,9 +166,15 @@ export function createOcean({geo,terrain,scene,camera,walker,air,climate,enterWa
   function status(){
     const depth=near?max(0,waves.state.mean-geo.bed(pos.x,pos.z)):0;
     const island=near&&s.mode==='walk'&&islands.find(o=>hypot(o.x-pos.x,o.z-pos.z)<o.scale*1.5);
-    return {near,island:island?.name,mode:s.mode,level:geo.seaLevel,depth,submerged:s.depth,pressure:seaPressure(s.depth),speed:s.speed,ride:s.ride,
+    return {near,air:walker.flying,deck:terrain.deckAt?.(pos.x,pos.z)?.v.name,surfaces:terrain.berths?.map(v=>v.y+v.h),island:island?.name,mode:s.mode,level:geo.seaLevel,depth,submerged:s.depth,pressure:seaPressure(s.depth),speed:s.speed,ride:s.ride,
       bite:!!s.cast&&clock>=s.cast.start+s.cast.wait,fish:s.catch.length,shells:s.shells.length,prints:view?.beach.footprints||0,
-      wave:waves.state.grade,tide:waves.state.tide,eco:eco.web.status,...local(pos.x,pos.z),fleet:{active:fleet.active,hp:fleet.hp,device:fleet.device,target:fleet.target,life:fleet.contacts.map(e=>e.life),message:fleet.message}};
+      wave:waves.state.grade,hs:waves.state.hs,wmo:waves.state.wmo,surfSound,tide:waves.state.tide,eco:eco.web.status,...local(pos.x,pos.z),fleet:{active:fleet.active,hp:fleet.hp,device:fleet.device,target:fleet.target,life:fleet.contacts.map(e=>e.life),message:fleet.message}};
   }
-  return {go,stop,pilot,update,status,close:ui.close};
+  function audioState(){
+    const q=waves.state;
+    if(!near||!surfSound||!q.tp)return null;
+    return {hs:q.hs,phase:q.time/(q.tp/Math.sqrt(q.scaleXZ)),
+      distance:Math.abs(camera.position.y-q.mean),submerged:camera.position.y<q.mean-.45};
+  }
+  return {go,stop,pilot,update,status,audioState,close:ui.close};
 }

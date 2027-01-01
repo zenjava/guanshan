@@ -29,6 +29,7 @@ function heightMap(terrain){
  }
  const trees=[[14.2,-5.09,3.2,11.36],[3.764,-13.06,2.57,10.19],[16.85,5.11,3.67,9.06],[-19.6,8.68,3.51,7.22],[20,-6.4,2.88,9.26],[-21.68,-3.4,3.48,13.15],[-7.9,-26.68,3.8,17.14],[10.5,-24.32,3.41,16.52],[-13.1,-20.9,3.98,17.43],[24.1,21.42,.58,-1.09],[-4.5,20.89,2.04,3.36],[-14.25,19.5,2.38,3.82]];
  return (x,z,buffer=0)=>{
+  const on=terrain.deckAt(x,z);if(on)return on.y+(on.obstructed?55:0);
   let top=Math.max(terrain.ground(x,z),jettyFloor(x,z));
   if(isLake(x,z)||inCreek(x,z))return Math.max(top,waterHeight(x,z)+.19);
   if(Math.abs(x)>135||Math.abs(z)>152)return top+(terrain.isBlocked(x,z)?12.85:0);
@@ -87,7 +88,9 @@ export function swordFlight({scene,walker,camera,terrain,people,notice,canvas,fl
  function touchDown(show=true,spot=null){
    if(!active)return;
    const x=pos.x,z=pos.z;
-   const hit=spot||landingSurface(x,z);
+   const on=terrain.deckAt(x,z);
+   if(show&&on?.obstructed){notice('请移至空旷甲板再落剑');return}
+   const hit=on&&!on.obstructed?{y:on.y,roof:false}:spot||landingSurface(x,z);
    // Exact placement resolves the surface before releasing the flight rig.
    // A rejected roof must never become an unsupported floor in mid-air.
    if(!walker.dropAt(x,z,hit.y,hit.roof,true)){
@@ -99,7 +102,7 @@ export function swordFlight({scene,walker,camera,terrain,people,notice,canvas,fl
    residual=dash=bank=attitude=0;
    walker.faceView?.(spot?.yaw??yaw,clamp(spot?.pitch??pitch,-.48,.88));
    canvas.focus({preventScroll:true});
-   if(show)notice(hit.roof?'已落在屋面 · K 跳跃':'已落地 · 空格跑步 · K 跳跃');
+   if(show)notice(on?'已登上'+on.v.name+' · V 再次起飞':hit.roof?'已落在屋面 · K 跳跃':'已落地 · 空格跑步 · K 跳跃');
    window.dispatchEvent(new CustomEvent('guanshan-land',{detail:{x,y:pos.y,z,roof:hit.roof}}));
  }
  // V and the landing button resolve immediately. Q/B retain manual descent.
@@ -116,7 +119,9 @@ export function swordFlight({scene,walker,camera,terrain,people,notice,canvas,fl
    if(reduce||!route.duration)arrive(spot);
  }
  function arrive(spot){
+   if(spot.ship!=null)spot=terrain.pointFor(spot.ship);
    pos.copy(spot);
+   if(spot.hover){automatic=null;baseHeight=pos.y;vel.set(0,0,0);dash=0;notice('已到达海面上空 · 可继续御剑');return}
    touchDown(false,spot);
    if(active){automatic=null;baseHeight=pos.y+1;notice('这里暂时无法落地');return}
    const title=spot.roof?'已落在屋顶':'已抵达'+(spot.name||'目的地');

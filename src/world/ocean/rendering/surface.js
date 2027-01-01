@@ -1,8 +1,7 @@
 import * as T from 'three';
 import {radial,shore,TAU,extension,outer,seaSector,islands,islandPoint,islandHeight} from '../domain/geography.js';
-import {heights} from '../domain/waves.js';
+import {spectralMaterial} from './spectral-material.js';
 import {villageRadius} from '../../terrain/domain/terrain-grid.js';
-import {eastX,eastZ,northX,northZ} from '../../village/domain/site.js';
 
 function grid(n,m){
   const g=new T.BufferGeometry(),ix=[];
@@ -54,51 +53,6 @@ function shoreMesh(root,geo,n,m,point){
   });
   const mesh=new T.Mesh(g,mat);mesh.receiveShadow=true;root.add(mesh);
 }
-const vertex=`
-uniform vec4 bands[8];uniform float waterline,hs;
-attribute float floorY;
-varying vec3 wp,normalW;
-varying float depth;
-void main(){
- wp=position;depth=max(0.,waterline-floorY);
- float gain=min(1.+.28*exp(-depth*.18),.39*depth/max(.01,hs*.55));
- vec2 slope=vec2(0.);wp.y=waterline;
- for(int i=0;i<8;i++){
-   vec4 b=bands[i];float p=dot(wp.xz,b.xy)+b.z;
-   wp.y+=gain*b.w*sin(p);slope+=gain*b.w*b.xy*cos(p);
- }
- normalW=normalize(vec3(-slope.x,1.,-slope.y));
- gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
-}`;
-const fragment=`
-varying vec3 wp,normalW;varying float depth;
-uniform vec3 uLight,uHorizon,uSunColor;
-uniform vec2 east,south;
-uniform float uSunPower,uSeconds,uNight,hs,limit;
-void main(){
- float r=length(wp.xz);
- if(depth<=.001||r<3800.||r>limit||dot(wp.xz,east)<0.||dot(wp.xz,south)<0.)discard;
- vec3 V=normalize(cameraPosition-wp);
- float dist=length(cameraPosition-wp);
- vec3 N=normalize(normalW+vec3(sin(wp.z*4.+uSeconds),0.,cos(wp.x*5.-uSeconds*1.7))*.028*min(1.,hs));
- if(!gl_FrontFacing&&V.y<0.) N=-N;
- float fresnel=.02+.98*pow(1.-clamp(abs(dot(V,N)),0.,1.),5.);
- vec3 light=mix(vec3(.05,.43,.36),vec3(.003,.067,.13),1.-exp(-depth*.063));
- vec3 trans=exp(-vec3(.29,.11,.065)*depth/max(.22,abs(V.y)));
- light+=trans*vec3(.57,.48,.27);
- light*=.23+.76*max(dot(N,uLight),0.)*uSunPower;
- vec3 sky=mix(vec3(.075,.32,.56),uHorizon,pow(1.-abs(V.y),3.));
- vec3 col=mix(light,sky,fresnel*.77);
- float sun=max(dot(reflect(-V,N),uLight),0.);
- col+=uSunPower*uSunColor*(pow(sun,150.)*2.3+.15*pow(sun,12.));
- float surge=sin(r*2.1+uSeconds*2.4+1.1*sin(wp.x*.6)+sin(wp.z*2.));
- float foam=(1.-smoothstep(.04,.48,depth))*(.64+.35*surge)+smoothstep(.18,.43,1.-abs(N.y));
- col=mix(col,vec3(.89,.99,1.),clamp(foam,0.,1.)*min(1.,hs*2.));
- col*=1.-.89*uNight;
- gl_FragColor=vec4(mix(col,uHorizon,smoothstep(350.,4100.,dist)),.7+.3*smoothstep(0.,2.,depth));
- #include <tonemapping_fragment>
- #include <colorspace_fragment>
-}`;
 // Camera-centred concentric mesh. Fine sampling at feet, coarse at horizon.
 export function oceanSurface(root,geo,waves,air){
   geo.line={value:geo.seaLevel};geo.sky=air;
@@ -112,10 +66,8 @@ export function oceanSurface(root,geo,waves,air){
   });
   const n=168,m=126,g=grid(n,m),floor=new T.BufferAttribute(new Float32Array(g.attributes.position.count),1);
   g.setAttribute('floorY',floor);
-  const bands=waves.state.bands.map(b=>new T.Vector4(b.x,b.z,b.phase,b.amp));
-  const uniforms={...air,waterline:geo.line,bands:{value:bands},hs:{value:0},limit:{value:outer},
-    east:{value:new T.Vector2(eastX,eastZ)},south:{value:new T.Vector2(-northX,-northZ)}};
-  const ocean=new T.Mesh(g,new T.ShaderMaterial({uniforms,vertexShader:vertex,fragmentShader:fragment,transparent:true,side:T.DoubleSide,forceSinglePass:true}));
+  const surface=spectralMaterial(waves,air,geo.line);
+  const ocean=new T.Mesh(g,surface.material);
   ocean.frustumCulled=false;ocean.renderOrder=2;root.add(ocean);
   const bottom=grid(80,80),seaFloor=new T.Mesh(bottom,new T.MeshStandardMaterial({color:0x62786d,side:T.DoubleSide,roughness:1}));
   seaFloor.frustumCulled=false;root.add(seaFloor);
@@ -124,9 +76,8 @@ export function oceanSurface(root,geo,waves,air){
   return function update(camera){
     const {x,y,z}=camera.position;
     geo.line.value=waves.state.mean;
-    uniforms.hs.value=heights[waves.state.grade];
-    bands.forEach((v,i)=>{v.z=waves.state.bands[i].phase;v.w=waves.state.bands[i].amp});
     ocean.visible=y>geo.seaLevel-35;
+    if(ocean.visible)surface.update();
     if(ocean.visible&&Math.hypot(x-lastX,z-lastZ)>1.4){
       lastX=x;lastZ=z;
       for(let j=0;j<=m;j++){

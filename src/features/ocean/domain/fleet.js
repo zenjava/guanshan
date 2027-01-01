@@ -1,5 +1,6 @@
-import {globalPoint,TAU,clamp} from '../../../world/ocean/domain/geography.js';
-export const ships=['福建舰','延安舰','通辽舰','095 概念艇','补给舰','扫雷舰'];
+import {station,berths} from '../../../world/ocean/domain/berths.js';
+import {TAU,clamp} from '../../../world/ocean/domain/geography.js';
+export const ships=berths.map(v=>v.name);
 const loadouts=[
  [['歼-15T · 01号机','轰炸','海陆',42],['歼-15T · 02号机','轰炸','海陆',42],['歼-35 · 03号机','护航','',0],['歼-15DT · 04号机','电子支援','',0],['空警-600 · 05号机','预警','',0]],
  [['反舰发射器 A','反舰','海',30],['反舰发射器 B','反舰','海',30],['防空发射器 01','防空','空',40],['对地发射器 01','对地','陆',40],['反潜发射器 01','反潜','潜',40]],
@@ -7,10 +8,10 @@ const loadouts=[
  [['鱼雷管 01','鱼雷','海潜',38],['鱼雷管 02','鱼雷','海潜',38]],
  [['补给站 01','补给','',0]],[['扫雷装置 01','探雷排雷','',0],['布雷装置 01','布设水雷','',0]]
 ];
-export const station=globalPoint(25000,9000);
+export {station};
 export function fleetGame(rng=Math.random){
   const f={ship:0,systems:loadouts.map(group=>group.map(([name,action,kinds,power])=>({name,action,kinds,power}))),
-    vessels:[[0,0],[-210,190],[255,130],[-220,-114],[210,-160],[0,-310]].map(([x,z],i)=>({x:x+station.x,z:z+station.z,name:ships[i]}))};
+    vessels:berths.map(({x,z,name})=>({x,z,name}))};
   const selected=()=>f.systems[f.ship][f.device];
   const allowed=i=>!!(selected()?.left&&f.contacts[i]?.life>0&&selected().kinds.includes(f.contacts[i].kind));
   function cancel(){f.device=f.target=-1}

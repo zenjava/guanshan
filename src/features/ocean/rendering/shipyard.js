@@ -1,3 +1,4 @@
+import {flightDeck} from '../../../world/ocean/domain/berths.js';
 import * as T from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -19,10 +20,11 @@ function coating(c){
  vec3 q=shipP;
  vec2 uv=abs(normalize(cross(dFdx(q),dFdy(q))).y)>.78?q.xz:vec2(q.x+q.z,q.y);
  float mottled=patina(uv*.29)*.12+patina(uv*1.9)*.085+patina(uv*15.)*.108;
+ float aa=smoothstep(.008,.32,length(fwidth(uv)));mottled=mix(mottled,.157,aa);
  vec2 panels=uv/vec2(5.7,2.45);panels.x+=step(.5,fract(panels.y*.5))*.5;
  vec2 seams=smoothstep(vec2(.475),vec2(.5),abs(fract(panels)-.5));
  float drip=patina(uv*vec2(5.,.31));
- diffuseColor.rgb*=.755+mottled+.09*grain(floor(panels))+.092*drip-.075*max(seams.x,seams.y);
+ diffuseColor.rgb*=.755+mottled+.09*grain(floor(panels))+.092*drip-.075*max(seams.x,seams.y)*(1.-aa);
  diffuseColor.rgb*=mix(.53,1.,smoothstep(.05,3.1,q.y+drip*.36));
  if(abs(q.y-19.76)<.017){
     float tyre=abs(q.x+.166*q.z+1.2);
@@ -56,6 +58,10 @@ function loft(rows,c,cap=true){
 function hull(stations,top,beam,c=C){
  const rows=stations.map(([z,w,h=top])=>{const k=w*beam;
  return [[-k,h,z],[-k*.96,h*.73,z],[-k*.89,h*.16,z],[-k*.85,.03,z],[-k*.7,-h*.31,z],[0,-h*.47,z],[k*.7,-h*.31,z],[k*.85,.03,z],[k*.89,h*.16,z],[k*.96,h*.73,z],[k,h,z]]});
+ for(const row of rows){
+ const nose=Math.max(0,row[0][2]/stations.at(-1)[0]-.55)/.45;
+ for(const v of row)v[2]-=nose*nose*(top-v[1])*.46;
+ }
  loft(rows,c);
  for(let side of [-1,1])for(let i=1;i<rows.length;i++){
    let a=rows[i-1],b=rows[i];for(let [v,color,r] of [[0,L,.1],[2,D,.066],[3,H,Math.min(.34,top*.052)]]){
@@ -91,10 +97,10 @@ function mast(x,y,z,h){
  }
  box(H,x,y+h*.86,z,6,.7,.42);pipe(D,x,y+h+2,z,.055,5);
 }
-function stripe(x,z,x1,z1,w,y,c=W){box(c,(x+x1)/2,y,(z+z1)/2,w,.035,Math.hypot(x-x1,z-z1),0,Math.atan2(x1-x,z1-z))}
+function stripe(x,z,x1,z1,w,y,c=W){box(c,(x+x1)/2,y,(z+z1)/2,w,.008,Math.hypot(x-x1,z-z1),0,Math.atan2(x1-x,z1-z))}
 function digits(text,x,y,z,h,side=false){
  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=256;const a=canvas.getContext('2d');
- a.font='bold 208px Arial';a.textAlign='center';a.fillStyle='#eeeadd';a.fillText(text,256,203);
+ a.font='bold 208px Arial';a.textAlign='center';a.fillStyle='#eeeadd';a.lineWidth=9;a.strokeStyle='#363d44';a.strokeText?.(text,256,203);a.fillText(text,256,203);
  const tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;
  const o=new T.Mesh(new T.PlaneGeometry(h*2,h),new T.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));
  o.position.set(x,y,z);if(!side)o.rotation.x=-PI/2;else o.rotation.y=PI/2;parent.add(o)
@@ -118,8 +124,8 @@ function plane(x,z,y,kind=0,heading=-.26){
 }
 function deckFittings(){
  for(let side of [-1,1]){
-  for(let j=0;j<7;j++){
-   const z=-137+j*23,x=side*(side===1?33.78:z<-99?30:34.9);
+  for(let j=0;j<6;j++){
+   const z=-110+j*23,x=side*(side===1?39.78:z<-110?20:34.9)-5.3;
    box(C,x,18.03,z,1.86,.3,21.6);rail(x+side*.81,z-10.8,18.21,21.6,.8);
    for(let k=-9;k<=9;k+=3){rod(D,[x,18,z+k],[x-side*2,15.4,z+k],.11);box(Y,x,19.03,z+k,.22,.22,.31)}
   }
@@ -146,9 +152,9 @@ function deckFittings(){
  for(let i=0;i<14;i++)box(0x252c2f,25,41.68,-34.6+i*.68,5,.07,.31);
 }
 function carrier(){
- deckFittings();
+ const orig=parent;const island=new T.Group();orig.add(island);parent=island;deckFittings();parent=orig;
  hull([[-152,.73],[-134,.95],[-97,1],[-48,1],[25,1],[69,.96],[108,.81],[132,.57],[152,.22],[158,.012]],15.6,24.5);
- const deck=[[-30,-157],[30,-157],[34,-148],[34,66],[29,95],[22,153],[16,158],[-17,158],[-22,154],[-24,93],[-42,46],[-42,20],[-36,7],[-35,-83],[-30,-98]];
+ const deck=flightDeck;
  plate(D,deck,17.6,1.9);plate(0x454c50,deck,19.5,.26);
  for(const s of [-1,1]){
    for(let i=0;i<10;i++){
@@ -167,24 +173,34 @@ function carrier(){
    for(let z of [-129,91]){box(C,s*29,16.3,z,9,2.4,8);pipe(C,s*31,17.1,z,3,3);bulb(W,s*31,19,z,1.6,1.95,1.6)}
  }
  for(let i=0;i<deck.length;i++){let [x,z]=deck[i],[a,b]=deck[(i+1)%deck.length];stripe(x*.982,z*.995,a*.982,b*.995,.31,19.8)}
- const line=(x,z,a,b,w,c)=>stripe(x,z,a,b,w,19.84,c);
- for(let x of [-14,8]){
-   line(x,23,x,142,1.27,H);line(x,23,x,142,.26,Y);
+ const line=(x,z,a,b,w,c)=>stripe(x,z,a,b,w,19.793,c);
+ for(let x of [-8,7]){
+   stripe(x,23,x,142,1.27,19.777,H);line(x,23,x,142,.26,Y);
    for(let u of [-5.7,5.7])line(x+u,26,x+u,140,.18,W);
-   box(H,x,19.82,24,11,.03,4.6)
+   box(H,x,19.775,24,11,.013,4.6)
  }
- for(let off of [-12.8,12.8])line(7+off,-152,-26+off,47,.43);
- for(let i=0;i<29;i++)line(7-i*1.16,-150+i*7,6.25-i*1.16,-145+i*7,.55,Y);
- for(let i=0;i<4;i++)line(-13,-117+i*11,14,-112+i*11,.23,H);
- line(-9,-44,-30,65,1.12,H);line(-9,-44,-30,65,.26,Y);
- for(let x of [17,29,-29])for(let z=-143;z<54;z+=17){
+ for(let sign of [-1,1]){
+   const dx=sign*11;
+   line(8+dx,-155,-27+dx,69,.38,W);
+   line(8+dx*1.045,-155,-27+dx*1.045,69,.27,0xb04c3c);
+   for(let j=0;j<43;j++)line(8+dx*.91-.8*j,-155+j*5.12,7.6+dx*.91-.8*j,-152.4+j*5.12,.28,W);
+ }
+ for(let i=0;i<32;i++)line(7.6-i*1.09,-152+i*7,6.82-i*1.09,-147+i*7,.51,Y);
+ for(let i=0;i<4;i++)line(-13,-117+i*11,15,-112.9+i*11,.155,H);
+ line(-9,-44,-26,64,1.12,H);line(-9,-44,-26,64,.26,Y);
+ for(const z of [-81,25]){
+   box(0x535b5d,31.64,19.763,z,15.52,.01,20.1);
+   for(const a of [-1,1]){line(24,z+a*10,39.2,z+a*10,.24,Y);line(31.6+a*7.6,z-10,31.6+a*7.6,z+10,.24,Y)}
+   for(let j=0;j<11;j++)line(24.4+j*1.36,z-9.6,25+j*1.36,z-9.1,.14,Y)
+ }
+ for(let x of [17,-26])for(let z=-143;z<54;z+=17){
    for(let d of [-4,4])line(x+d,z,x+d,z+13,.11,L);line(x-4,z,x+4,z,.11,L)
  }
- digits('18',-1,19.94,148,11);
- for(let i=0;i<4;i++)plane(-23,-135+i*18,19.85,i%2);
- for(let i=0;i<3;i++)plane(24,-131+i*18,19.85,i%2);
+ digits('18',-1,19.81,148,11);
+ for(let i=0;i<4;i++)plane(-22,-121+i*17,19.85,i%2);
+ for(let i=0;i<3;i++)plane(24,-134+i*17,19.85,i%2);
  // Five separately selectable aircraft occupy the remaining parking stands.
- taper(25,-24,19.8,14,42,9,.91);taper(25,-24,28.8,14.8,39,1,.98,L);
+ parent=island;taper(25,-24,19.8,14,42,9,.91);taper(25,-24,28.8,14.8,39,1,.98,L);
  bridge(25,29,-23,15,34);bridge(25,34.45,-14,14,17);
  taper(25,-30,34.1,11,14,7,.85);box(H,25,41.3,-30,8,.7,10);
  mast(25,39,-14,19);
@@ -192,74 +208,186 @@ function carrier(){
    pipe(C,31,36,z,1.45,5);bulb(W,31,38.6,z,1.43,1.47,1.43);
  }
  for(let i=0;i<3;i++){box(D,31.95,24+i*1.22,-29,.32,.53,12);rail(32.54,-42,26.6+i*2,35)}
- digits('18',32.45,24,-12,5,true)
+ digits('18',32.45,24,-12,5,true);parent=orig;island.position.set(5.3,0,-5.4)
 }
 
-function escort(k,hostile){
- const supply=k===4,sweep=k===5,small=k===2;
- hull([[-80,.78],[-63,.98],[-30,1],[11,1],[45,.89],[66,.57],[83,.015]],8.8,10.6);
- plate(0x535d62,[[-8,-80],[8,-80],[10,-65],[10,31],[8,50],[4.5,68],[0,83],[-4.5,68],[-8,50],[-10,31],[-10,-65]],8.8,.15);
- for(let s of [-1,1]){
-   rail(s*10.1,-64,9,94);rail(s*8.6,-79,9,15);
-   for(let z=-73;z<53;z+=3.7)box(H,s*(abs(z)>56?8.8:10.12),6.8,z,.25,.61,1.42);
-   for(let z=-42;z<25;z+=12){box(H,s*8.56,11.1,z,.24,1.5,6);box(L,s*8.66,12.35,z,.65,.25,7)}
+const A=0xa2acb0,E=0x687581,O=0xc4552c,B=0x212629;
+const sides=[-1,1];
+function plating(rows,h,width){
+ hull(rows,h-.13,width,A);
+ const edge=rows.map(([z,b])=>[width*b,z]);
+ plate(0x525f65,[...edge,...edge.slice().reverse().map(([x,z])=>[-x,z])],h-.13,.13);
+ for(const s of sides){
+  for(let i=1;i<edge.length;i++){
+   const [a,z]=edge[i-1],[b,t]=edge[i],n=Math.ceil((t-z)/2);
+   for(const k of [.48,.91])rod(L,[s*a,h+k,z],[s*b,h+k,t],.033);
+   for(let j=0;j<n;j++)pipe(C,s*(a+(b-a)*j/n),h+.445,z+(t-z)*j/n,.038,.91);
+   const rake=u=>Math.pow(Math.max(0,u/rows.at(-1)[0]-.55)/.45,2)*(h-.16)*.46;
+   rod(0x76352c,[s*a*.85,.04,z-rake(z)],[s*b*.85,.04,t-rake(t)],.165);
+   stripe(s*a*.92,z,s*b*.92,t,.09,h+.015,L)
+  }
+  for(let [b,z] of edge.slice(1,-1))for(let i=0;i<2;i++)pipe(H,s*b*.84,h+.27,z+i*.55,.145,.55);
  }
- taper(0,16,9,18.9,31,9,.81);bridge(0,18,20,15,15);
- taper(0,9,19,11,14,small?4:8,.72);
- mast(0,small?22:26,9,small?18:15);
- if(small){let disk=bulb(D,0,36,9,4,2.4,.66);disk.rotation.y=.72}
- for(const side of [-1,1]){
-   for(const z of [13,25]){
-     box(D,side*8.67,14.4,z,.25,4.2,4.24,0,0,side*.19);
-     box(C,side*8.79,14.4,z,.25,3.9,3.91,0,0,side*.19);
-   }
-   for(let j=0;j<2;j++){rail(side*7.25,-51,17.2+j*.11,18,.88);rail(side*7.73,14,22.82,12,1)}
-   for(let j=-30;j<8;j+=2.65){box(D,side*8,10,j,.6,.72,1.35);box(L,side*8,10.45,j,.68,.17,1.71)}
-   for(let j=-18;j<=-2;j+=1.2)box(H,side*7.13,14.6,j,1.2,2.52,.67);
-   rod(D,[side*7.4,18.2,9],[side*9,27,8],.062);
-   for(let j=0;j<5;j++)rod(L,[side*(9.8-j*.93),9,38+j*6],[side*(9.8-j*.93),10,38+j*6],.04);
-   rod(L,[side*9.8,10,38],[side*6.08,10,62],.053);
-   rod(L,[side*6.08,10,62],[0,10,82],.054);
+}
+function hullMark(n,x,y,z,h,angle){
+ for(const s of sides){digits(n,s*x,y,z,h,true);const d=parent.children.at(-1);d.rotation.order='YXZ';d.rotation.y=s*(PI/2-angle);d.rotation.x=.13}
+}
+function pad(z,h,r){
+ m(new T.RingGeometry(r-.16,r,96),W,0,h+.04,z,-PI/2);
+ for(const s of sides){stripe(s*r*.25,z-r*.42,s*r*.25,z+r*.42,.25,h+.04);stripe(s*r*1.12,z-r*1.27,s*r*1.12,z+r*1.27,.13,h+.04)}
+ stripe(-r*.25,z,r*.25,z,.24,h+.04);stripe(0,z+r,0,z+r*1.7,.14,h+.04,Y)
+}
+function garage(z,y,w,h){
+ box(B,0,y+h/2,z,w,h,.23);
+ for(let i=0;i<15;i++)box(E,0,y+(i+.5)*h/15,z-.15,w*.96,h/17,.08);
+ for(const s of sides){box(L,s*w*.5,y+h/2,z-.12,.17,h,.29);box(O,s*(w*.5+.35),y+1.22,z-.17,.23,.8,.19)}
+}
+function stack(z,y,w,l,h){
+ taper(0,z,y,w,l,h,.76,A);taper(0,z,y+h,w*.78,l*.78,1.04,.94,H);
+ for(const s of sides){
+ for(let j=0;j<9;j++)box(D,s*(.49-j*.01)*w,y+h*(.08+.056*j),z,.19,.19,l*.6,0,0,s*.14);
+ for(const a of [-1,1])pipe(B,s*w*.153,y+h+1.08,z+a*l*.138,w*.112,.34)
  }
- for(let z of [-6,-19]){
-  taper(0,z,9,15,11,10,.76);taper(0,z,19,10.3,8.7,1.6,.95,H);
-  for(let x of [-2.46,2.46])pipe(0x262e33,x,20.7,z,1.87,.7)
+}
+function rig(x,y,z,h){
+ pipe(D,x,y+h*.5,z,.17,h,.056);
+ for(let i=0;i<3;i++){
+  const w=(3.3-i*.93),t=y+h*(.14+i*.3);
+  box(E,x,t,z,2*w,.13,.44);
+  for(let s of sides){rod(A,[x,t-1,z],[x+s*w,t,z],.052);pipe(D,x+s*w,t+.86,z,.033,1.72)}
  }
- taper(0,-42,9,17.4,21,8.2,.86);box(D,0,12.5,-52.6,11,6.5,.3);
- for(let j=0;j<9;j++)box(C,0,10+j*.6,-52.78,11,.08,.1);
- for(let s of [-1,1]){
-   for(let z of [-41,-15,0]){
-      pipe(L,s*6,18,z,1.15,2.3);bulb(W,s*6,19.4,z,1.42,1.5,1.42)
-   }
-   box(C,s*7.8,15,-33,.85,1.2,8)
+}
+function launch(s,x,y,z){
+ box(H,s*x,y,z,.3,3.3,8);
+ bulb(0xc15c30,s*(x+.35),y-.45,z,.86,.72,3.41);bulb(L,s*(x+.35),y+.12,z,.72,.46,1.9);
+ for(const a of [-1,1]){rod(C,[s*(x+.5),y-1.8,z+a*2],[s*(x+1.34),y+1.64,z+a*2],.1);box(D,s*(x+1.15),y-.48,z+a*1.75,.18,1.08,.17)}
+}
+function turret(z,y,r){
+ pipe(D,0,y+.24,z,r,.48);taper(0,z,y+.46,r*1.85,r*2.16,r*.94,.61,L);
+ rod(H,[0,y+r*.68,z],[0,y+r*1.27,z+4*r],.066*r);rod(A,[0,y+r*.68,z],[0,y+r,z+r*2.19],.127*r)
+}
+function cells(z,y,n,m){
+ for(let i=0;i<n;i++)for(let j=0;j<m;j++){
+ let x=(i-(n-1)/2)*1.16,t=z+j*1.32;
+ box(D,x,y+.09,t,1.09,.18,1.24);box(C,x,y+.185,t,.96,.025,1.08)
+ }}
+function globe(x,y,z,r){pipe(C,x,y+.6*r,z,r*.72,r*1.2);bulb(W,x,y+1.69*r,z,r,1.07*r,r)}
+function yanan(enemy){
+ const h=7.35;
+ plating([[-89,.78],[-79,.91],[-58,.98],[-35,1],[3,1],[36,.97],[55,.839],[72,.54],[83,.228],[89,.008]],h,10.55);
+ pad(-73,h,6.6);taper(0,-45,h,19.7,26,8.15,.92,A);
+ for(let s of sides){
+  box(E,s*4.15,h+3.34,-57.42,7.95,6.9,.36);
+  for(let i=0;i<12;i++)box(C,s*4.15,h+.54*i+.4,-57.68,7.54,.45,.11);
+  rail(s*8.3,-54,15.55,19);launch(s,8.7,10.14,-27);
+  globe(s*7,15.53,-40,1.13);box(C,s*8.55,12,-13,1.2,6.4,26);
+  for(let j=0;j<9;j++)box(E,s*9.19,12.36+j*.26,-11,.21,.12,14.3);
+  for(let j=0;j<3;j++){box(L,s*(5.06-j*.56),26.5+j*2.3,12,.24,.13,6.1-j*.95);box(E,s*4.57,24.12,12,.44,1.47,3.8)}
+  box(E,s*8.18,17.82,24,1.36,.32,11.28);
+  for(let z of [7,17,27]){rod(E,[s*7.6,18,z],[s*10.3,25,z],.045)}
+  for(let z of [-48,-44]){box(E,s*9.57,11.15,z,.36,2.9,1.53);box(A,s*9.78,11.15,z,.18,2.57,1.4)}
+  for(let j=0;j<8;j++)box(A,s*8.17,16.28,-50+j*.68,.22,.88,.61);
+  rail(s*8.7,-20,15.27,22)
  }
- if(!supply&&!sweep){
-  taper(0,57,9,6.6,7.1,3.4,.61,L);
-  rod(D,[0,11.4,59],[0,13.1,69],.24);
-  for(let i=0;i<8;i++)for(let j=0;j<7;j++)box(D,(i-3.5)*1.16,9.22,34+j*1.6,1,.35,1.34);
- }else if(supply){
-   for(let i=0;i<3;i++)for(let s of [-1,1]){box(0x845342,s*2.6,11,35+i*9,4.95,4,8.4);box(Y,s*6,18,34+i*9,.5,18,.75)}
- }else{
-  for(let s of [-1,1])rod(Y,[s*4,9,-72],[s*4,16,-64],.39);
+ cells(-38,15.48,6,4);
+ stack(-15,h,14,10,11);stack(-3.9,h,14.5,10,11.6);
+ taper(0,17,h,20.91,34,10.81,.84,A);
+ bridge(0,16.25,23,15,13.2);
+ taper(0,12,17.75,13.8,16,8.2,.74,A);
+ taper(0,12,25.85,10.45,12.1,9,.39,A);taper(0,12,34.85,4.21,4.73,1.12,.88,D);rig(0,35.87,12,7.4);
+ for(let s of sides){
+  for(let i=0;i<2;i++){box(D,s*(9.62+i*.1),13,13, .18,4.71-i*.26,5.31-i*.28,0,0,s*.15);if(i)box(A,s*9.85,13,13,.13,4.32,4.87,0,0,s*.15)}
+  box(E,s*7.32,13.22,31.2,.26,4.41,4.31,0,-s*.79,s*.12);
+  box(A,s*7.43,13.22,31.28,.22,4.14,4.07,0,-s*.79,s*.12);
+  rail(s*8.28,17,21.42,11);
+  globe(s*5.3,21.42,21,.82);pipe(D,s*7,24.05,25,.049,5);
+  for(let i=0;i<6;i++)bulb(L,s*9.2,9.14,-3+i*1.73,.53,.51,.76)
  }
- let ring=m(new T.RingGeometry(6.1,6.35,64),W,0,9.04,-66,-PI/2);
- for(let s of [-1,1])box(W,s*2,9.038,-66,.48,.03,6);box(W,0,9.04,-66,4,.03,.5);
- if(supply){
-   for(let z of [34,43,52]){
-    box(D,0,26,z,13,.91,.7);
-    for(let x of [-6,6]){rod(Y,[0,19,z],[x,26,z],.19);rod(D,[x,25,z],[x*2.4,21,z],.12);rod(C,[x,18,z],[x*2.4,21,z],.34)}
-   }
+ cells(36,h,8,8);turret(61,h,3.36);box(A,0,15.8,32,5.4,2.52,5.3);turret(32,17,1.4);
+ if(!enemy)hullMark('106',8.69,4.85,55,4.4,.117);
+ else{pipe(D,0,21,-44,.1,18);box(W,2,28,-44,4,2.67,.08);bulb(0xbd1536,2,28,-44,.82,.82,.064)}
+}
+function tongliao(){
+ const h=6.3;
+ plating([[-67,.815],[-51,.98],[-27,1],[9,1],[28,.954],[47,.79],[61,.34],[67,.006]],h,8.11);
+ pad(-54,h,5.56);
+ taper(0,-34,h,15.4,18.6,7.21,.87,A);garage(-43,h,9,5.94);rig(0,13.45,-32,9.6);
+ for(const s of sides){
+  globe(s*4.51,13.59,-36,.97);rail(s*6.16,-41,13.46,14);
+  launch(s,5.98,8.54,-19);box(C,s*5.77,10.7,-12,2.71,1.56,8);
+  turret(-13,11.48,1.42);globe(s*5.92,11.45,-10,.93)
  }
- if(sweep){
-   for(let x of [-5,5]){rod(Y,[x,9,-65],[x,20,-79],.51);rod(Y,[x,9,-76],[x,20,-79],.51);rod(H,[x,19,-79],[x,10,-81],.13)}
-   box(Y,0,20,-79,11,1.1,1.1);
-   for(let i=0;i<4;i++){let reel=pipe(0x8e6041,-4+i*2.4,11,-64,2.1,2.12);reel.rotation.z=PI/2}
+ stack(-14,h,10.52,12,10);
+ for(let s of sides)for(let i=0;i<4;i++)box(E,s*2.43,8+i%2*1.02,-4+Math.floor(i/2)*1.68,6.03,.98,1.24,0,0,s*.32);
+ taper(0,13,h,15.2,25.41,6.1,.794,A);bridge(0,11.54,17.7,12.47,9.2);
+ taper(0,8,12.27,8.22,8.12,8.25,.57);
+ for(let s of sides){
+  for(let k of sides)rod(A,[s*2.46,20.32,8+k*2.2],[s*.89,28.22,8+k*.9],.19);
+  for(let j=0;j<4;j++){rod(D,[s*(2.47-j*.4),20+j*2,6],[s*(2.1-j*.4),22+j*2,10],.071);box(E,0,20+j*2,8,7-j*.55,.19,3.8)}
+  globe(s*4.7,16.8,16,.89);rail(s*6.74,13,16.74,9);
+  for(let j=0;j<6;j++)bulb(L,s*6.98,7.96,-3+j*1.38,.52,.51,.64)
  }
- if(hostile){
-   pipe(D,0,21,-44,.14,23);
-   box(0xffffff,4,30,-44,8,5.33,.08);bulb(0xbd1536,4,30,-44,1.6,1.6,.064);
- }else if(k===1)digits('106',9.59,5,42,4.2,true);
- parent.scale.setScalar(k===5?.42:k===2?.83:k===4?1.2:1.08)
+ pipe(E,0,28.2,8,.61,2.4);
+ for(let s of sides){const disk=bulb(D,0,30.27,8+s*.46,3.44,1.57,.34);disk.rotation.z=.33;disk.rotation.x=-.2}
+ rig(0,22,6,10);cells(27,h,6,5);turret(46,h,2.51);hullMark('554',6.41,4.32,46.3,3.64,.149)
+}
+function chagan(){
+ const h=12.4;
+ plating([[-120,.78],[-105,.908],[-81,.99],[-61,1],[56,1],[85,.916],[103,.642],[114,.3],[120,.009]],h,16.1);
+ pad(-100,h,10.73);
+ box(A,0,18,-64,28.9,11.2,35.4);
+ for(const s of sides){
+  for(let j=0;j<3;j++){rail(s*15.22,-80,14.9+3.5*j,32);box(L,s*14.78,14.8+3.5*j,-64,1,.24,32);
+  for(let k=0;k<7;k++)box(E,s*14.46,16.74+3.5*j,-78+k*3.21,.14,.76,1.54)}
+  for(let k=0;k<7;k++)box(D,s*12.15,25.23+k*.4,-66,.29,.22,6.51);
+ }garage(-81.8,h,16,9);
+ for(let j=0;j<3;j++){
+ const y=24.97+j*2.92;box(A,0,y,-58,24,2.96,23);box(L,0,y+1.52,-58,27,.16,24);
+ for(const s of sides){rail(s*13,-69,y+1.58,22);for(let k=0;k<10;k++)box(G,s*12.07,y+.46,-68+k*2.1,.15,.88,1.14)}
+ }
+ bridge(0,30.99,-51,25.1,10);rig(0,36.16,-51,11);
+ for(const s of sides){
+ taper(9*s,-73,23.6,7,11,8,.85,A);taper(9*s,-73,31.6,6.05,9.6,1.56,.94,H);
+ globe(s*9,36.17,-50,1.6);launch(s,14.24,19.24,-53);
+ for(let j=0;j<5;j++)rod(E,[s*(6+j),h+.64, -45],[s*(6+j),h+.64,76],.32)
+ }
+ for(let z of [-30,2,42,69]){
+  box(A,0,h+.36,z,28,.72,13);
+  for(let s of sides){
+   const x=s*9;
+   box(A,x,23,z,2.25,20,3.1);box(E,x,33.1,z,4,.42,4.4);pipe(D,x,35,z,.16,4);
+   for(let j=0;j<14;j++)box(L,x,15+j*1.23,z+1.7,.96,.103,.31);
+   for(let k of sides){rod(C,[s*14,h+.5,z+k*4],[x,27,z+k],.29);rod(H,[x,32,z],[s*18,20,z+2*k],.11);rod(L,[x,15,z],[s*18,20,z+2*k],.27)}
+   for(let j=0;j<10;j++){const point=t=>[x+5*s*t,26-9*sin(PI*t)-6*t,z-2.2];rod(B,point(j/10),point((j+1)/10),.31)}
+   box(O,x,29,z+1.9,1.14,.64,.61)
+  }
+  box(C,0,31.88,z,21,.92,2);box(E,0,27.05,z,20,.59,1.55);
+  for(let k=-8;k<8;k+=4){rod(C,[k,27,z],[k+2,32,z],.17);rod(C,[k+2,32,z],[k+4,27,z],.17)}
+ }
+ for(let z of [-13,23,55,85]){box(C,0,14,z,11,3,11);box(E,0,15.67,z,11.6,.35,11.6)}
+ rig(0,h,98,19);hullMark('967',13.62,8.3,88,5.7,.219)
+}
+function minehunter(){
+ const h=3.65;
+ plating([[-34,.94],[-23,.99],[-12,1],[9,1],[19,.96],[26,.72],[32,.28],[34,.007]],h,5.34);
+ taper(0,5,h,9.63,18,3.5,.9,L);bridge(0,7,8,8.9,7.6);rig(0,12.13,6,11.3);
+ stack(-3,7,5.2,5.4,5.22);globe(0,12.12,9,1.01);
+ for(let s of sides){
+  rail(s*4.1,2,12.25,8,.72);box(A,s*3.57,5.8,-5,2.06,4.3,4.02);
+  for(let j=0;j<5;j++)pipe(E,s*4.58,4.24,-16+j*1.57,.25,1.18);
+  rod(Y,[s*4,h,-22],[s*4,12,-32],.26);rod(Y,[s*4,h,-31],[s*4,12,-32],.28);
+  rod(D,[s*4,12,-32],[s*4,5,-33],.07);bulb(O,s*3,4.81,-26,.76,.76,3.45);
+  for(const z of [-20,-23]){let o=pipe(H,s*2.42,5.27,z,1.16,2.14);o.rotation.z=PI/2;
+   for(let j of sides){let rim=pipe(Y,s*2.42+j*1.1,5.27,z,1.29,.14);rim.rotation.z=PI/2}}
+ }
+ box(Y,0,12,-32,8.7,.55,.53);pipe(E,3,6,-16,1,4);rod(O,[3,7.6,-16],[2.7,10,-23],.41);rod(H,[2.7,10,-23],[2.7,7,-23],.056);
+ for(const s of sides){
+  rail(s*4.61,-2,7.12,13);
+  for(let z of [3,5,7,9])bulb(G,s*4.63,6.16,z,.13,.26,.26);
+  for(let j=0;j<8;j++)box(D,s*3.8,4.49+j*.24,-7.1,.88,.11,.16);
+  rod(L,[s*4.07,12.33,8],[s*4.38,16.85,6],.042)
+ }
+ turret(22,h,1.52);
 }
 function sub(){
  let rows=[];for(let i=0;i<=96;i++){
@@ -267,14 +395,19 @@ function sub(){
   rows.push(Array.from({length:52},(_,j)=>[r*cos(j*PI/26),r*sin(j*PI/26)-2.3,a*118-59]));
  }
  loft(rows,0x222931);
- taper(0,15,3,3.6,13,7.25,.87,0x262b33);
+ box(0x292f34,0,3.51,-2,2.62,.21,54);
+ for(let s of sides){for(let j=0;j<14;j++)box(0x505455,s*1.19,3.62,-27+j*3.8,.066,.012,2.36)}
+ loft([[3,1.81,8],[4.52,1.58,6.9],[9.93,1.35,6.11],[10.32,1.21,5.58]].map(([y,w,d])=>Array.from({length:40},(_,j)=>[w*cos(j*PI/20)*(1+.33*sin(j*PI/20)),y,15+d*sin(j*PI/20)])),0x272e36);
+ for(let j=0;j<6;j++)box(G,(j-2.5)*.33,9.8,21.03,.24,.33,.15);
+ for(let j=0;j<5;j++)pipe(0x363b3f,0,3.63,-23+j*5,.89,.061);
+ pipe(E,0,12.42,13,.11,5.5);box(B,0,15.23,13,.31,.28,.52);
  for(let z=12;z<=19;z+=1.35)pipe(D,0,11,z,.115,z%2+2);
  for(let s of [-1,1]){
   box(H,s*4,7.5,14,6,.48,2.2);
   box(H,0,-1,-48,18,.58,6.5,0,0,s*.78);
   for(let i=-25;i<28;i+=2.5)box(0x11151a,s*4.8,.99,i,.36,.28,1.85);
  }
- for(let j=0;j<12;j++)pipe(H,0,3.5,-20+j*2,1,.1);
+
 }
 function yacht(){
  const cream=0xf1ebdd;
@@ -331,12 +464,12 @@ function instance(key,build){
  return cache.get(key).clone();
 }
 export function vessel(index,hostile=false){
- return instance('ship-'+index+(hostile&&index!==3?'-enemy':''),()=>{
+ const model=instance('ship-'+index+(hostile&&index!==3?'-enemy':''),()=>{
    if(index===0)carrier();
    else if(index===3)sub();
    else if(index===6)yacht();
-   else escort(index,hostile);
- });
+   else if(index===1)yanan(hostile);else if(index===2)tongliao();else if(index===4)chagan();else minehunter();
+ });model.userData.reflectShip=true;return model
 }
 export function jetModel(device){
  const variant=[0,0,1,3,2][device];

@@ -1,6 +1,6 @@
 import css from './ocean.css';
 import {outer,islands,landArea,globalPoint,radial,abyss} from '../../../world/ocean/domain/geography.js';
-import {heights} from '../../../world/ocean/domain/waves.js';
+import {heights,spectra} from '../../../world/ocean/domain/waves.js';
 import {station,ships} from '../domain/fleet.js';
 import {species} from '../../../world/ocean/domain/ecosystem.js';
 const button=(text,key,n='',on=false,disabled=false)=>`<button type="button" data-act="${key}" data-n="${n}" class="${on?'sel':''}" ${disabled?'disabled':''}>${text}</button>`;
@@ -53,8 +53,9 @@ export function oceanUI({s,waves,eco,fleet,climate,go,action,status}){
     const body=panel.lastChild,st=status();
     if(tab==='map')body.innerHTML='<h3>东南海域 · 净水面 1,000 km²</h3>'+chart(st)+'<small>点击海图可直接抵达。16 座岛屿共 '+(landArea/1e6).toFixed(2)+' km²。</small>'+row([['ocean','白沙湾'],['reef','珊瑚礁'],['trench','海沟'],['flotilla','舰队'],['boat','游艇'],['village','回村']].map(([k,n])=>button(n,'go-'+k)))+row(islands.map((o,i)=>button(o.name,'island',i)))+'<h3>东南向海床剖面</h3><svg viewBox="0 0 340 110"><path d="M0 0 '+Array.from({length:321},(_,i)=>'L'+i+' '+abyss(4000+i*100,Math.PI/4)/90).join(' ')+' L320 100H0Z" fill="#487064"/><text y="44" x="9" fill="#fff">陆架　大陆坡　海盆</text><text y="102" x="210" fill="#fff">海沟 8000 m</text></svg>';
     if(tab==='sea'){
+      const closest=heights.findIndex(h=>h>=waves.state.hs);
       const slider=(n,k,v,a,b,step)=>'<label>'+n+' <b>'+v+'</b><input data-range="'+k+'" type="range" min="'+a+'" max="'+b+'" step="'+step+'" value="'+v+'"></label>';
-      body.innerHTML='<h3>太阳与潮汐</h3>'+slider('地方时','hour',climate.state.hour.toFixed(1),0,23.9,.1)+slider('潮时偏移 / h','tide',waves.state.offset,0,25,.1)+slider('海况等级','grade',waves.state.grade,0,9,1)+'<div class="values"></div><h3>下潜目标 · 米</h3>'+slider('深度','depth',s.goal,0,8000,1)+row([0,5,30,200,1000,8000].map(v=>button(v+' m','depth',v)))+'<small>在海域下潜后生效，接近海床自动停止。</small>'+row([button('开始潜水','dive'),button('返回水面','depth',0),button('回村','village')]);
+      body.innerHTML='<h3>太阳与潮汐</h3>'+slider('地方时','hour',climate.state.hour.toFixed(1),0,23.9,.1)+slider('潮时偏移 / h','tide',waves.state.offset,0,25,.1)+slider('海浪档位','grade',waves.state.grade??closest,0,20,1)+row(spectra.map((label,i)=>button(label,'spectrum',i,i===waves.state.preset)))+row([button('恢复实测','observed'),button('开启浪声','surf-sound')])+'<div class="values"></div><h3>下潜目标 · 米</h3>'+slider('深度','depth',s.goal,0,8000,1)+row([0,5,30,200,1000,8000].map(v=>button(v+' m','depth',v)))+'<small>在海域下潜后生效，接近海床自动停止。</small>'+row([button('开始潜水','dive'),button('返回水面','depth',0),button('回村','village')]);
     }
     tick();panel.scrollTop=0;
   }
@@ -62,7 +63,7 @@ export function oceanUI({s,waves,eco,fleet,climate,go,action,status}){
     const st=status(),q=waves.state;
     if(visible){
       const mode={walk:st.island||'白沙湾',boat:'游艇',swim:'游泳',surf:'冲浪',dive:'潜水'}[s.mode];
-      const text=mode+' · '+(st.submerged>0?'下潜 '+st.submerged.toFixed(1)+' m / ':'')+'水深 '+st.depth.toFixed(1)+' m · '+q.grade+' 级浪 · '+(s.cast?st.bite?'已咬钩！快收线':'等待咬钩':s.mode==='surf'?'乘浪 '+s.ride.toFixed(1)+' s':s.mode==='walk'?'彩贝 '+s.shells.length:'速度 '+s.speed.toFixed(1)+' m/s');
+      const text=mode+' · '+(st.submerged>0?'下潜 '+st.submerged.toFixed(1)+' m / ':'')+'水深 '+st.depth.toFixed(1)+' m · '+(q.grade===null?'实测':q.grade+' 档')+' · WMO '+q.wmo+' 级 · '+(s.cast?st.bite?'已咬钩！快收线':'等待咬钩':s.mode==='surf'?'乘浪 '+s.ride.toFixed(1)+' s':s.mode==='walk'?'彩贝 '+s.shells.length:'速度 '+s.speed.toFixed(1)+' m/s');
       const sig=s.mode+!!s.cast+!!st.island;
       if(old!==sig){
         old=sig;hud.innerHTML='<output></output>'+[['map','海图'],['sea','海况'],['fleet','舰队'],['shell','拾贝'],['surf','冲浪'],['boat','游艇'],['dive','潜水'],['fish',s.cast?'收线':'海钓'],['exit','离开载具']].filter(([k])=>!(k===s.mode||k==='exit'&&['walk','swim'].includes(s.mode)||k==='shell'&&(s.mode!=='walk'||st.island))).map(([k,n])=>button(n,k)).join('');
@@ -75,7 +76,18 @@ export function oceanUI({s,waves,eco,fleet,climate,go,action,status}){
       const sig=[fleet.active,fleet.message,fleet.ship,fleet.device,fleet.target,!!fleet.mission].join('|');
       if(sig!==last){body.innerHTML=commands(fleet);last=sig}
     }
-    if(tab==='sea')body.querySelector('.values').textContent='有效波高 '+heights[q.grade]+' m · 潮位 '+q.tide.toFixed(2)+' m · 水压 '+(st.pressure/1e6).toFixed(2)+' MPa';
+    if(tab==='sea'){
+      const gradeInput=body.querySelector('[data-range="grade"]');
+      gradeInput.value=q.grade??heights.findIndex(h=>h>=q.hs);
+      gradeInput.previousElementSibling.textContent=q.grade??'实测';
+      gradeInput.setAttribute('aria-valuetext',(q.grade===null?'浮标实测':q.grade+' 档')+'，WMO '+q.wmo+' 级');
+      body.querySelectorAll('[data-act="spectrum"]').forEach((b,i)=>b.classList.toggle('sel',i===q.preset));
+      body.querySelector('[data-act="observed"]').disabled=q.grade===null;
+      const sound=body.querySelector('[data-act="surf-sound"]');
+      sound.textContent=st.surfSound?'关闭浪声':'开启浪声';
+      sound.setAttribute('aria-pressed',String(st.surfSound));
+      body.querySelector('.values').textContent='有效波高 '+q.hs.toFixed(2)+' m · WMO '+q.wmo+' 级 · 潮位 '+q.tide.toFixed(2)+' m · 水压 '+(st.pressure/1e6).toFixed(2)+' MPa';
+    }
     if(tab==='life'){
       const a=st.eco,sig=[a.alive,a.births,a.deaths,a.arrivals,Math.floor(climate.state.time/5),s.shells.length,s.catch.length,Math.round(a.reef*100)].join();
       if(last!==sig){

@@ -8,9 +8,9 @@ const lift=t=>4*t*(1-t);
 export function directFlight(from,to,obstacle){
   const {x,y,z}=from,dx=to.x-x,dz=to.z-z;
   const span=Math.hypot(dx,dz),distance=Math.hypot(span,to.y-y);
-  const duration=distance<.35?0:clamp(.49+.026*Math.sqrt(distance),.6,2.25);
+  const duration=distance<.35?0:clamp(.49+.031*Math.sqrt(distance)+span*.00013,.6,10);
   const bearing=span>.1?Math.atan2(dx,dz):to.yaw;
-  const count=clamp(Math.ceil(span/9),16,192);
+  const count=clamp(Math.ceil(span/9),16,4500);
   let rise=clamp(distance*.105,3,170);
   const clearance=clamp(span*.026,2,27);
   for(let i=0;i<=count;i++){

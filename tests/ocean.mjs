@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {globalPoint,local,radial,shore,outer,landArea,islands,geography,random,islandPoint} from '../src/world/ocean/domain/geography.js';
-import {waveEngine,tideAt,heights,seaPressure} from '../src/world/ocean/domain/waves.js';
+import {waveEngine,tideAt,heights,seaStateCode,seaPressure} from '../src/world/ocean/domain/waves.js';
 import {fleetGame} from '../src/features/ocean/domain/fleet.js';
 import {life,advanceLife,decompose} from '../src/world/ecology/domain/life.js';
 import {ecosystem,species} from '../src/world/ocean/domain/ecosystem.js';
@@ -43,14 +43,30 @@ test('50 metre wet-cell integration, hypsometry and trenches',()=>{
 });
 test('wave spectrum, slope, calm water, tidal and solar forcing',()=>{
  const waves=waveEngine(geo);const {x,z}=radial(17000);
- for(let i=0;i<=9;i++){
-  waves.state.grade=i;waves.step(.03,sky);
-  const variance=waves.state.bands.reduce((s,b)=>s+.5*b.amp**2,0);
-  assert(Math.abs(4*Math.sqrt(variance)-heights[i])<1e-8);
-  const a=waves.sample(x,z),b=waves.sample(x+.0001,z);
-  assert(Math.abs((b.y-a.y)/.0001-a.dx)<.004);
-  if(!i)assert.equal(a.y,waves.state.mean);
+ assert.equal(heights.length,21);
+ for(const [i,limit] of [0,.1,.5,1.25,2.5,4,6,9,14].entries()){
+  assert.equal(seaStateCode(limit),i);
+  assert.equal(seaStateCode(limit+1e-6),i+1);
  }
+ for(let i=0;i<heights.length;i++){
+  waves.setGrade(i);waves.step(.03,sky);
+  const a=waves.sample(x,z),b=waves.sample(x+.0001,z),c=waves.sample(x,z+.0001);
+  assert.equal(waves.state.hs,heights[i]);
+  assert.equal(waves.state.wmo,seaStateCode(heights[i]));
+  assert(Math.abs((b.y-a.y)/.0001-a.dx)<.004);
+  assert(Math.abs((c.y-a.y)/.0001-a.dz)<.004);
+  if(!i)assert.equal(a.y,waves.state.mean);
+  else assert(Math.abs(waves.state.scaleY*waves.spectrumHs-heights[i])<1e-8);
+ }
+ const first=waves.sample(x,z).y;
+ waves.setSpectrum(0);
+ assert.notEqual(waves.sample(x,z).y,first);
+ assert.equal(waves.state.hs,20);
+ waves.setGrade(null);
+ assert.equal(waves.state.hs,3.9513);
+ assert.equal(waves.state.wmo,5);
+ waves.setGrade(21);
+ assert.equal(waves.state.grade,null);
  assert(tideAt(0)>tideAt(6));assert(seaPressure(8000)>80e6);
  const sample=solarEngine();assert(sample(sky).illumination>500);assert.equal(sample({...sky,hour:0}).solar,0)
 });
@@ -123,7 +139,7 @@ test('fleet builds on approach, only the assigned jet launches and recovers on d
  globalThis.document={createElement:()=>({getContext:()=>({fillText(){}})})};
  t.after(()=>{delete globalThis.document});
  const scene=new T.Group(),game=fleetGame(random(4)),waves=waveEngine(geo);
- waves.state.grade=0;waves.step(0,sky);
+ waves.setGrade(0);waves.step(0,sky);
  const draw=fleetView(scene,game,waves),eye={position:new T.Vector3()};
  draw(0,eye);assert.equal(scene.children.length,0);
  eye.position.set(station.x,120,station.z);
@@ -136,9 +152,9 @@ test('fleet builds on approach, only the assigned jet launches and recovers on d
  planes.forEach((o,i)=>assert.equal(o.position.distanceTo(parked[i])>50,i===1));
  game.step(4);draw(6,eye);
  planes.forEach((o,i)=>assert(o.position.distanceTo(parked[i])<1e-6));
- for(const [i,length] of [316,176,135,118,196,68,21].entries()){
+ for(const [i,length] of [320,178,134,118,240,68,21].entries()){
    const box=new T.Box3().setFromObject(vessel(i));
-   assert(Math.abs(box.max.z-box.min.z-length)<4,'ship '+i);
+   assert(Math.abs(box.max.z-box.min.z-length)<1,'ship '+i);
    assert(box.min.y<0&&box.max.y>0);
  }
  eye.position.set(0,0,0);draw(7,eye);assert.equal(scene.children[0].visible,false);
