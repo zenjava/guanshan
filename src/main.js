@@ -1150,7 +1150,7 @@ async function startVillage(loading,boot,jobs){
       basketball:basketball?.status,ride:rides?.status,realm:journey?.status,people:people.status,
       comparison:registration.id,hosts:hosts.status,gates:gateState(),facing:point(camera.getWorldDirection(V())),mode,time:timeline.elapsed,match,active:flight.active,site:guide.id,stance:walker.stance,gear:equipment.status,duel:duel.status,wildlife:wildlife.status,birds:birds.inspect(),pitch:walker.viewPitch,scopeFov:walker.scopeFov,
       flying:{...flight.state,swordVisible:flight.model.visible},
-      locked:!!walker.viewLocked,viewYaw:walker.viewYaw,character:point(walker.position),speed:point(walker.velocity),heading:walker.heading,running:walker.running,human:walker.humanStatus,
+      locked:!!walker.viewLocked,viewYaw:walker.viewYaw,avatar:walker.avatar,animal:walker.animal,character:point(walker.position),speed:point(walker.velocity),heading:walker.heading,running:walker.running,human:walker.humanStatus,
       roof:walker.onRoof,jumping:walker.airborne,under:terrain.roofAt(walker.position.x,walker.position.z),
       eye:point(camera.position),ground:walker.supportAt(walker.position.x,walker.position.z),fov:camera.fov,
       sound:audioWorld.status,calls:renderer.info.render.calls,roofStats:terrain.roofAt.stats,shadows:rides.active?vehicleShadows.stats:drawShadows.stats,

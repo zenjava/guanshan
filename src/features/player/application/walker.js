@@ -1,5 +1,6 @@
 import { erlangSpear } from '../../equipment/domain/forms.js';
 import { thrustStep } from '../domain/thrust-step.js';
+import { marineForms, marineRange } from '../../characters/domain/marine-forms.js';
 import { animalForms, characters } from '../../characters/domain/characters.js';
 import { clamp, lerp, smoothstep } from '../../../engine/core/scalars.js';
 import { vec3 } from '../../../engine/spatial/coordinates.js';
@@ -187,15 +188,32 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     ui.character.select(id);
     return true;
   }
+  // Only raise the visible form. Feet, collision, landing and the return
+  // position remain owned by the active movement controller.
+  let marineLift = 0;
+  function clearTerrain(p, angle, dt) {
+    const form=marineForms[animal];
+    if (!form) { marineLift=0; return; }
+    const dx=sin(angle)*form.length, dz=cos(angle)*form.length;
+    let top=p.y;
+    for(let i=-4;i<=4;i++){
+      const x=p.x+dx*i/8,z=p.z+dz*i/8;
+      top=Math.max(top,roofAt?.(x,z)?.y ?? ground(x,z));
+    }
+    const needed=top-p.y;
+    marineLift=dt ? Math.max(needed,marineLift-dt*6) : needed;
+    visitor.group.position.y=p.y+marineLift;
+  }
   function transform(id) {
     if (id && (avatar !== 'wukong' || !Object.hasOwn(animalForms, id))) return false;
     if (id === animal) return true;
     ensure();
     animal = id;
+    marineLift = 0;
     visitor.appearance.transform(id);
     ui.character.transform(id);
     if (animal) setCombatView(false);
-    if (portrait) framePortrait();
+    if (portrait) { clearTerrain(visual,heading,0); framePortrait(); }
     return true;
   }
   function setCombatView(first){
@@ -291,7 +309,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     framePortrait();
   }
   function framePortrait() {
-    const front = heading - (animal ? .52 : 0);
+    const front = heading - (marineForms[animal] ? 1.15 : animal ? .52 : 0);
     portraitPitch = animal ? .24 : .046;
     portraitRange = fitPortraitRange();
     const frame=visitor.appearance.portrait;
@@ -507,6 +525,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     velocity.set(sin(angle) * cos(climb), sin(climb), cos(angle) * cos(climb)).multiplyScalar(metres);
     climate.windAt(pos.x, pos.y + 1.4, pos.z, wind);
     visitor.fly(dt, position, angle, roll, climb, metres, wind, characters[avatar].unaidedFlight);
+    clearTerrain(position,angle,dt);
   }
   function turn(dx, dy) {
     if (portrait) {
@@ -839,7 +858,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     const frame = visitor.appearance.portrait;
     const height = frame?.height ?? (camera.aspect < .72 ? 1.59 : 1.55) - Math.max(0, portraitRange - 1) * .24;
     const center = frame?.center ?? 0;
-    pivot.set(visual.x + center*sin(heading), visual.y + height, visual.z + center*cos(heading));
+    pivot.set(visual.x + center*sin(heading), visual.y + marineLift + height, visual.z + center*cos(heading));
     const h = cos(portraitPitch);
     direction.set(sin(portraitYaw) * h, sin(portraitPitch), cos(portraitYaw) * h);
     return Math.max(0.09, world.clearance(pivot, direction, portraitRange + 0.09) - 0.09);
@@ -855,6 +874,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     camera.updateMatrixWorld();
   }
   function follow(dt, reset = false) {
+    clearTerrain(visual,heading,reset ? 0 : dt);
     if (portrait) {
       inspect();
       return;
@@ -881,7 +901,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     const shoulderHeight = 1.41 - 0.365 * pose.low - 0.615 * pose.prone -
       (spear ? .26 * aim * (1 - pose.low) : 0);
     const frame = visitor.appearance.portrait;
-    const eyeHeight = frame ? lerp(frame.height + .24, shoulderHeight, aim) : shoulderHeight;
+    const eyeHeight = frame ? lerp(frame.height + marineLift + .24, shoulderHeight, aim) : shoulderHeight;
     const raised = sky * (0.54 + 0.09 * pose.low + 0.3 * pose.prone) * (1 - scope);
     pivot.set(position.x, eyeY + (eyeHeight + raised) * combatSize, position.z);
     const phone = clamp(camera.aspect * 1.53, 0.6, 1);
@@ -906,8 +926,10 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     const turning = lastYaw !== yaw || lastPitch !== pitch || lastRange !== range;
     // Ease the following distance with actual speed, independently of yaw.
     // Keep fixed perspective so accelerating cannot pump the background.
+    const marine = marineForms[animal];
+    const followRange = marine ? Math.max(range, marineRange(marine,camera.aspect) * Math.max(.78,range/4.32)) : range;
     const nominal = combatSize * lerp(
-      range * (1 - 0.135 * pose.low) + Math.min(0.21, range * 0.045) * runFraming,
+      followRange * (1 - 0.135 * pose.low) + Math.min(0.21, range * 0.045) * runFraming,
       scope ? 0.21 : Math.min(range, spear ? 4.12 : 2.05),
       aim,
     );
@@ -949,6 +971,18 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
       lastDistance = distance;
       boomLimit = clamp(available - 0.153, 0.075, distance);
     }
+    // A wall may push the camera between the flukes. Find a clear elevated
+    // view while preserving the horizontal bearing used for movement.
+    if (marine && !aim && boomLimit < marine.length * .7) {
+      const lift = Math.max(.68, pitch);
+      probe.set(-s*cos(lift),sin(lift),-c*cos(lift));
+      const clear = world.clearance(pivot, probe, nominal+.16)-.16;
+      if (clear > boomLimit) {
+        direction.copy(probe);
+        hardLimit = boomLimit = Math.min(nominal,clear);
+        lastYaw = undefined;
+      }
+    }
     const desired = boomLimit;
     // A side probe may briefly see a column while running parallel to it.
     // Ease those anticipatory adjustments; never ease through an actual hit.
@@ -957,7 +991,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     const rate = sightTransition ? 23 : desired < safeRange ? (world.onRoof ? 6.9 : 10.2) : 7.5;
     const travel = dt * (sightTransition ? 24 : 3.65);
     safeRange =
-      reset || (turning && safeRange > desired)
+      reset || (marine && !aim && safeRange < marine.length*.65) || (turning && safeRange > desired)
         ? desired
         : Math.min(
             hardLimit,
@@ -984,6 +1018,11 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     }
     camera.updateMatrixWorld();
   }
+  const waterOrbit = {
+    get yaw() { return portraitYaw + PI; },
+    get pitch() { return portraitPitch; },
+    get range() { return portraitRange; },
+  };
   function update(dt) {
     if (!active || flying) return;
     advance(dt, step);
@@ -999,6 +1038,8 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     get avatar() { return avatar; },
     get unaidedFlight() { return !!characters[avatar].unaidedFlight; },
     get animal() { return animal; },
+    get marine() { return marineForms[animal]; },
+    get marineLift() { return marineLift; },
     get attackPhase() { return pose.form ? pose.phase : -1; },
     get attackForm() { return pose.form; },
     castPalm:id=>visitor?.castPalm(id),
@@ -1062,6 +1103,7 @@ export function createWalker({ scene, camera, canvas, ground, isBlocked, roofAt,
     setFlight,
     flyPose,
     waterInput: ui.directionNow,
+    get waterOrbit() { return portrait && marineForms[animal] ? waterOrbit : null; },
     waterPose(dt,pos,angle,speed,swimming,slope=0,submerged=false) {
       support.copy(pos);position.copy(pos);visual.copy(pos);eyeY=pos.y;
       airborne=false;velocity.set(sin(angle)*speed,0,cos(angle)*speed);

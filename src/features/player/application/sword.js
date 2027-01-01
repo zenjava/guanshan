@@ -1,3 +1,4 @@
+import { marineForms, marineRange } from '../../characters/domain/marine-forms.js';
 import { clamp, lerp, smoothstep } from '../../../engine/core/scalars.js';
 import { vec3 } from '../../../engine/spatial/coordinates.js';
 import {createVehicleContact} from '../../people/application/vehicle-contact.js';
@@ -267,13 +268,13 @@ export function swordFlight({scene,walker,camera,terrain,people,notice,canvas,fl
    animateSword(time,motor.result.airspeed,localWind.x*cos(heading)-localWind.z*sin(heading));
    walker.flyPose(dt,deck.position,heading,bank,attitude,horizontal);
    camAnchor.x=pos.x;camAnchor.z=pos.z;
-   camAnchor.y=damp(camAnchor.y,pos.y+1.07,11.23,dt);
-   camAnchor.y=clamp(camAnchor.y,pos.y+.59,pos.y+1.58);
+   const form=marineForms[walker.animal], lift=form ? form.lift+walker.marineLift : 1.07;
+   camAnchor.y=clamp(damp(camAnchor.y,pos.y+lift,11.23,dt),pos.y+lift-.48,pos.y+lift+.51);
    lookYaw=turnTo(lookYaw,yaw,walker.viewLocked?46:23,dt);
    lookPitch=damp(lookPitch,pitch,26,dt);
    camDir.set(-sin(lookYaw)*cos(lookPitch),sin(lookPitch),-cos(lookYaw)*cos(lookPitch));
    const rush=.62*smoothstep(horizontal,6,51)+.38*smoothstep(horizontal,51,221);
-   const boom=Math.max(2.6,zoom+cameraLag+.38*rush);
+   const boom=Math.max(2.6,zoom+cameraLag+.38*rush,marineRange(form,camera.aspect)*Math.max(.77,zoom/5.6));
    // Predict the jump in clearance at an eave and shorten the boom in
    // advance. The projection still uses the exact visible roof at contact.
    let maxRange=boom,hardStop=Infinity;
@@ -295,7 +296,8 @@ export function swordFlight({scene,walker,camera,terrain,people,notice,canvas,fl
    rangeRate=damp(rangeRate,travel,21,dt);
    let next=range+rangeRate*dt;
    if((next-maxRange)*(range-maxRange)<=0){next=maxRange;rangeRate=0}
-   range=Math.min(hardStop,clamp(next,1.37,16.9));
+   if(form && range < form.length*.65) next=maxRange;
+   range=Math.min(hardStop,clamp(next,1.37,Math.max(16.9,boom)));
    camera.position.copy(camAnchor).addScaledVector(camDir,range);
    if(hardStop<boom)camera.position.y=Math.max(camera.position.y,terrain.ground(camera.position.x,camera.position.z)+.24);
    camera.lookAt(camAnchor);

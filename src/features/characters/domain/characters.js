@@ -1,3 +1,4 @@
+import { marineForms } from './marine-forms.js';
 import { gameSpecies } from '../../hunting/domain/wildlife-range.js';
 
 export const heroCooldowns = { wukong: 24, thor: 16, zoro: 12 };
@@ -19,6 +20,7 @@ export const animalForms = {
   lion: gameSpecies.lion.name,
   ...Object.fromEntries(Object.entries(gameSpecies).map(([id, animal]) => [id, animal.name])),
   swallow: '家燕',
+  ...Object.fromEntries(Object.entries(marineForms).map(([id, form]) => [id, form.name])),
 };
 
 export const cloneCount = 300;

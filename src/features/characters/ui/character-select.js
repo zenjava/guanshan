@@ -48,7 +48,7 @@ export function walkerCharacterControls(panel) {
       ${Object.entries(characters).map(([id, {name, shortcut}]) => `<option value="${id}">${name}${shortcut ? '（' + shortcut + '）' : ''}</option>`).join('')}
     </select>
     <select id="walker-animal" class="glass character-choice" aria-label="七十二变" hidden>
-      <option value="">七十二变</option>
+      <option value="">七十二变 · 恢复本体</option>
       ${Object.entries(animalForms).map(([id, name]) => `<option value="${id}">${name}</option>`).join('')}
     </select>
     <a id="character-studio" class="glass character-choice" href="?human=1#eyes" target="_blank" rel="noopener">人物试演 ↗</a>`;
@@ -57,7 +57,8 @@ export function walkerCharacterControls(panel) {
   const studio = slot.querySelector('#character-studio');
   let flying = false;
   function sync() {
-    slot.hidden = flying;
+    slot.hidden = flying && avatar.value !== 'wukong';
+    avatar.hidden = flying;
     animal.hidden = avatar.value !== 'wukong';
     const figure = characters[avatar.value]?.figure;
     studio.href = figure ? '?human=1&figure=' + figure + '#eyes' : '?human=1#eyes';

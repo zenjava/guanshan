@@ -1,3 +1,4 @@
+import { marineRange } from '../../characters/domain/marine-forms.js';
 import { clamp, lerp, smoothstep } from '../../../engine/core/scalars.js';
 import { vec3, unitRotation } from '../../../engine/spatial/coordinates.js';
 import { sceneLayer } from '../../../engine/rendering/scene-queries.js';
@@ -328,6 +329,7 @@ export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear,p
   }
   function lens(dt,time){
     const p=player.position,vertical=camera.aspect<.9;
+    const form=hero.appearance.marine;
     goal.copy(p);focus.copy(p);let fov=vertical?66:52;
     if(phase==='panorama'){
       const d=wideRange*(vertical?1.54:1);
@@ -351,14 +353,14 @@ export function skyCity({scene,camera,renderer,hud,input,reset,returnHome,gear,p
       const dist=opponent.position.distanceTo(p),end=phase==='result';
       const a=atan2(opponent.position.x-p.x,opponent.position.z-p.z);
       yaw+=wrap(a-yaw)*(1-exp(-dt*5.4))*smoothstep(dist,.46,1.22);
-      const length=(vertical?5.8:4.4)+min(dist*.49,5.2),side=end?-2.6:-1.1;
+      const length=max(marineRange(form,camera.aspect),(vertical?5.8:4.4)+min(dist*.49,5.2)),side=end?-2.6:-1.1;
       goal.set(p.x-sin(yaw)*length+cos(yaw)*side,2.95+dist*.28,p.z-cos(yaw)*length-sin(yaw)*side);
       focus.lerp(opponent.position,.48);focus.y=1.04+.38*mobility.height-.24*pose.low-.28*pose.prone;
       fov=vertical?63:49;
     }else{
-      focus.y+=1.26+mobility.height-.36*pose.low-.48*pose.prone;let d=range;
+      focus.y+=(form?.lift ?? 1.26)+mobility.height-.36*pose.low-.48*pose.prone;let d=max(range,marineRange(form,camera.aspect));
       const dx=-sin(yaw)*cos(pitch),dz=-cos(yaw)*cos(pitch);
-      for(let t=.4;t<range;t+=.18){
+      for(let t=.4;t<d;t+=.18){
         const x=p.x+t*dx,z=p.z+t*dz,y=palace.floorAt(x,z);
         if(y!=null&&!palace.walkable(x,z)&&focus.y+t*sin(pitch)<y+3.1){d=max(1.1,t-.22);break}
       }

@@ -1,3 +1,4 @@
+import { marineForms, marineRange } from '../../characters/domain/marine-forms.js';
 import { vec3 } from '../../../engine/spatial/coordinates.js';
 import { clamp, smoothstep } from '../../../engine/core/scalars.js';
 import { duelCue } from '../../../engine/resources/audio-events.js';
@@ -62,7 +63,8 @@ export function createStageCombat({walker, equipment, targets, notice, selectSha
   }
   function drawActor(dt) {
     if (!actor) return;
-    actor.draw(dt,foot,yaw,castBusy() || !!walker.animal&&stage.projection,takeoffHeight());
+    actor.draw(dt,foot,yaw,castBusy() || !!walker.animal&&stage.projection,takeoffHeight(),
+      stage.swimmer && marineForms[walker.animal] ? stage.swimSpeed : null);
   }
   const heroWalker = {
     get avatar() { return walker.avatar; },
@@ -271,12 +273,23 @@ export function createStageCombat({walker, equipment, targets, notice, selectSha
   }
   function prepareRender(scene,camera) {
     if (scene!==stage?.scene || camera!==stage.camera || !actor?.group.visible) return;
-    const body=stage.actor, visible=body?.visible;
+    const body=marineForms[walker.animal] && stage.swimmer || stage.actor, visible=body?.visible;
     if(body)body.visible=false;
     let putCameraBack;
     // Use a wider shot for an exterior giant, keeping the local stage
     // camera's tracking and collision state intact after the render.
-    if (giants?.casting && stage.wideView && camera.isPerspectiveCamera) {
+    const form=stage.projection && marineForms[walker.animal];
+    const framing=marineRange(form,camera.aspect);
+    if (form && camera.isPerspectiveCamera && camera.position.distanceTo(foot)<framing) {
+      const position=camera.position.clone(), rotation=camera.quaternion.clone();
+      focus.copy(foot);if(!stage.swimmer)focus.y+=form.lift;
+      camera.getWorldDirection(offset).negate();
+      camera.position.copy(focus).addScaledVector(offset,framing);
+      camera.updateMatrixWorld();
+      putCameraBack=()=>{
+        camera.position.copy(position);camera.quaternion.copy(rotation);camera.updateMatrixWorld();
+      };
+    } else if (giants?.casting && stage.wideView && camera.isPerspectiveCamera) {
       const position=camera.position.clone(), rotation=camera.quaternion.clone();
       focus.copy(foot);focus.y+=takeoffHeight()*.6+4.9;
       offset.subVectors(position,foot).setY(0);

@@ -1,3 +1,5 @@
+import { marineForms } from '../domain/marine-forms.js';
+import { marineForm } from './marine-form.js';
 import { playerHuman } from './human/player.js';
 import { Box3, MathUtils } from 'three';
 import { strideScale } from '../../hunting/domain/wildlife-gait.js';
@@ -8,6 +10,7 @@ import { attachCharacter } from './character-models.js';
 import { attachYangJian } from './yang-jian.js';
 
 function animalModel(id) {
+  if (Object.hasOwn(marineForms, id)) return marineForm(id);
   const animal = id === 'swallow' ? swallowForm() : makeAnimal(id);
   animal.pose(0, 0, 0, 0, 0, 0, 0);
   const bounds = new Box3().setFromObject(animal.root, id === 'swallow');
@@ -50,6 +53,7 @@ export function characterAppearance(rig, detailed = false) {
   refresh();
   return {
     get humanStatus() { return human?.status; },
+    get marine() { return current?.marine; },
     get portrait() { return current?.portrait; },
     stormGlow(power) { suits.get('thor')?.stormGlow(power); human?.glow(power); },
     inspect(on) { human?.inspect(on); },
@@ -89,7 +93,7 @@ export function characterAppearance(rig, detailed = false) {
       casting = on;
       refresh();
     },
-    pose(dt, speed, kind, formId, flying = false) {
+    pose(dt, speed, kind, formId, flying = false, swimming = false) {
       const empty = !kind || kind === 'none';
       const drawn = formId === 'jian';
       if (empty !== unarmed || drawn !== swordDrawn) {
@@ -99,6 +103,13 @@ export function characterAppearance(rig, detailed = false) {
       }
       if (current) {
         time += dt;
+        for (const limb of rig.limbs) limb.shadow.visible = false;
+        if (current.marine) {
+          const { beat, speed:cruise } = current.marine;
+          phase = (phase + dt * beat * (.54 + 1.06 * Math.min(1, Math.abs(speed)/cruise))) % 1;
+          current.pose(time, phase, speed, swimming);
+          return;
+        }
         const localSpeed = flying && shape === 'swallow' ? 1 : speed / current.root.scale.x;
         const traits = gameSpecies[shape] ?? (shape === 'tiger' ? gameSpecies.leopard : null);
         const stretch = traits ? strideScale(traits, localSpeed) : 1;
@@ -108,7 +119,6 @@ export function characterAppearance(rig, detailed = false) {
         const forage = traits && (traits.hoof || ['pig','hare','badger','ringneck','quail'].includes(shape))
           ? (1-activity)*MathUtils.smoothstep(time,.8,2)*MathUtils.smoothstep(Math.sin(.69*time),.24,.91) : 0;
         current.pose(time, phase, localSpeed, alert, forage, 0, 0);
-        for (const limb of rig.limbs) limb.shadow.visible = false;
       }
     },
   };

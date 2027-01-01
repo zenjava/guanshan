@@ -184,7 +184,7 @@ export function arenaCharacters({ scene, terrain, walker, opponents, announce, s
     stopCast();
     effects.clear();
     cooldown = hits = 0;
-    if (!travel) walker.transform('');
+    if (!travel && !walker.marine) walker.transform('');
   }
   function dispose() {
     clear();

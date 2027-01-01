@@ -48,7 +48,7 @@ export function stageSkillActor(scene, floor) {
       group.scale.setScalar(size);
       flying = airborne;
     },
-    draw(dt, origin, heading, show, elevation = 0) {
+    draw(dt, origin, heading, show, elevation = 0, swimSpeed = null) {
       group.visible = show;
       if (!show) return;
       pose.kind = attackForm ? 'knife' : 'none';
@@ -61,7 +61,8 @@ export function stageSkillActor(scene, floor) {
       }
       const p = origin.clone();
       p.y += elevation;
-      if (flying && !attackForm) actor.fly(dt,p,heading,0,0,0,calm,true);
+      if (swimSpeed != null) actor.swim(dt,p,heading,swimSpeed,calm,0,true);
+      else if (flying && !attackForm) actor.fly(dt,p,heading,0,0,0,calm,true);
       else actor.animate(dt,p,heading,0,calm,false,false,0,0,pose);
       group.updateMatrixWorld(true);
     },

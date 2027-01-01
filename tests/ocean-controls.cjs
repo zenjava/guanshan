@@ -21,6 +21,20 @@ const es=require('esbuild'),assert=require('node:assert/strict'),T=require('thre
  o.go('trench');action('depth',8000);tick(780);assert(o.status().submerged>7995&&o.status().submerged<o.status().depth);
  action('depth',0);tick(780);assert.equal(o.status().submerged,0);
  o.go('reef');tick(60);assert(o.status().submerged>5);
+ // At a depth of 3 m even the flukes clear this reef. Test the
+ // near-bottom case independently, where ascending is required.
+ action('depth',3);tick(24);
+ const initial=walker.position.clone();
+ for(const [id,n] of [['giantSquid',10],['blueWhale',27],['tigerShark',4]]){
+   walker.animal=id;tick();
+   assert(camera.position.distanceTo(walker.position)>.9*n);
+   assert(walker.position.distanceTo(initial)<1);
+   assert.equal(o.status().submerged,3);
+ }
+ walker.animal='blueWhale';action('depth',8000);tick(40);
+ assert(Math.abs(o.status().depth-o.status().submerged-2.65)<.02);
+ walker.animal='';tick();
+ assert(camera.position.distanceTo(walker.position)<6);
  for(let i=0;i<16;i++){o.go('island',i);tick();assert.equal(o.status().mode,'walk')}
  o.go('village');tick();assert(!o.status().near);console.log('ocean controller flow passed');
 })();

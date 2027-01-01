@@ -24,6 +24,22 @@ for (const id of Object.keys(animalForms)) {
   assert.equal(mesh.children.length,1,id);
   const active = mesh.children[0];
   assert.equal(active.name,id+' · 七十二变');
+  const length = {giantSquid:10,blueWhale:27,tigerShark:4}[id];
+  if (length) {
+    assert.equal(skin.marine.length,length);
+    const [body,mist]=active.children;
+    const bounds=body.geometry.boundingBox;
+    // The whale is measured to the fluke notch, not the trailing tips.
+    const rear=id==='blueWhale'?length/2:bounds.max.x;
+    assert(Math.abs(rear-bounds.min.x-length)<.001,id+' length');
+    assert(new Vector3(-1,0,0).applyQuaternion(active.quaternion).z>.999,id+' forward');
+    skin.pose(1/60,4,'none',null,false,true);
+    assert.equal(active.position.y,0);
+    assert.equal(mist.visible,false);
+    skin.pose(1/60,4,'none',null,true);
+    assert(active.position.y+bounds.min.y>0);
+    assert.equal(mist.visible,true);
+  } else assert.equal(skin.marine,undefined);
   assert(Object.values(skin.portrait).every(Number.isFinite),id);
   for (const speed of [0,1.53,3.46]) {
     for (let frame=0; frame<10; frame++) {

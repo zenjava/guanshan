@@ -77,6 +77,25 @@ assert(portable.use('transform',stage,'swallow'));
 advance(.18);
 assert.equal(walker.animal,'swallow');
 assert(terrain.getObjectByName('swallow · 七十二变')?.visible);
+const home=camera.position.clone(),orientation=camera.quaternion.clone();
+for (const id of ['giantSquid','blueWhale','tigerShark']) {
+  assert(portable.use('transform',stage));
+  advance(.16);
+  assert.equal(walker.animal,id);
+  const model=terrain.getObjectByName(id+' · 七十二变');
+  assert(model?.visible);
+  const restore=portable.prepareRender(terrain,camera);
+  if(id==='blueWhale')assert(camera.position.distanceTo(stage.origin)>27);
+  restore();
+  assert(camera.position.equals(home)&&camera.quaternion.equals(orientation));
+}
+const lake={...stage,mode:'deep',swimmer:{visible:true},swimSpeed:2};
+advance(.16,lake);
+const undo=portable.prepareRender(terrain,camera);
+assert.equal(lake.swimmer.visible,false);
+assert.equal(terrain.getObjectByName('tigerShark · 七十二变').position.y,0);
+undo();
+assert(lake.swimmer.visible);
 assert(portable.use('transform',stage,''));
 walker.avatar='yang';
 assert(portable.use('hero',stage));

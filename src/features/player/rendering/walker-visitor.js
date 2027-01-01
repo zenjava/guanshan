@@ -1457,6 +1457,12 @@ export function createVisitor(world, weaponSocket = new T.Group(), detailed = tr
   let crawl;
   function swim(dt, position, heading, speed, wind, slope, submerged) {
     palmAge = -1;
+    if (appearance.marine) {
+      group.position.copy(position);
+      group.rotation.set(submerged ? 0 : -Math.atan(slope)*.32, heading, 0, 'YXZ');
+      appearance.pose(dt, Math.abs(speed), 'none', null, false, true);
+      return;
+    }
     crawl ??= oceanCrawl(rig, group);
     const stroke = crawl(dt, position, heading, speed, slope, submerged);
     fitShirt();
@@ -1490,7 +1496,7 @@ export function createVisitor(world, weaponSocket = new T.Group(), detailed = tr
         fingers.rotation.set(0, 0, -s * .28);
         tips.rotation.set(0, 0, -s * .19);
       }
-      appearance.pose(dt, 0, 'none', null, true);
+      appearance.pose(dt, appearance.marine ? speed : 0, 'none', null, true);
     } else {
       balance(dt, clock, yaw, bank, pitch, speed, wind);
     }

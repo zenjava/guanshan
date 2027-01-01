@@ -1,3 +1,4 @@
+import { marineForms, marineRange } from '../../characters/domain/marine-forms.js';
 import { clamp, lerp, smoothstep } from '../../../engine/core/scalars.js';
 import { vec3, unitRotation } from '../../../engine/spatial/coordinates.js';
 import {bindKeyboard,watchFocus,bindPointers,focusCanvas,isHidden} from '../../../engine/platform/browser/input.js';
@@ -430,8 +431,9 @@ export function createSkyJourney({canvas,camera,renderer,scene,render,flight,rid
       else walker.flyPose(dt,world,angle,bank,slope,speed);
     }
     const range=(dragon?13.4:5.05)+(dragon?2.6:1.05)*fast;
-    const d=lerp(range*(camera.aspect<.81?1.18:1),4.9,finish)*(free?pilot.state.zoom:1);
-    aim.copy(local);aim.y+=lerp(dragon?1.89:1.04,1.26,swing);
+    const form=dragon?null:marineForms[walker.animal];
+    const d=max(marineRange(form,camera.aspect),lerp(range*(camera.aspect<.81?1.18:1),4.9,finish)*(free?pilot.state.zoom:1));
+    aim.copy(local);aim.y+=form ? form.lift+(high?0:walker.marineLift) : lerp(dragon?1.89:1.04,1.26,swing);
     const yaw=viewAngle,pitch=viewPitch;
     camera.position.set(aim.x-d*sin(yaw)*cos(pitch),aim.y+d*sin(pitch),aim.z-d*cos(yaw)*cos(pitch));
     camera.up.set(0,1,0);camera.lookAt(aim);

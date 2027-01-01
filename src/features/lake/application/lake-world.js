@@ -29,7 +29,7 @@ export function lakeWorld({scene,canvas,camera,render,audio,people,surface}){
   let ui,actors,schools,book,deep,angler,restore,mode='',under=false,clock=0,automatic=false,edge=false,ready=0;
   let depth=0,heading=focusYaw,yaw=focusYaw,pitch=.27,range=1,side=0,forward=0,lastAngle=0,rising=false;
   let savedProjection,observation,canWalk;
-  let stop=-1,audience=null;
+  let stop=-1,audience=null, swimmer=null;
   const p=V(),vel=V(),held=new Set(),drags=new Map();
   const lens=lakeCamera(camera,lake,lakeDepth,p,vel);
   const rescue=()=>{held.clear();drags.clear();side=forward=0;angler?.press(false)};
@@ -348,6 +348,7 @@ export function lakeWorld({scene,canvas,camera,render,audio,people,surface}){
     const dragon=mode==='dragon-dive',sub=mode==='submarine',fishing=mode==='fishing';
     const turn=atan2(sin(heading-lastAngle),cos(heading-lastAngle));
     lastAngle=heading;
+    swimmer=mode==='swim'||mode==='dive'?actor.root:null;
     actor.root.visible=!observation&&!audience;
     if(audience){
       lens.audience(audience.person,audience.range,audience.yaw,audience.pitch);
@@ -455,6 +456,7 @@ export function lakeWorld({scene,canvas,camera,render,audio,people,surface}){
     clearSkillInput:rescue,
     get skillContext(){return mode&&!ui.visible&&!observation&&!audience?(under?'deep':'lake'):''},
     get skillStage(){return {scene:under?deep.scene:scene,camera,origin:p,range:under?10:15,
+      swimmer,swimSpeed:vel.length(),
       floorAt:(x,z)=>under?lake.y-lakeDepth(x,z):lake.y-.44,
       lift:atDock()?1.2:isMachine()?1.72:.32,follow:!atDock(),freePitch:under}}};
 }

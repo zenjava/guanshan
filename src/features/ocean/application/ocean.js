@@ -1,3 +1,4 @@
+import { marineForms, marineRange } from '../../characters/domain/marine-forms.js';
 import {buoyancy,station} from '../../../world/ocean/domain/berths.js';
 import {extension,radial,bearing,local,islands,islandPoint,clamp} from '../../../world/ocean/domain/geography.js';
 import {waveEngine,seaPressure} from '../../../world/ocean/domain/waves.js';
@@ -105,11 +106,14 @@ export function createOcean({geo,terrain,scene,camera,walker,air,climate,enterWa
     const dir=walker.waterInput(),yaw=walker.viewYaw,pitch=walker.viewPitch;
     const boat=s.mode==='boat',surf=s.mode==='surf',dive=s.mode==='dive';
     if(surf&&!surfable()){stop();return false}
+    const form=marineForms[walker.animal], swimming=form && !surf && !boat;
     const length=dir.length(),power=min(1,length/2);
     const desired=length?yaw-atan2(dir.x,dir.y):yaw;
     const turn=atan2(sin(desired-s.angle),cos(desired-s.angle));
-    s.angle+=clamp(turn,-dt*(boat?1.45:4),dt*(boat?1.45:4));
-    let target=power*(boat?38:dive?8:3.8);
+    const steering=dt*(swimming?form.turn:boat?1.45:4);
+    s.angle+=clamp(turn,-steering,steering);
+    let target=power*(swimming?form.speed:boat?38:dive?8:3.8);
+    if(swimming && walker.animal==='giantSquid')target*=.8+.2*cos(clock*4);
     if(surf){
       const water=waves.sample(pos.x,pos.z,bed);
       const riding=water.vy>0&&water.depth<20;
@@ -128,9 +132,12 @@ export function createOcean({geo,terrain,scene,camera,walker,air,climate,enterWa
       }else{pos.x=x;pos.z=z}
     }else s.speed=0;
     const w=waves.sample(pos.x,pos.z);
-    const targetDepth=dive?min(s.goal,max(0,w.depth-1.25)):0;
+    // Depth is measured from the mean surface. Use the swimming envelope,
+    // not the much taller hovering offset used above roofs.
+    const available=max(0,swimming?waves.state.mean-geo.bed(pos.x,pos.z)-form.keel:w.depth-1.25);
+    const targetDepth=dive?min(s.goal,available):0;
     s.depth+=clamp(targetDepth-s.depth,-dt*min(400,4+Math.abs(targetDepth-s.depth)),dt*min(400,4+Math.abs(targetDepth-s.depth)));
-    s.depth=min(s.depth,max(0,w.depth-1.25));
+    s.depth=min(s.depth,available);
     if(boat){
       s.boatY??=w.y;
       s.boatY+=(w.y-s.boatY)*(1-Math.exp(-dt*1.25));
@@ -143,11 +150,14 @@ export function createOcean({geo,terrain,scene,camera,walker,air,climate,enterWa
       camera.lookAt(pos.x+sin(yaw)*490,pos.y+93-Math.tan(pitch)*625,pos.z+cos(yaw)*490);
       camera.updateMatrixWorld();return true;
     }
-    const dist=boat?17:surf?6:4.2,cp=cos(pitch);
-    camera.position.set(pos.x-sin(yaw)*dist*cp,pos.y+(boat?6:1.6)+dist*sin(pitch),pos.z-cos(yaw)*dist*cp);
+    const orbit=walker.waterOrbit, azimuth=orbit?.yaw ?? yaw, tilt=orbit?.pitch ?? pitch;
+    const dist=orbit?.range ?? max(boat?17:surf?6:4.2,marineRange(form,camera.aspect));
+    const centre=swimming?0:form?.lift ?? (boat?2:.65), reach=dist*cos(tilt);
+    camera.position.set(pos.x-sin(azimuth)*reach,pos.y+(orbit?centre:boat?6:1.6)+dist*sin(tilt),pos.z-cos(azimuth)*reach);
+    if(swimming && dive && s.depth>1)camera.position.y=min(waves.state.mean-.65,camera.position.y);
+    else if(!dive || swimming)camera.position.y=max(camera.position.y,w.y+.42);
     camera.position.y=max(camera.position.y,geo.bed(camera.position.x,camera.position.z)+.35);
-    if(!dive)camera.position.y=max(camera.position.y,w.y+.42);
-    camera.lookAt(pos.x,pos.y+(boat?2:.65),pos.z);camera.updateMatrixWorld();return true;
+    camera.lookAt(pos.x,pos.y+centre,pos.z);camera.updateMatrixWorld();return true;
   }
   function update(dt,walking){
     clock+=dt;
