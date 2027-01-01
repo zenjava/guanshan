@@ -3,6 +3,7 @@ import { vec3 } from '../../../engine/spatial/coordinates.js';
 import {duelCue} from '../../../engine/resources/audio-events.js';
 import {formById,goldenStaff} from '../../equipment/domain/forms.js';
 import {advanceFormSkill,formZoneContains,startFormSkill} from '../../equipment/domain/form-skills.js';
+import {contactCue} from '../../equipment/application/form-cues.js';
 import {staffAttack} from '../../equipment/domain/staff-attack.js';
 import {formSkillEffects} from '../../equipment/rendering/form-skill-effects.js';
 import {glint} from '../../equipment/rendering/armoury/trail.js';
@@ -97,8 +98,9 @@ export function skyWeapons({scene,camera,gear,player,opponent,combat,palace,grip
     }
     fx??=makeProjectiles({scene,camera,duel:layer,people,terrain:{
       ground(x,z){return palace.floorAt(x,z)??-60},
-    },settle(_shot,result){
+    },settle(shot,result){
       impacts++;
+      if(shot.kind==='bow'&&result.hit)duelCue.emit({name:'weapon-impact',form:'bow',hit:true});
       if (result.fallen) say('击中'+result.name+' · 已倒地');
     }});
     fx.launch({kind:gear.kind,id,origin,direction:forward,model:gear.model,point:sight,draw:1});
@@ -218,12 +220,18 @@ export function skyWeapons({scene,camera,gear,player,opponent,combat,palace,grip
     trail.update(dt,gear.model,form,formPhase);
     advanceFormSkill(formCast,formPhase,pulse=>{
       areas.show(formCast,pulse,gear.model);
-      if (people.strikeForm(formCast,pulse).length) say('击中蒙面黑衣人 · 已倒地');
-      duelCue.emit({name:'weapon-impact',form:form.id,formSound:form.skill.sound});
-      if(!fighting||combat.status.phase!=='fight')return;
-      if(pulse.zones.some(zone=>formZoneContains(formCast,zone,foe))){
-        if(combat.strike(pulse.damage*.61,pulse.damage>=56,'#'+form.color.toString(16).padStart(6,'0')))hits++;
-      }else say('对手避开了'+form.action,.8);
+      // A final strike can end the encounter and retire the live cast.
+      const cast=formCast;
+      let hit=people.strikeForm(cast,pulse).length>0;
+      if(hit)say('击中蒙面黑衣人 · 已倒地');
+      if(fighting&&combat.status.phase==='fight'){
+        if(pulse.zones.some(zone=>formZoneContains(cast,zone,foe))){
+          if(combat.strike(pulse.damage*.61,pulse.damage>=56,'#'+form.color.toString(16).padStart(6,'0'))){
+            hits++;hit=true;
+          }
+        }else say('对手避开了'+form.action,.8);
+      }
+      duelCue.emit(contactCue(cast,hit));
     });
     if(formPhase>=1){formCast=null;formPhase=-1;trail.clear()}
   }

@@ -14,7 +14,7 @@ import {upperJoin,lowerJoin} from '../../world/water/domain/creek-course.js';
 import {createCourtSound} from '../../features/basketball/audio/basketball-sound.js';
 import {fireworkSound} from '../../features/fireworks/audio/firework-sound.js';
 import {createSurfAudio} from '../../world/ocean/audio/surf-audio.js';
-import {playSkillSound} from './skill-sound.js';
+import {createSkillSound} from './skill-sound.js';
 const clamp=(v,l=0,h=1)=>Math.max(l,Math.min(h,v));
 const {sqrt,hypot,exp}=Math;
 const smooth=(a,b,v)=>{const k=clamp((v-a)/(b-a));return k*k*(3-2*k)};
@@ -24,7 +24,7 @@ export function soundWorld({camera,walker,flight,terrain,creek}){
  const prefs=saves.load(storeKey);
  const panel=createAudioPanel(prefs);
  let ctx,environment,action,loading,mixer,play,setLoop,ready=false;
- let courtSound,pyro,surf;
+ let courtSound,pyro,surf,skills,skillGeneration=0;
  let surfOn=false;
  let lastStep=0,wasAir=false,wasFlying=false,airTime=0,birdTime=1.8,counter=0,stepIndex=0,lastThunder=-1;
  function open(){
@@ -35,24 +35,30 @@ export function soundWorld({camera,walker,flight,terrain,creek}){
  }
  const session=createAudioSession({
    open,hidden:panel.hidden,render:panel.render,persist:data=>saves.save(storeKey,data),
-   clearEffects(pause){setSurf(null);clearCourt();if(!pause)pyro?.clear()},
+   clearEffects(pause){
+     setSurf(null);clearCourt();
+     skillGeneration++;skills?.clear();
+     if(!pause)pyro?.clear();
+   },
    unavailable:()=>panel.describe('此浏览器未能启动音频，请允许播放声音。'),
  },panel.levels,!!prefs?.muted);
  const {pause,unlock,toggle}=session;
- const effects={knife:[.38,.986],bow:[.48,1],rifle:[.39,1],sniper:[.46,.981]};
+ const effects={rifle:[.39,1],sniper:[.46,.981]};
  let lastAction='',actionCount=0;
  function soundAction(kind){
    if(!Object.hasOwn(effects,kind)||!ready||!mixer.has(kind))return;
    const [gain,rate]=effects[kind];
-   if(kind==='knife')play('wind',action,.225,-.08,2.8,8500,2.91,.55);
-   const n=play(kind,action,gain,kind==='bow'?.03:-.04,rate*(.975+Math.random()*.047));
+   const n=play(kind,action,gain,-.04,rate*(.975+Math.random()*.047));
    if(n){lastAction=kind;actionCount++}
  }
  function skillSound(detail){
    if(!session.audible)return;
+   const generation=skillGeneration;
    function playNow(){
-     if(!session.audible||ctx.state!=='running')return;
-     playSkillSound(mixer,detail);
+     if(generation!==skillGeneration||!session.audible||ctx.state!=='running')return;
+     skills??=createSkillSound(mixer);
+     const pan=Number.isFinite(detail.x)&&Number.isFinite(detail.z)?panTo(detail.x,detail.z):0;
+     skills.play({...detail,pan});
      if(!detail.impact){
        lastAction=detail.form||detail.skill||'art-'+(detail.index??1);
        actionCount++;
@@ -65,8 +71,10 @@ export function soundWorld({camera,walker,flight,terrain,creek}){
    ctx.resume().then(()=>{if(performance.now()-queued<420)playNow()}).catch(()=>{});
  }
  attackCue.listen(detail=>{
-    const k=detail?.kind;if(!effects[k]||session.muted)return;
-    if(detail.form){skillSound(detail);return}
+    const k=detail?.kind;
+    if(!session.audible)return;
+    if(detail.form||k==='knife'||k==='bow'){skillSound({...detail,form:detail.form||k});return}
+    if(!effects[k])return;
     if(!ready){unlock();const now=performance.now();loading?.then(()=>{if(performance.now()-now<360)soundAction(k)});return}
     soundAction(k);
  });
@@ -250,6 +258,6 @@ export function soundWorld({camera,walker,flight,terrain,creek}){
    setLoop('cloth',0);
  }
  return {step,pause,unlock,court,clearCourt,firework,getActionBus,mountain,water,toggle,get silent(){return session.silent},stopFireworks:()=>pyro?.clear(),get status(){
-   return {lastAction,actionCount,ready,surf:surfOn,muted:session.muted,context:ctx?.state,loops:mixer?.count??0,time:ctx?.currentTime,lastThunder,counter,steps:stepIndex,rms:mixer?.rms()??0};
+   return {lastAction,actionCount,skillVoices:skills?.active??0,ready,surf:surfOn,muted:session.muted,context:ctx?.state,loops:mixer?.count??0,time:ctx?.currentTime,lastThunder,counter,steps:stepIndex,rms:mixer?.rms()??0};
  }};
 }

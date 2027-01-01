@@ -8,6 +8,7 @@ import { erlangCooldown, erlangUltimate } from '../../arena/application/erlang-u
 import { arenaStaffEffect, staffAftermath } from '../../arena/rendering/arena-staff.js';
 import { goldenStaff, erlangSpear, staffUltimateMotion } from '../../equipment/domain/forms.js';
 import { advanceFormSkill, formZoneContains, startFormSkill } from '../../equipment/domain/form-skills.js';
+import { contactCue, formCue } from '../../equipment/application/form-cues.js';
 import { staffAttack } from '../../equipment/domain/staff-attack.js';
 import { formSkillEffects } from '../../equipment/rendering/form-skill-effects.js';
 import { stageSkillActor } from '../rendering/stage-skill-actor.js';
@@ -126,6 +127,7 @@ export function createStageCombat({walker, equipment, targets, notice, selectSha
     yaw=authoredYaw;
     followsView=false;
     skillActor().strike(move);
+    if(move.id==='knife')cue('art',formCue(move));
     weapon={...startFormSkill(move,foot,yaw),age:0,hits:new Set()};
     last={name:move.action,form:move.id,hits:0};
     notice(move.action);
@@ -141,6 +143,7 @@ export function createStageCombat({walker, equipment, targets, notice, selectSha
     const pulse={damage,zones:[{kind:'line',length,width}]};
     targetsHere.sort((a,b)=>a.p.distanceToSquared(foot)-b.p.distanceToSquared(foot));
     const hits=strikeForm(cast,pulse);
+    if(kind==='bow'&&hits.length)cue('weapon-impact',{form:kind,hit:true});
     effect().show(cast,pulse);
     last={name:gear.specs[kind].action,form:kind,hits:hits.length};
     notice(gear.specs[kind].action+(hits.length?' · 命中':''));
@@ -155,6 +158,7 @@ export function createStageCombat({walker, equipment, targets, notice, selectSha
       const model=rig.model(id);
       const staffFx=arenaStaffEffect(stage.scene,stage.camera,model,foot.clone(),43,yaw,floor,false);
       rig.strike(staffUltimateMotion);
+      cue('art',{form:id,ultimate:true});
       liftStart=elapsed;
       staff={effect:staffFx,landed:false};
       remaining.set(id,elapsed+staffDelay);
@@ -169,6 +173,7 @@ export function createStageCombat({walker, equipment, targets, notice, selectSha
     if (!giants.start(rig.model(id), result=>{
       if(result) last={name:'法天象地',form:id,hits:result.hits.length};
     })) return false;
+    cue('art',{form:id,ultimate:true});
     remaining.set(id,elapsed+erlangCooldown);
     last={name:'法天象地',form:id,hits:0};
     return true;
@@ -207,6 +212,7 @@ export function createStageCombat({walker, equipment, targets, notice, selectSha
       if(castBusy())return false;
       const id=animal ?? shapes[(shapes.indexOf(walker.animal)+1)%shapes.length];
       if(!selectShape(id))return false;
+      cue('art',{skill:'transform'});
       if(stage.projection)skillActor();
       notice(id?'七十二变 · '+animalForms[id]:'七十二变 · 恢复本体');
       return true;
@@ -247,9 +253,10 @@ export function createStageCombat({walker, equipment, targets, notice, selectSha
       const phase=Math.min(1,cast.age/cast.form.seconds);
       advanceFormSkill(cast,phase,pulse=>{
         effect().show(cast,pulse,actor?.model(cast.form.id));
-        for (const hit of strikeForm(cast,pulse)) cast.hits.add(hit.id);
+        const strikes=strikeForm(cast,pulse);
+        for (const hit of strikes) cast.hits.add(hit.id);
         last.hits=cast.hits.size;
-        cue('weapon-impact',{form:cast.form.id,formSound:cast.form.skill.sound});
+        duelCue.emit(contactCue(cast,strikes.length>0));
       });
       if (phase>=1) { weapon=null; actor?.resetStrike(); }
     }

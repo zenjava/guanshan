@@ -23,6 +23,7 @@ export function arenaCharacters({ scene, terrain, walker, opponents, announce, s
   let cloneMeshes, cloneAge = 0, cooldown = 0, cast, hits = 0;
   function transform(id) {
     if (!walker.transform(id)) return false;
+    sound('art', {skill:'transform'});
     announce(id ? '七十二变 · ' + animalForms[id] : '七十二变 · 恢复本体');
     return true;
   }
@@ -128,10 +129,14 @@ export function arenaCharacters({ scene, terrain, walker, opponents, announce, s
   function start(gear) {
     const id = walker.avatar;
     if (!heroCooldowns[id] || cast || (!travel && (cooldown > 0 || !opponents.remaining))) return false;
-    if (id === 'wukong') summon();
+    if (id === 'wukong') {
+      summon();
+      sound('art', {skill:'clones'});
+    }
     else {
       const form = id === 'thor' ? goldenSlam : cyclone;
       if (!gear.beginCharacterStrike(form)) return false;
+      sound('art', {form:form.id, delay:form.seconds*form.impact, ultimate:id==='thor'});
       walker.characterCast(id === 'zoro');
       cast = { form, age: 0, next: 0, origin: walker.position.clone(), heading: walker.heading };
     }
@@ -147,7 +152,7 @@ export function arenaCharacters({ scene, terrain, walker, opponents, announce, s
       if (opponents.hurt(enemy, enemy.hp, cast.origin).hit) hits++;
     }
     effects.show(cast, slam, gear.model);
-    sound('weapon-impact', { form: 'mjolnir', formSound: [.56, 140], ultimate: true });
+    sound('weapon-impact', { form: 'mjolnir', formSound: [.56, 140], ultimate: true, hit:hits>0 });
     announce('雷神重砸 · 淘汰 ' + hits);
   }
   function update(dt, fighting, gear) {
@@ -165,9 +170,10 @@ export function arenaCharacters({ scene, terrain, walker, opponents, announce, s
       while (cast.next < slashes.length &&
           cast.age >= cyclone.seconds * cyclone.impact + slashes[cast.next].offset) {
         const pulse = slashes[cast.next++];
-        hits += strikeForm(cast, pulse).length;
+        const count = strikeForm(cast, pulse).length;
+        hits += count;
         effects.show(cast, pulse);
-        sound('weapon-impact', { form: 'jian', formSound: [1.5, 700 + cast.next * 80] });
+        sound('weapon-impact', { form: 'jian', formSound: [1.5, 700 + cast.next * 80], hit:count>0, pulse:cast.next-1, pulses:slashes.length });
         announce('三刀流·裂风斩 · 命中 ' + hits + ' 次');
       }
     }

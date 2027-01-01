@@ -15,8 +15,8 @@ const ahead = (p, angle, d) => vec3(p.x + sin(angle) * d, p.y, p.z + cos(angle) 
 const reduce = (t, dt) => max(0, t - dt);
 // Use the existing action bus so muting, focus loss and volume sliders
 // apply to the island too. The island uses its own local coordinates.
-const sound = (name, index = 1, skill) =>
-  duelCue.emit({ name, index, skill });
+const sound = (name, index = 1, skill, detail) =>
+  duelCue.emit({ name, index, skill, ...detail });
 const spellSound = (id) => id === 'lei' || id === 'ziya' || id === 'rulai' ? 3 : id === 'nezha' || id === 'xianglong' ? 2 : 1;
 const styles = {
   ziya:  { hp: 160, reach: 2.7,  speed: 2.6, range: 6,   windup: 1.14, power: 19, hint: '金印将落，离开红圈' },
@@ -285,7 +285,7 @@ export function createSkyCombat({ scene, camera, player, opponent, onEnd, castPa
     if (skill === palm) palmCd = palm.cooldown;
     else if (!useSkySkill(skill)) { syncSkill(); return; }
     s.castCd = skill === palm ? palmCd : skyRemaining(skill.id);
-    sound('art', spellSound(skill.id), skill.id);
+    sound('art', spellSound(skill.id), skill.id, {delay:skill.delay});
     if(skill.innate)castPalm?.(skill.id);
     if (skill.shield) {
       shieldSkill = skill;
@@ -347,6 +347,7 @@ export function createSkyCombat({ scene, camera, player, opponent, onEnd, castPa
       comboTime = 1.16;
       s.attackCd = s.attackMax = step.duration;
       action = { kind: 'attack', age: 0, ...step };
+      sound('art',s.combo,'fist',{delay:step.duration*.48});
     }
     if (action?.kind === 'dodge') {
       const t = min(1, (action.age + dt) / action.duration);
@@ -370,8 +371,10 @@ export function createSkyCombat({ scene, camera, player, opponent, onEnd, castPa
     if (a.kind === 'attack' && !a.released && t >= 0.48) {
       a.released = true;
       effects.slash(hero, player.heading, 2.5, '#90fff2', a.side);
-      if (s.combo === 3) sound('art');
-      if (distance(hero, foe) <= 2.5) damageEnemy(a.damage, s.combo === 3, '#ffdfa0');
+      if (distance(hero, foe) <= 2.5) {
+        sound('land',s.combo,'fist',{hit:true});
+        damageEnemy(a.damage, s.combo === 3, '#ffdfa0');
+      }
       else hint('距离过远，靠近后再出招', 0.5);
     } else if (a.kind === 'cast' && !a.released && t >= 0.62) {
       a.released = true;
@@ -419,10 +422,10 @@ export function createSkyCombat({ scene, camera, player, opponent, onEnd, castPa
     opponent[a.melee ? 'attack' : 'cast'] = t;
     a.progress = min(1, a.age / a.windup);
     s.warningTime = reduce(a.windup, a.age);
-    if (!a.melee && !a.shown && s.warningTime <= 0.27) {
+    if (!a.shown && s.warningTime <= 0.27) {
       a.shown = true;
-      sound('art', spellSound(a.id), a.id);
-      renderSkyRivalSpell(effects,a,s.warningTime);
+      sound('art', spellSound(a.id), a.melee?'fist':a.id, {delay:s.warningTime,hostile:true});
+      if(!a.melee)renderSkyRivalSpell(effects,a,s.warningTime);
     }
     if (a.landing && t > 0.51) {
       foe.lerpVectors(a.from, a.landing, smoothstep(t, 0.51, 0.74));
@@ -432,9 +435,10 @@ export function createSkyCombat({ scene, camera, player, opponent, onEnd, castPa
       s.warning = '';
       if (a.melee) {
         effects.slash(a.from, opponent.heading, style.reach, rival.color, -1);
-        sound('art');
-      } else if (spellSound(a.id) === 3) sound('land', 3, a.id);
-      if (a.zones.some((zone) => skyZoneContains(zone, hero))) {
+      }
+      const inside = a.zones.some((zone) => skyZoneContains(zone, hero));
+      sound('land',spellSound(a.id),a.melee?'fist':a.id,{hostile:true,hit:inside&&!invulnerable});
+      if (inside) {
         damageHero(a.melee ? 15 : style.power, a.from);
       } else hint('避开了' + a.name, 0.6);
     }
@@ -478,7 +482,7 @@ export function createSkyCombat({ scene, camera, player, opponent, onEnd, castPa
     if (result) return;
     while (pending.length && pending[0].at <= s.seconds) {
       const { skill, zone, pulse, centre } = pending.shift();
-      if (spellSound(skill.id) === 3 || skill.innate) sound('land', spellSound(skill.id), skill.id);
+      sound('land', spellSound(skill.id), skill.id, {pulse:pulse.index});
       if (skyZoneContains(zone, foe)) damageEnemy(skill.damage * spellFactor(pulse, distance(centre, foe)), !pulse.index, skill.color);
       else hint('对手避开了' + skill.name, 0.51);
       if (result) return;

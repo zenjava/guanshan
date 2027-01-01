@@ -126,13 +126,13 @@ export function createArenaSky({ scene, camera, walker, terrain, mounted, red, a
     s.damage += actual;
     fx.burst(a.p,skill.color,1.36);
   }
-  function schedule(skill, delay, impact) {
+  function schedule(skill, delay, impact, pulse=0) {
     // A newly equipped quick spell may land between two pulses of an older
     // one. Keep insertion order for impacts at the same simulation time.
     const time = elapsed + delay;
     let i = pending.length;
     while (i && pending[i-1].time > time) i--;
-    pending.splice(i,0,{time,impact,skill,roster:red.people});
+    pending.splice(i,0,{time,impact,skill,pulse,roster:red.people});
   }
 
   function launch(skill, first, origin) {
@@ -209,7 +209,7 @@ export function createArenaSky({ scene, camera, walker, terrain, mounted, red, a
           }
           if (clearPath(origin,at)) hurt(a,Math.round(power * spellFactor(pulse,d)),skill);
         }
-      });
+      },pulse.index);
     }
   }
 
@@ -255,7 +255,7 @@ export function createArenaSky({ scene, camera, walker, terrain, mounted, red, a
       launch(skill,first,origin);
       announce(skill.name + ' · ' + first.name,.78);
     }
-    sound('art',{index:soundIndex(skill.id),skill:skill.id});
+    sound('art',{index:soundIndex(skill.id),skill:skill.id,delay:skill.delay});
     s.casts++;
     return true;
   }
@@ -285,7 +285,7 @@ export function createArenaSky({ scene, camera, walker, terrain, mounted, red, a
     while (pending.length && pending[0].time <= elapsed) {
       const hit = pending.shift();
       if (hit.roster !== red.people) continue;
-      sound('land',{index:soundIndex(hit.skill.id),skill:hit.skill.id});
+      sound('land',{index:soundIndex(hit.skill.id),skill:hit.skill.id,pulse:hit.pulse});
       hit.impact();
     }
     fx.update(dt,null,shieldPoint(),s.shieldTime);
